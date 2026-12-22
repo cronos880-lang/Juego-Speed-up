@@ -72,9 +72,15 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 - Modelos, sonido y música siempre con licencia válida.
 - Decisiones y tareas pendientes escritas en este repositorio.
 
+## Decidido
+
+- Uso personal.
+- Presupuesto cero: solo herramientas y recursos gratuitos.
+- Ambientación variable según la carrera o el tramo.
+- Ordenador de referencia: el actual del propietario.
+
 ## Pendiente de decidir
 
-- [ ] Ordenador de referencia: tarjeta gráfica y sistema.
-- [ ] Uso personal, publicación gratuita o venta.
-- [ ] Presupuesto para modelos, sonido y música.
+- [ ] Aprobar el [documento de diseño](DISENO.md).
+- [ ] Anotar tarjeta gráfica y sistema del ordenador de referencia.
 - [ ] Modelo de volante, pedales y cambio (antes de terminar la fase 3).

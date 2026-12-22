@@ -28,9 +28,9 @@ Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguien
 |---|---|---|
 | **0. Diseño** | Documento del juego y estructura del proyecto | El diseño está aprobado |
 | **1. Prototipo** | Ver detalle más abajo, solo con teclado | Conducir ya es divertido |
-| **2. Conducción** | Física, derrape, cámara y sonido de motor, ajustados para teclado | El coche se controla bien con teclado |
-| **3. Tramo de muestra** | Una carrera corta con calidad final; al terminarla, se añade el volante | La calidad es la deseada y el volante responde |
-| **4. Carreras** | Rutas con curvas, rivales, tráfico inteligente y choques | Hay carreras completas de A a B |
+| **2. Conducción** | Física, derrape, cámara y sonido de motor, ajustados para teclado; **primer rival sencillo** | El coche se controla bien y competir contra el rival es divertido |
+| **3. Tramo de muestra** | Una carrera corta **contra varios rivales** con calidad final; al terminarla, se añade el volante | La calidad es la deseada y el volante responde |
+| **4. Carreras** | Rutas con curvas, rivales con personalidad, tráfico inteligente y choques | Hay carreras completas de A a B |
 | **5. Policía y cine** | Persecuciones, bloqueos y eventos cinematográficos | Funcionan sin cortar el ritmo |
 | **6. Contenido** | Etapas, coches, progresión, menús y guardado | Se juega de principio a fin |
 | **7. Lanzamiento** | Optimización, pruebas y versión de Windows | Está listo para publicar |
@@ -67,7 +67,7 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 ## Calidad
 
 - Código en módulos separados: vehículo, tráfico, policía, interfaz, etc.
-- Objetivo de 60 imágenes por segundo en el ordenador de referencia.
+- Objetivo de 60 imágenes por segundo a 1280×720 en el ordenador de referencia.
 - Pruebas automáticas en cada versión; la sensación de conducción la valora una persona.
 - Modelos, sonido y música siempre con licencia válida.
 - Decisiones y tareas pendientes escritas en este repositorio.
@@ -77,10 +77,10 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 - Uso personal.
 - Presupuesto cero: solo herramientas y recursos gratuitos.
 - Ambientación variable según la carrera o el tramo.
-- Ordenador de referencia: el actual del propietario.
+- Hay contrincantes: no es un juego solo contrarreloj.
+- Ordenador de referencia: el actual del propietario, descrito en el [diseño](DISENO.md).
 
 ## Pendiente de decidir
 
 - [ ] Aprobar el [documento de diseño](DISENO.md).
-- [ ] Anotar tarjeta gráfica y sistema del ordenador de referencia.
 - [ ] Modelo de volante, pedales y cambio (antes de terminar la fase 3).

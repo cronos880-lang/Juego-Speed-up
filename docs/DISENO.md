@@ -10,7 +10,8 @@
 - Uso personal.
 - Presupuesto cero: solo herramientas y recursos gratuitos.
 - La ambientación cambia según la carrera o el tramo.
-- Ordenador de referencia: el actual del propietario (falta anotar gráfica y sistema).
+- Hay contrincantes: no es un juego solo contrarreloj.
+- Ordenador de referencia: el actual del propietario (ver apartado 13).
 
 ## 2. Idea del juego
 
@@ -24,35 +25,37 @@ Tres sensaciones guían cada decisión:
 
 ## 3. Cómo se juega
 
-Acelerar → arriesgar para llenar el nitro → usarlo para adelantar o ganar tiempo → llegar al siguiente control.
+Acelerar → arriesgar para llenar el nitro → usarlo para adelantar rivales → defender el puesto hasta la meta.
 
 **Nitro.** Se llena al pasar cerca del tráfico, derrapar, circular en sentido contrario y coger rebufo. Se gasta mientras se mantiene pulsado Espacio.
 
-**Tiempo.** Cuenta atrás que se amplía en cada punto de control.
+**Tiempo.** Solo en las carreras contra el tiempo: cuenta atrás que se amplía en cada punto de control.
 
-**Se gana** al llegar a meta cumpliendo el objetivo de la etapa. **Se pierde** si se acaba el tiempo, si la policía detiene el coche o si no quedan reintentos.
+**Se gana** al llegar a meta cumpliendo el objetivo de la etapa. **Se pierde** si no se alcanza el puesto exigido, si se acaba el tiempo en las pruebas que lo tienen, si la policía detiene el coche o si no quedan reintentos.
 
 **Choques.** Un roce quita velocidad. Un choque fuerte muestra una cámara lenta breve y devuelve el coche al último punto de control, gastando uno de los reintentos de la etapa (propuesta: 5).
 
 ## 4. Tipos de prueba
 
-| Tipo | Objetivo |
-|---|---|
-| Adelantamientos | Ganar cierto número de puestos antes de meta |
-| Contrarreloj | Llegar a cada control antes de que acabe el tiempo |
-| Duelo | Ir por delante de un rival al terminar el tramo |
-| Huida | Escapar de la policía hasta la meta |
+**Todas las etapas tienen contrincantes.** El tiempo es un añadido en algunas, nunca el único objetivo.
+
+| Tipo | Objetivo | ¿Cuenta atrás? |
+|---|---|---|
+| Carrera | Terminar en el puesto exigido o mejor, contra 5 a 7 rivales | No |
+| Carrera contra el tiempo | Adelantar rivales **y** llegar a cada control a tiempo | Sí |
+| Duelo | Ganar a un rival principal con personalidad propia | No |
+| Huida | Escapar de la policía, que también persigue a los rivales | No |
 
 ## 5. Etapas y ambientación
 
 | Etapa | Lugar | Momento y clima | Prueba | Lo que la distingue |
 |---|---|---|---|---|
-| 1 | Autopista costera | Atardecer | Adelantamientos | Fácil, para aprender |
-| 2 | Desierto | Mediodía, polvo | Contrarreloj | Rectas muy rápidas; tormenta de arena |
+| 1 | Autopista costera | Atardecer | Carrera | Fácil, para aprender |
+| 2 | Desierto | Mediodía, polvo | Carrera contra el tiempo | Rectas muy rápidas; tormenta de arena |
 | 3 | Ciudad | Noche, neones | Huida | Tráfico denso y bloqueos |
 | 4 | Montaña | Amanecer, niebla | Duelo | Curvas cerradas y derrapes; desprendimiento |
-| 5 | Bosque | Lluvia | Adelantamientos | Menos agarre |
-| 6 | Puerto de nieve | Tarde, nevada | Contrarreloj | Agarre muy bajo; avalancha |
+| 5 | Bosque | Lluvia | Carrera | Menos agarre |
+| 6 | Puerto de nieve | Tarde, nevada | Carrera contra el tiempo | Agarre muy bajo; avalancha |
 | 7 | Gran ciudad final | Noche con tormenta | Duelo y huida | Reúne todo lo anterior |
 
 - La ambientación se define con datos (luz, cielo, niebla, clima, agarre, decorado y tráfico), así que crear una nueva no obliga a cambiar el programa.
@@ -81,7 +84,8 @@ Diseños ficticios, sin marcas reales. Se desbloquean avanzando.
 ## 8. Tráfico, rivales y policía
 
 - **Tráfico:** turismos, furgonetas y camiones en ambos sentidos. Respetan su carril, frenan y cambian de carril avisando con el intermitente. Siempre debe quedar un hueco por el que pasar.
-- **Rivales:** siguen trazadas, esquivan el tráfico y cometen errores. La ayuda para mantener la carrera igualada será moderada.
+- **Rivales:** siguen trazadas, esquivan el tráfico, usan nitro, adelantan, cierran el paso y cometen errores. La ayuda para mantener la carrera igualada será moderada.
+- **Personalidades:** agresivo (embiste y arriesga), limpio (constante y preciso) y oportunista (aprovecha el rebufo y tus errores). Los rivales principales tienen nombre y coche propios y reaparecen durante el viaje.
 - **Policía:** aumenta en tres niveles: persecución, embestidas y bloqueos con hueco de escape.
 
 ## 9. Eventos cinematográficos
@@ -130,9 +134,16 @@ Reglas: la física avanza a paso fijo, independiente de las imágenes por segund
 
 ## 13. Rendimiento
 
-- Objetivo: 60 imágenes por segundo a 1080p en el ordenador de referencia.
-- Calidad baja, media y alta, con reducción automática de resolución si el ritmo cae.
-- Los límites concretos se fijarán midiendo el prototipo en ese ordenador.
+**Ordenador de referencia:** portátil con Windows, Intel Core i5-1035G1 (4 núcleos), 8 GB de memoria, gráfica integrada Intel UHD y NVIDIA GeForce serie MX300. Es un equipo modesto para juegos 3D y condiciona el diseño desde el principio.
+
+- Objetivo: 60 imágenes por segundo a 1280×720 con calidad baja o media; mínimo aceptable, 30 estables.
+- La resolución interna baja sola si el ritmo cae. 1080p queda como opción.
+- Desenfoque de movimiento, reflejos y sombras de calidad alta, desactivados por defecto.
+- Modelos sencillos a distancia, piezas de decorado repetidas de forma eficiente y texturas comprimidas.
+- Memoria limitada: solo se carga el tramo cercano.
+- Número de rivales y de tráfico ajustable según la calidad.
+- Se comprobará que el juego usa la gráfica NVIDIA y no la integrada.
+- Los límites concretos se fijarán midiendo el prototipo en este ordenador.
 
 ## 14. Pendiente de aprobar
 
@@ -140,4 +151,4 @@ Reglas: la física avanza a paso fijo, independiente de las imágenes por segund
 - [ ] Reglas de choque y número de reintentos.
 - [ ] Estilo visual propio en lugar de fotorrealismo.
 - [ ] Clases de coche.
-- [ ] Tarjeta gráfica y sistema del ordenador de referencia.
+- [ ] Rivales: cantidad, personalidades y tipos de prueba.

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Speed-up: conducción arcade en 3D. Esquiva el tráfico, arriesga y llega lo más lejos posible.">
+<meta name="theme-color" content="#1a1430">
+<title>Speed-up</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231a1430'/><path d='M6 23l6-14h4l-4 14zM15 23l6-14h5l-6 14z' fill='%23ff6a2b'/></svg>">
+</head>
+<body>
+<div id="escena" aria-hidden="true"></div>
+<div id="velo" aria-hidden="true"></div>
+
+<section id="marcadores" aria-label="Marcadores" hidden>
+  <div class="arriba">
+    <div class="dato"><span class="rotulo">Distancia</span><b id="distancia">0,00</b><small>km</small></div>
+    <div class="reloj"><b id="tiempo">0,0</b><div class="control"><i id="avance"></i></div><span id="falta" class="rotulo"></span></div>
+    <div class="dato derecha"><span class="rotulo">Reintentos</span><span id="reintentos" class="puntos"></span></div>
+  </div>
+  <div id="aviso" role="status"></div>
+  <div id="cuenta"></div>
+  <div class="cuadro">
+    <div class="velocidad"><b id="velocidad">0</b><small>km/h</small></div>
+    <svg viewBox="0 0 220 124" aria-hidden="true"><path class="fondo" pathLength="100" d="M16 112A98 98 0 0 1 204 112"/><path id="aguja" pathLength="100" d="M16 112A98 98 0 0 1 204 112"/></svg>
+    <div class="nitro"><span class="rotulo">Nitro</span><div id="barra"><i id="nitro"></i></div></div>
+  </div>
+  <div id="medidor" hidden></div>
+</section>
+
+<main id="menu">
+  <div class="panel">
+    <h1 id="titulo">Speed<em>-up</em></h1>
+    <p id="texto" aria-live="polite">Cargando…</p>
+    <dl id="resultado" hidden></dl>
+    <div class="botones">
+      <button id="jugar" class="principal" disabled>Jugar</button>
+      <button id="reiniciar" hidden>Empezar de nuevo</button>
+    </div>
+    <div class="teclas" id="teclas">
+      <div><kbd>W</kbd><kbd>↑</kbd><span>Acelerar</span></div>
+      <div><kbd>S</kbd><kbd>↓</kbd><span>Frenar / marcha atrás</span></div>
+      <div><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd><span>Girar</span></div>
+      <div><kbd class="ancha">Espacio</kbd><span>Nitro</span></div>
+      <div><kbd class="ancha">Mayús</kbd><kbd>X</kbd><span>Freno de mano (con giro, derrapa)</span></div>
+      <div><kbd>C</kbd><span>Cambiar de cámara</span></div>
+      <div><kbd>R</kbd><span>Volver al carril</span></div>
+      <div><kbd>Esc</kbd><kbd>P</kbd><span>Pausa</span></div>
+    </div>
+    <div class="opciones">
+      <label>Gráficos <select id="calidad"><option value="baja">Baja</option><option value="media">Media</option></select></label>
+      <label><input type="checkbox" id="efectos"> Efectos de cámara</label>
+      <span id="grafica"></span>
+    </div>
+  </div>
+</main>
+<noscript>Speed-up necesita JavaScript para funcionar.</noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

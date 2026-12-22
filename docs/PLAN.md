@@ -22,6 +22,8 @@ Un juego completo, jugable y de acabado profesional, desarrollado a largo plazo.
 
 ## Fases
 
+**Situación:** fase 0 terminada (diseño aprobado el 22 de diciembre de 2026). La fase 1 espera la orden de inicio del propietario.
+
 Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguiente sin el visto bueno del propietario.
 
 | Fase | Resultado | Se aprueba cuando… |
@@ -83,5 +85,4 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 
 ## Pendiente de decidir
 
-- [ ] Aprobar el [documento de diseño](DISENO.md).
 - [ ] Modelo de volante, pedales y cambio (antes de terminar la fase 3).

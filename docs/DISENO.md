@@ -1,6 +1,6 @@
 # Documento de diseño de Speed-up
 
-> **Borrador pendiente de aprobación.** Lo marcado como «Decidido» lo ha indicado el propietario. Todo lo demás es una propuesta que se puede cambiar.
+> **Diseño aprobado por el propietario el 22 de diciembre de 2026.** Los cambios posteriores se acuerdan con él y se anotan aquí.
 > El juego no se empieza hasta que el propietario lo diga expresamente.
 
 ## 1. Decidido
@@ -166,12 +166,3 @@ El mismo juego debe verse mejor en un ordenador más potente, sin rehacerlo.
 - **Imágenes por segundo sin límite fijo:** aprovecha pantallas de 120 o 144 Hz.
 - **Misma partida en todos los niveles:** física, rivales, reglas y tráfico que afecta a la carrera son iguales; solo cambia lo visual.
 - **Orden de trabajo:** Baja y Media se prueban en cada fase. Alta se incorpora en la fase 3 y Ultra en la 7. Ambas necesitan un equipo potente para validar su rendimiento.
-
-## 14. Pendiente de aprobar
-
-- [ ] Idea del viaje y las siete etapas.
-- [ ] Reglas de choque y número de reintentos.
-- [ ] Estilo visual propio en lugar de fotorrealismo.
-- [ ] Clases de coche.
-- [ ] Niveles gráficos de Baja a Ultra.
-- [ ] Rivales: cantidad, personalidades y tipos de prueba.

@@ -1,7 +1,7 @@
 # Documento de diseño de Speed-up
 
 > **Diseño aprobado por el propietario el 22 de diciembre de 2026.** Los cambios posteriores se acuerdan con él y se anotan aquí.
-> El juego no se empieza hasta que el propietario lo diga expresamente.
+> La fase 1 se empezó por orden del propietario; cada fase siguiente necesita su visto bueno.
 
 ## 1. Decidido
 

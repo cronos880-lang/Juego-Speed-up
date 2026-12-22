@@ -12,6 +12,7 @@
 - La ambientación cambia según la carrera o el tramo.
 - Hay contrincantes: no es un juego solo contrarreloj.
 - Ordenador de referencia: el actual del propietario (ver apartado 13).
+- Gráficos preparados para subir de calidad en un ordenador más potente.
 
 ## 2. Idea del juego
 
@@ -137,13 +138,34 @@ Reglas: la física avanza a paso fijo, independiente de las imágenes por segund
 **Ordenador de referencia:** portátil con Windows, Intel Core i5-1035G1 (4 núcleos), 8 GB de memoria, gráfica integrada Intel UHD y NVIDIA GeForce serie MX300. Es un equipo modesto para juegos 3D y condiciona el diseño desde el principio.
 
 - Objetivo: 60 imágenes por segundo a 1280×720 con calidad baja o media; mínimo aceptable, 30 estables.
-- La resolución interna baja sola si el ritmo cae. 1080p queda como opción.
-- Desenfoque de movimiento, reflejos y sombras de calidad alta, desactivados por defecto.
+- La resolución interna baja sola si el ritmo cae.
+- Desenfoque de movimiento, reflejos y sombras de calidad alta, desactivados por defecto en este equipo.
 - Modelos sencillos a distancia, piezas de decorado repetidas de forma eficiente y texturas comprimidas.
 - Memoria limitada: solo se carga el tramo cercano.
-- Número de rivales y de tráfico ajustable según la calidad.
+- Número de rivales y de tráfico fijado para que funcione en este equipo.
 - Se comprobará que el juego usa la gráfica NVIDIA y no la integrada.
 - Los límites concretos se fijarán midiendo el prototipo en este ordenador.
+
+### Gráficos ampliables
+
+El mismo juego debe verse mejor en un ordenador más potente, sin rehacerlo.
+
+| | Baja | Media | Alta | Ultra |
+|---|---|---|---|---|
+| **Equipo** | Portátil actual | Portátil actual, si llega | Gráfica dedicada de gama media | Gráfica dedicada potente |
+| **Resolución** | 720p | 720p a 900p | 1080p | 1440p o 4K |
+| **Sombras** | Simples | Medias | Detalladas | Detalladas y lejanas |
+| **Reflejos** | Fijos | Fijos | En coches y asfalto mojado | Máxima calidad |
+| **Efectos** | Mínimos | Resplandor de luces | + desenfoque y oclusión ambiental | Todos, a máxima calidad |
+| **Modelos y texturas** | Ligeros | Medios | Detallados | Máximo detalle |
+| **Distancia y decorado** | Corta | Media | Larga | Muy larga |
+
+- **Detección inicial:** una prueba breve propone el nivel. Siempre se puede cambiar, también ajuste por ajuste.
+- **Recursos en varias calidades:** cada modelo y textura se guarda con su mejor versión gratuita disponible y se generan de ella las ligeras. Solo se descargan las del nivel elegido.
+- **Materiales y luz realistas (PBR)** desde el principio, para que el juego gane al subir de nivel.
+- **Imágenes por segundo sin límite fijo:** aprovecha pantallas de 120 o 144 Hz.
+- **Misma partida en todos los niveles:** física, rivales, reglas y tráfico que afecta a la carrera son iguales; solo cambia lo visual.
+- **Orden de trabajo:** Baja y Media se prueban en cada fase. Alta se incorpora en la fase 3 y Ultra en la 7. Ambas necesitan un equipo potente para validar su rendimiento.
 
 ## 14. Pendiente de aprobar
 
@@ -151,4 +173,5 @@ Reglas: la física avanza a paso fijo, independiente de las imágenes por segund
 - [ ] Reglas de choque y número de reintentos.
 - [ ] Estilo visual propio en lugar de fotorrealismo.
 - [ ] Clases de coche.
+- [ ] Niveles gráficos de Baja a Ultra.
 - [ ] Rivales: cantidad, personalidades y tipos de prueba.

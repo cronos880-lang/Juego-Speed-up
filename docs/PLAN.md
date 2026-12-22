@@ -79,6 +79,7 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 - Ambientación variable según la carrera o el tramo.
 - Hay contrincantes: no es un juego solo contrarreloj.
 - Ordenador de referencia: el actual del propietario, descrito en el [diseño](DISENO.md).
+- Gráficos ampliables: niveles Baja, Media, Alta y Ultra para aprovechar un ordenador más potente.
 
 ## Pendiente de decidir
 

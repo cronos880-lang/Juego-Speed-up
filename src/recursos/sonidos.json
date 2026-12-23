@@ -1,0 +1,141 @@
+{
+ "con1900": {
+  "desde": 0.15,
+  "dura": 2.4,
+  "rpm": 1900.0
+ },
+ "con2400": {
+  "desde": 2.75,
+  "dura": 2.4,
+  "rpm": 2400.0
+ },
+ "con3000": {
+  "desde": 5.35,
+  "dura": 2.4,
+  "rpm": 3000.0
+ },
+ "con3700": {
+  "desde": 7.95,
+  "dura": 2.4,
+  "rpm": 3700.0
+ },
+ "con4500": {
+  "desde": 10.55,
+  "dura": 2.4,
+  "rpm": 4500.0
+ },
+ "con5400": {
+  "desde": 13.15,
+  "dura": 2.4,
+  "rpm": 5400.0
+ },
+ "con6400": {
+  "desde": 15.75,
+  "dura": 2.4,
+  "rpm": 6400.0
+ },
+ "con7500": {
+  "desde": 18.35,
+  "dura": 2.4,
+  "rpm": 7500.0
+ },
+ "sin1900": {
+  "desde": 20.95,
+  "dura": 1.8,
+  "rpm": 1920.0
+ },
+ "sin3000": {
+  "desde": 22.95,
+  "dura": 1.8,
+  "rpm": 2986.67
+ },
+ "sin3700": {
+  "desde": 24.95,
+  "dura": 1.8,
+  "rpm": 3680.0
+ },
+ "sin4500": {
+  "desde": 26.95,
+  "dura": 1.8,
+  "rpm": 4480.0
+ },
+ "sin5400": {
+  "desde": 28.95,
+  "dura": 1.8,
+  "rpm": 5386.67
+ },
+ "sin6400": {
+  "desde": 30.95,
+  "dura": 1.8,
+  "rpm": 6400.0
+ },
+ "ralenti": {
+  "desde": 32.95,
+  "dura": 4.0,
+  "rpm": 900
+ },
+ "choque0": {
+  "desde": 37.15,
+  "dura": 0.83
+ },
+ "choque1": {
+  "desde": 38.18,
+  "dura": 1.22
+ },
+ "choque2": {
+  "desde": 39.6,
+  "dura": 1.82
+ },
+ "choque3": {
+  "desde": 41.62,
+  "dura": 1.26
+ },
+ "toque0": {
+  "desde": 43.08,
+  "dura": 0.78
+ },
+ "toque1": {
+  "desde": 44.06,
+  "dura": 0.64
+ },
+ "toque2": {
+  "desde": 44.9,
+  "dura": 0.79
+ },
+ "toque3": {
+  "desde": 45.89,
+  "dura": 0.73
+ },
+ "valla0": {
+  "desde": 46.82,
+  "dura": 0.96
+ },
+ "valla1": {
+  "desde": 47.98,
+  "dura": 0.98
+ },
+ "valla2": {
+  "desde": 49.16,
+  "dura": 1.17
+ },
+ "cristal0": {
+  "desde": 50.53,
+  "dura": 3.3
+ },
+ "cristal1": {
+  "desde": 54.03,
+  "dura": 1.6
+ },
+ "petardeo0": {
+  "desde": 55.83,
+  "dura": 0.28
+ },
+ "petardeo1": {
+  "desde": 56.31,
+  "dura": 0.32
+ },
+ "roce": {
+  "desde": 56.83,
+  "dura": 3.3
+ }
+}

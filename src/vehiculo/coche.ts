@@ -112,7 +112,7 @@ export class Coche {
     const m = COCHE.masa;
     this.mundo.ajustarAltura(this.forma, BAJO, ALTO_CHOQUE);
     this.cuerpo.applyImpulse({ x: lado * m * fuerza * 0.06, y: m * (1.2 + fuerza * 0.045), z: 0 }, true);
-    this.cuerpo.applyTorqueImpulse({ x: -m * fuerza * 0.028, y: -lado * m * (5 + fuerza * 0.4), z: -lado * m * fuerza * 0.022 }, true);
+    this.cuerpo.applyTorqueImpulse({ x: -m * fuerza * 0.028, y: -lado * m * (6 + fuerza * 0.5), z: -lado * m * fuerza * 0.022 }, true);
     this.derrapando = this.nitroActivo = false;
   }
 

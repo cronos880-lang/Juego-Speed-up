@@ -107,6 +107,7 @@ Desprendimientos, avalanchas, puentes o helicópteros que ocurren **mientras se 
 - Cada recurso externo se anotará en `docs/CREDITOS.md` con autor, origen y licencia, comprobada antes de añadirlo.
 - Carretera, terreno, edificios y parte del decorado se generan por programa.
 - **Consecuencia:** el punto más difícil serán los coches detallados y el sonido de motor. Se apuesta por un estilo propio y coherente, apoyado en luz, clima y efectos, en lugar de fotorrealismo.
+- **Cambio tras la 0.2.0:** los coches se parecen a modelos reales y el motor y los golpes usan grabaciones reales, todo gratuito y acreditado.
 
 ## 12. Estructura prevista del proyecto
 

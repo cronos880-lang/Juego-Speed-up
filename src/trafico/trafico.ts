@@ -6,14 +6,14 @@ import { diferencia, girado, GRUPOS, leerPose, orientacion, verticalidad, type C
 export type Modelo = 'turismo' | 'furgoneta' | 'camion';
 
 export const MODELOS: Record<Modelo, { semiLargo: number; semiAncho: number }> = {
-  turismo: { semiLargo: 2.15, semiAncho: 0.92 },
-  furgoneta: { semiLargo: 2.7, semiAncho: 1.0 },
-  camion: { semiLargo: 5.4, semiAncho: 1.22 },
+  turismo: { semiLargo: 2.4, semiAncho: 0.92 },
+  furgoneta: { semiLargo: 2.92, semiAncho: 1.0 },
+  camion: { semiLargo: 6.9, semiAncho: 1.24 },
 };
 const FISICO: Record<Modelo, { masa: number; alto: number; centro: number }> = {
   turismo: { masa: 1250, alto: 1.4, centro: 0.45 },
-  furgoneta: { masa: 2000, alto: 2.1, centro: 0.6 },
-  camion: { masa: 9000, alto: 3.4, centro: 0.9 },
+  furgoneta: { masa: 2000, alto: 2.5, centro: 0.6 },
+  camion: { masa: 9000, alto: 4.0, centro: 0.9 },
 };
 /** Solo tienen cuerpo físico los vehículos que podrían tocar al jugador o ser alcanzados por otro. */
 const CERCA = 62;

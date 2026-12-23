@@ -36,9 +36,9 @@ export class Juego {
   private readonly menu: Menu;
   private readonly bucle = new Bucle(PASO_FISICA);
   private readonly carretera = new Carretera();
-  private readonly coche = new ModeloCoche();
+  private readonly coche: ModeloCoche;
   private readonly sombra = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 6.6).rotateX(-Math.PI / 2), materialSombra());
-  private readonly trafico = new VistaTrafico();
+  private readonly trafico: VistaTrafico;
   private readonly efectos = new Efectos();
   private entrada: Entrada = ENTRADA_NULA;
   private anterior = 0;
@@ -54,7 +54,9 @@ export class Juego {
   private readonly giro = new THREE.Quaternion();
   private readonly giroPrevio = new THREE.Quaternion();
 
-  constructor(contenedor: HTMLElement) {
+  constructor(contenedor: HTMLElement, modelo: THREE.Group, trafico: THREE.Group) {
+    this.trafico = new VistaTrafico(trafico);
+    this.coche = new ModeloCoche(modelo);
     const ambiente = new Atardecer(this.escena);
     this.sombra.position.y = 0.02;
     this.escena.add(this.carretera.grupo, this.coche.grupo, this.coche.haz, this.sombra, this.trafico.grupo, this.efectos.grupo);

@@ -1,5 +1,6 @@
 import { limitar, mezclar, suavizar } from '../nucleo/util';
-import { gananciasBanco, MUESTREO, REGIMENES, renderizarTodo, RPM_MAX, RPM_MIN, type BancoSonidos } from './sintesis';
+import { cargarGrabaciones, type Grabaciones } from './grabaciones';
+import { gananciasBanco, MUESTREO, renderizarTodo, RPM_MAX, RPM_MIN, type BancoSonidos } from './sintesis';
 
 export interface EstadoSonido {
   /** Segundos reales desde la imagen anterior. */
@@ -53,6 +54,8 @@ class Mesa {
   readonly avisos: GainNode;
   readonly sueltos: GainNode;
   readonly motor: GainNode;
+  /** Lo que se mande aquí rebota en el entorno: da aire y distancia a lo que suena. */
+  readonly eco: GainNode;
   readonly volumen: Mando;
   readonly pausa: Mando;
   readonly apagado: Mando;
@@ -65,8 +68,8 @@ class Mesa {
     const tope = new WaveShaperNode(ctx, { curve: curvaTope() });
     tope.connect(salida);
     // El compresor del navegador sube el nivel por su cuenta; esta ganancia lo devuelve a su sitio.
-    const compensa = this.ganancia(0.72, tope);
-    const limitador = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 8, ratio: 14, attack: 0.002, release: 0.16 });
+    const compensa = this.ganancia(0.82, tope);
+    const limitador = new DynamicsCompressorNode(ctx, { threshold: -5, knee: 8, ratio: 14, attack: 0.002, release: 0.16 });
     limitador.connect(compensa);
     const pausa = this.ganancia(pausado ? 0 : 1, limitador);
     const bajada = this.ganancia(1, pausa);
@@ -75,7 +78,8 @@ class Mesa {
     this.juego = this.ganancia(1, apagado);
     this.avisos = this.ganancia(0.5, limitador);
     this.sueltos = this.ganancia(1, this.juego);
-    this.motor = this.ganancia(0.7);
+    this.motor = this.ganancia(0.62);
+    this.eco = this.ganancia(1);
     this.volumen = new Mando(salida.gain, ctx);
     this.pausa = new Mando(pausa.gain, ctx, 0.02);
     this.apagado = new Mando(apagado.frequency, ctx, 0.25);
@@ -98,6 +102,14 @@ class Mesa {
     const b = this.ctx.createBuffer(1, datos.length, MUESTREO);
     b.getChannelData(0).set(datos);
     return b;
+  }
+
+  /** Conecta el eco cuando ya está fabricado. */
+  montarEco(oidos: readonly Float32Array[]) {
+    // Aquí la frecuencia tiene que ser la de la tarjeta; medio tono de diferencia en un eco no se nota.
+    const b = this.ctx.createBuffer(2, oidos[0]!.length, this.ctx.sampleRate);
+    oidos.forEach((d, i) => b.getChannelData(i).set(d));
+    this.eco.connect(new ConvolverNode(this.ctx, { buffer: b, disableNormalization: true })).connect(this.juego);
   }
 
   bucle(bufer: AudioBuffer, destino: AudioNode, desde = 0, cuando = 0) {
@@ -130,16 +142,15 @@ class Instrumentos {
   readonly rpm: Mando;
   readonly corte: Mando;
   readonly petardeos: AudioBuffer[];
-  readonly crujidos: AudioBuffer[];
+  readonly choques: AudioBuffer[];
+  readonly toques: AudioBuffer[];
+  readonly vallas: AudioBuffer[];
   readonly cristales: AudioBuffer[];
   readonly pasadas: AudioBuffer[];
   readonly grave: AudioBuffer;
-  readonly valla: AudioBuffer;
   readonly encendido: AudioBuffer;
   readonly alivio: AudioBuffer;
 
-  private readonly conCarga: Mando[] = [];
-  private readonly sinCarga: Mando[] = [];
   private readonly nivelCarga: Mando;
   private readonly nivelSuelta: Mando;
   private readonly brillo: Mando;
@@ -157,20 +168,19 @@ class Instrumentos {
   private readonly tonoRoce: Mando;
   private readonly chorro: Mando;
   private readonly tonoChorro: Mando;
-  private readonly turbina: Mando;
-  private readonly tonoTurbina: Mando;
-  private readonly bancos = new Float32Array(REGIMENES.length);
+  private readonly regimenes: readonly (readonly [vueltas: number[], ganancias: Float32Array, mandos: Mando[]])[];
   private reloj = Math.random() * 100;
   private enCorte = 0;
 
-  constructor(mesa: Mesa, b: BancoSonidos) {
+  constructor(mesa: Mesa, b: BancoSonidos, g: Grabaciones) {
     const { ctx, juego } = mesa;
     const mando = (p: AudioParam, tau?: number) => new Mando(p, ctx, tau);
     const inicio = ctx.currentTime + 0.02;
 
-    // Motor: todas las grabaciones giran a la vez y en fase; una sola fuente marca las vueltas.
+    // Motor: grabaciones reales a varias vueltas que giran a la vez y en fase; una sola fuente marca las vueltas.
     const cuerpo = mesa.filtro('lowshelf', 260, 0.7, juego);
     const brillo = mesa.filtro('lowpass', 12000, 0.6, cuerpo);
+    brillo.connect(mesa.ganancia(0.3, mesa.eco));
     const corte = mesa.ganancia(1, brillo);
     // Corte de encendido en la zona roja: el nivel tiembla a golpes, sin cortes secos.
     const temblor = mesa.ganancia(1, corte);
@@ -182,21 +192,20 @@ class Instrumentos {
     vaiven.start(inicio);
     const vueltas = new ConstantSourceNode(ctx, { offset: RPM_MIN });
     vueltas.start(inicio);
-    const grupo = (nivel: GainNode, bucles: BancoSonidos['conCarga'], mandos: Mando[]) => {
+    const grupo = (nivel: GainNode, bucles: Grabaciones['conCarga']) => {
       nivel.connect(mesa.motor);
-      for (const { datos, rpm } of bucles) {
-        const g = mesa.ganancia(0, nivel);
-        const f = mesa.bucle(mesa.bufer(datos), g, 0, inicio);
+      const mandos = bucles.map(({ bufer, rpm }) => {
+        const ganancia = mesa.ganancia(0, nivel);
+        const f = mesa.bucle(bufer, ganancia, 0, inicio);
         f.playbackRate.value = 0;
-        const escala = mesa.ganancia(1 / rpm);
-        vueltas.connect(escala).connect(f.playbackRate);
-        mandos.push(mando(g.gain, 0.025));
-      }
+        vueltas.connect(mesa.ganancia(1 / rpm)).connect(f.playbackRate);
+        return mando(ganancia.gain, 0.025);
+      });
+      return [bucles.map((x) => x.rpm), new Float32Array(bucles.length), mandos] as const;
     };
     const conCarga = mesa.ganancia(0);
     const sinCarga = mesa.ganancia(0);
-    grupo(conCarga, b.conCarga, this.conCarga);
-    grupo(sinCarga, b.sinCarga, this.sinCarga);
+    this.regimenes = [grupo(conCarga, g.conCarga), grupo(sinCarga, g.sinCarga)];
     this.rpm = mando(vueltas.offset, 0.022);
     this.corte = mando(corte.gain, 0.01);
     this.nivelCarga = mando(conCarga.gain, 0.03);
@@ -224,46 +233,31 @@ class Instrumentos {
     this.rodadura = mando(rodadura.gain, 0.08);
     this.tonoRodadura = mando(tonoRodadura.frequency, 0.1);
 
-    const capa = (datos: Float32Array): [Mando, Mando] => {
-      const g = mesa.ganancia(0, juego);
-      const f = mesa.bucle(mesa.bufer(datos), g);
-      return [mando(g.gain, 0.045), mando(f.playbackRate, 0.08)];
+    const capa = (bufer: AudioBuffer): [Mando, Mando] => {
+      const nivel = mesa.ganancia(0, juego);
+      const f = mesa.bucle(bufer, nivel);
+      return [mando(nivel.gain, 0.045), mando(f.playbackRate, 0.08)];
     };
-    [this.tierra, this.tonoTierra] = capa(b.tierra);
-    [this.chirrido, this.tonoChirrido] = capa(b.chirrido);
-    [this.roce, this.tonoRoce] = capa(b.roce);
+    [this.tierra, this.tonoTierra] = capa(mesa.bufer(b.tierra));
+    [this.chirrido, this.tonoChirrido] = capa(mesa.bufer(b.chirrido));
+    [this.roce, this.tonoRoce] = capa(g.roce);
 
-    // Nitro: chorro de aire y una turbina apenas audible que sube de vueltas.
+    // Nitro: chorro de aire.
     const chorro = mesa.ganancia(0, juego);
     const tonoChorro = mesa.filtro('bandpass', 700, 0.55, mesa.filtro('lowpass', 6500, 0.6, chorro));
     mesa.bucle(ruido, tonoChorro, 0.9);
     this.chorro = mando(chorro.gain, 0.09);
     this.tonoChorro = mando(tonoChorro.frequency, 0.35);
-    const turbina = mesa.ganancia(0, juego);
-    const agudos = mesa.filtro('lowpass', 5200, 0.6, turbina);
-    const giro = new ConstantSourceNode(ctx, { offset: 500 });
-    giro.start(inicio);
-    for (const [k, nivel] of [[1, 0.6], [1.013, 0.45], [1.51, 0.3]] as const) {
-      const o = new OscillatorNode(ctx, { type: 'sine', frequency: 0 });
-      giro.connect(mesa.ganancia(k)).connect(o.frequency);
-      o.connect(mesa.ganancia(nivel, agudos));
-      o.start(inicio);
-    }
-    // Aire girando con ella: le quita el aspecto de pitido.
-    const silbo = mesa.filtro('bandpass', 0, 9, mesa.ganancia(9, agudos));
-    giro.connect(silbo.frequency);
-    mesa.bucle(ruido, silbo, 0.2);
-    this.turbina = mando(turbina.gain, 0.16);
-    this.tonoTurbina = mando(giro.offset, 0.55);
-
-    this.petardeos = b.petardeos.map((d) => mesa.bufer(d));
-    this.crujidos = b.crujidos.map((d) => mesa.bufer(d));
-    this.cristales = b.cristales.map((d) => mesa.bufer(d));
+    this.petardeos = g.petardeos;
+    this.choques = g.choques;
+    this.toques = g.toques;
+    this.vallas = g.vallas;
+    this.cristales = g.cristales;
     this.pasadas = b.pasadas.map((d) => mesa.bufer(d));
     this.grave = mesa.bufer(b.grave);
-    this.valla = mesa.bufer(b.valla);
     this.encendido = mesa.bufer(b.encendido);
     this.alivio = mesa.bufer(b.alivio);
+    mesa.montarEco(b.eco);
   }
 
   actualizar(e: EstadoSonido, rpm: number, carga: number) {
@@ -274,16 +268,18 @@ class Instrumentos {
     // Ralentí vivo: las vueltas bailan un poco y se asientan al acelerar.
     const ralenti = limitar(1 - alto * 6, 0, 1);
     const baile = Math.sin(t * 5.3) * 0.5 + Math.sin(t * 8.9 + 1) * 0.3 + Math.sin(t * 2.1 + 2) * 0.6;
-    this.rpm.fijar(rpm * (1 + 0.016 * ralenti * baile + 0.0012 * Math.sin(t * 31)));
+    this.rpm.fijar(rpm * (1 + 0.016 * ralenti * baile + 0.003 * (Math.sin(t * 7.3) + Math.sin(t * 11.9 + 1) + Math.sin(t * 3.1 + 2)) / 3 + 0.0012 * Math.sin(t * 31)));
 
-    gananciasBanco(rpm, this.bancos);
     let suma = 0;
-    for (let i = 0; i < this.bancos.length; i++) {
-      suma += this.bancos[i]!;
-      this.conCarga[i]!.fijar(this.bancos[i]!);
-      this.sinCarga[i]!.fijar(this.bancos[i]!);
+    for (const [vueltas, ganancias, mandos] of this.regimenes) {
+      suma = 0;
+      gananciasBanco(rpm, vueltas, ganancias);
+      mandos.forEach((m, i) => {
+        suma += ganancias[i]!;
+        m.fijar(ganancias[i]!);
+      });
     }
-    // Los regímenes vecinos van en fase y se parecen (correlación media 0,35): sin esto, a medio camino sube el nivel.
+    // Los regímenes vecinos van en fase y se parecen: sin esto, a medio camino sube el nivel.
     const enFase = 1 / Math.sqrt(1 + 0.35 * (suma * suma - 1));
     const presencia = enFase * mezclar(0.8, 1, Math.sqrt(alto)) * (e.camaraDentro ? 1.2 : 1);
     const giro = (carga * Math.PI) / 2;
@@ -314,17 +310,17 @@ class Instrumentos {
 
     this.chorro.fijar(e.nitro ? 0.85 : 0, e.nitro ? 0.09 : 0.07);
     this.tonoChorro.fijar(e.nitro ? 1900 : 600);
-    this.turbina.fijar(e.nitro ? 0.04 : 0, e.nitro ? 0.3 : 0.16);
-    this.tonoTurbina.fijar(e.nitro ? 2350 : 520, e.nitro ? 0.55 : 0.4);
   }
 }
 
-/** Todo el sonido del juego, fabricado en el momento: no descarga ningún archivo. */
+/** Todo el sonido del juego: motor y golpes con grabaciones reales; viento, ruedas y nitro, calculados al empezar. */
 export class Sonido {
   private nivel = 0.8;
   private mesa?: Mesa;
   private instrumentos?: Instrumentos;
   private imposible = false;
+  private cargando = false;
+  private calculado?: Promise<BancoSonidos>;
   private pausado = false;
   private finAvisos = 0;
   private dormir?: ReturnType<typeof setTimeout>;
@@ -339,6 +335,7 @@ export class Sonido {
   private finCorte = 0;
   private ultimaMarcha = -1;
   private cargaAlta = 0;
+  private readonly anteriores = new WeakMap<AudioBuffer[], AudioBuffer>();
   private readonly ultimo = { toque: -1, valla: -1, choque: -1, pasada: -1 };
 
   get volumen() { return this.nivel; }
@@ -357,8 +354,8 @@ export class Sonido {
         const Contexto = g.AudioContext ?? g.webkitAudioContext;
         if (!Contexto) return;
         this.mesa = new Mesa(new Contexto({ latencyHint: 'interactive' }), this.nivel ** 2, this.pausado);
-        this.fabricar();
       }
+      if (!this.instrumentos && !this.cargando) this.fabricar();
       this.despertar();
       if (this.pausado) this.dormirLuego();
     } catch {
@@ -445,23 +442,24 @@ export class Sonido {
     if (!i || !this.libre(tipo, tipo === 'choque' ? 0.25 : 0.11)) return;
     const f = limitar(Math.abs(fuerza) / 45, 0, 1.25) ** 0.65;
     const pan = limitar(lado, -1, 1) * 0.65;
-    const elegir = (l: AudioBuffer[]) => l[Math.floor(Math.random() * l.length)]!;
+    const eco = 0.35;
+    // El motor se aparta un instante: el golpe manda.
+    i.corte.fijar(tipo === 'choque' ? 0.12 : mezclar(0.75, 0.4, limitar(f, 0, 1)), 0.012);
+    this.finCorte = this.mesa!.ctx.currentTime + (tipo === 'choque' ? 0.6 : 0.16);
     if (tipo === 'toque') {
-      this.soltar(i.grave, 0.2 + 0.6 * f, pan * 0.5, azarEntre(1.15, 1.4));
-      this.soltar(elegir(i.crujidos), 0.08 + 0.42 * f, pan, azarEntre(1.15, 1.5));
+      this.soltar(this.elegir(i.toques), 0.45 + f, pan, azarEntre(0.92, 1.12), 0, eco);
+      this.soltar(i.grave, 0.15 + 0.5 * f, pan * 0.5, azarEntre(1, 1.2));
     } else if (tipo === 'valla') {
-      this.soltar(i.grave, 0.2 + 0.65 * f, pan * 0.4, azarEntre(0.95, 1.15));
-      this.soltar(i.valla, 0.2 + 0.6 * f, pan, azarEntre(0.88, 1.12));
-      this.soltar(elegir(i.crujidos), 0.1 + 0.4 * f, pan, azarEntre(0.95, 1.25), azarEntre(0, 0.02));
+      this.soltar(this.elegir(i.vallas), 0.4 + 0.95 * f, pan, azarEntre(0.9, 1.08), 0, eco);
+      this.soltar(this.elegir(i.toques), 0.3 + 0.8 * f, pan * 0.6, azarEntre(0.8, 0.95), 0, eco);
+      this.soltar(i.grave, 0.12 + 0.45 * f, pan * 0.4, azarEntre(0.85, 1));
     } else {
-      // El motor se ahoga un instante: el golpe manda.
-      i.corte.fijar(0.15, 0.015);
-      this.finCorte = this.mesa!.ctx.currentTime + 0.5;
-      this.soltar(i.grave, 0.7 + 0.8 * f, pan * 0.25, azarEntre(0.72, 0.85));
-      this.soltar(elegir(i.crujidos), 0.6 + 0.9 * f, pan * 0.6, azarEntre(0.72, 0.9));
-      this.soltar(elegir(i.crujidos), 0.35 + 0.6 * f, -pan * 0.4, azarEntre(0.95, 1.2), azarEntre(0.09, 0.17));
-      this.soltar(elegir(i.cristales), 0.3 + 0.6 * f, pan + azarEntre(-0.3, 0.3), azarEntre(0.85, 1.1), azarEntre(0.04, 0.09));
-      if (f > 0.5) this.soltar(i.grave, 0.35 * f, azarEntre(-0.3, 0.3), azarEntre(0.9, 1.1), azarEntre(0.3, 0.45));
+      this.soltar(this.elegir(i.choques), 1 + 0.8 * f, pan * 0.5, azarEntre(0.9, 1.04), 0, eco);
+      this.soltar(this.elegir(i.toques), 0.7 + 0.7 * f, pan * 0.3, azarEntre(0.7, 0.8), 0, eco);
+      this.soltar(i.grave, 0.45 + 0.6 * f, pan * 0.25, azarEntre(0.7, 0.82));
+      this.soltar(this.elegir(i.cristales), 0.12 + 0.4 * f, pan + azarEntre(-0.3, 0.3), azarEntre(0.9, 1.08), azarEntre(0.03, 0.08), eco);
+      // Segundo impacto: la chapa sigue arrugándose mientras el coche rebota.
+      if (f > 0.5) this.soltar(this.elegir(i.choques), 0.45 * f, -pan * 0.4, azarEntre(0.82, 0.95), azarEntre(0.28, 0.45), eco);
     }
   }
 
@@ -510,24 +508,38 @@ export class Sonido {
 
   // -------------------------------------------------------------------- Interior
 
-  /** Fabrica los sonidos a ratos; hasta que terminan solo suenan los avisos. */
+  /** Abre las grabaciones y calcula el resto a ratos; hasta que termina solo suenan los avisos. */
   private fabricar() {
-    const trabajo = renderizarTodo();
-    const turno = () => {
-      try {
-        const limite = performance.now() + TURNO_MS;
-        do {
-          const paso = trabajo.next();
-          if (!paso.done) continue;
-          this.instrumentos = new Instrumentos(this.mesa!, paso.value);
-          return;
-        } while (performance.now() < limite);
-        setTimeout(turno, 4);
-      } catch {
-        // Falta memoria o alguna función del navegador: la partida sigue sin sonido.
-      }
-    };
-    setTimeout(turno, 0);
+    const mesa = this.mesa!;
+    this.cargando = true;
+    this.calculado ??= new Promise<BancoSonidos>((listo, fallo) => {
+      const trabajo = renderizarTodo();
+      const turno = () => {
+        try {
+          const limite = performance.now() + TURNO_MS;
+          do {
+            const paso = trabajo.next();
+            if (paso.done) return listo(paso.value);
+          } while (performance.now() < limite);
+          setTimeout(turno, 4);
+        } catch (e) {
+          fallo(e);
+        }
+      };
+      setTimeout(turno, 0);
+    });
+    // Un corte de red corto se resuelve solo; si dura más, se vuelve a intentar al continuar o empezar partida.
+    const esperar = (s: number) => new Promise((sigue) => setTimeout(sigue, s * 1000));
+    const intentar = (esperas: number[]): Promise<Grabaciones> => cargarGrabaciones(mesa.ctx)
+      .catch((e: unknown) => {
+        if (!esperas.length) throw e;
+        return esperar(esperas[0]!).then(() => intentar(esperas.slice(1)));
+      });
+    Promise.all([this.calculado, intentar([1, 3, 8])]).then(([b, g]) => {
+      this.instrumentos = new Instrumentos(mesa, b, g);
+    }).catch(() => {
+      // Falta memoria, red o alguna función del navegador: la partida sigue sin sonido.
+    }).finally(() => { this.cargando = false; });
   }
 
   private despertar() {
@@ -542,7 +554,10 @@ export class Sonido {
     if (!ctx) return;
     const espera = Math.max(0.16, this.finAvisos - ctx.currentTime);
     this.dormir = setTimeout(() => {
-      if (this.pausado && ctx.state === 'running') ctx.suspend().catch(() => {});
+      if (this.pausado && ctx.state === 'running') {
+        // Si mientras tanto se ha reanudado la partida, hay que volver a despertarla.
+        ctx.suspend().then(() => { if (!this.pausado) this.despertar(); }).catch(() => {});
+      }
     }, espera * 1000);
   }
 
@@ -554,22 +569,31 @@ export class Sonido {
     return true;
   }
 
+  /** Una variante al azar, nunca la misma dos veces seguidas. */
+  private elegir(l: AudioBuffer[]) {
+    const resto = l.length > 1 ? l.filter((x) => x !== this.anteriores.get(l)) : l;
+    const x = resto[Math.floor(Math.random() * resto.length)]!;
+    this.anteriores.set(l, x);
+    return x;
+  }
+
   private petardeo(nivel: number, retraso = 0) {
-    const l = this.instrumentos!.petardeos;
-    this.soltar(l[Math.floor(Math.random() * l.length)]!, nivel, azarEntre(-0.15, 0.15), azarEntre(0.78, 1.3), retraso);
+    this.soltar(this.elegir(this.instrumentos!.petardeos), nivel, azarEntre(-0.15, 0.15), azarEntre(0.75, 1.1), retraso, 0.5);
   }
 
   /** Lanza un sonido suelto y devuelve su posición entre los dos oídos por si hay que moverlo. */
-  private soltar(bufer: AudioBuffer, nivel: number, pan: number, rapidez: number, retraso = 0) {
+  private soltar(bufer: AudioBuffer, nivel: number, pan: number, rapidez: number, retraso = 0, eco = 0) {
     const m = this.mesa;
     if (!m || this.sonando >= MAX_SUELTOS) return undefined;
     const lado = m.lado(limitar(pan, -1, 1), m.sueltos);
     const g = m.ganancia(nivel, lado);
+    if (eco) g.connect(m.ganancia(eco, m.eco));
     const f = new AudioBufferSourceNode(m.ctx, { buffer: bufer, playbackRate: rapidez });
     f.connect(g);
     this.sonando++;
     f.onended = () => {
       this.sonando--;
+      g.disconnect();
       lado.disconnect();
     };
     f.start(m.ctx.currentTime + retraso);

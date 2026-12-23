@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Une piezas en una sola malla: menos órdenes de dibujo para la tarjeta gráfica. */
 export function unir(piezas: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -27,41 +27,6 @@ export function pintar(g: THREE.BufferGeometry, color: THREE.ColorRepresentation
 
 export function caja(w: number, h: number, l: number, x: number, y: number, z: number): THREE.BufferGeometry {
   return new THREE.BoxGeometry(w, h, l).translate(x, y, z);
-}
-
-/** Sección de la carrocería: posición z, media anchura, y bajo, hombro y alto. */
-export interface Seccion { z: number; w: number; bajo: number; hombro: number; alto: number; techo?: number }
-
-/** Carrocería a partir de secciones transversales, de delante (z negativa) a atrás. */
-export function carroceria(secciones: Seccion[], arista = 0.55): THREE.BufferGeometry {
-  const perfil = (s: Seccion): [number, number][] => {
-    const t = s.techo ?? 0.8;
-    const mitad: [number, number][] = [
-      [s.w * 0.86, s.bajo], [s.w, s.bajo + (s.hombro - s.bajo) * 0.3], [s.w, s.hombro],
-      [s.w * (0.5 + t / 2), s.hombro + (s.alto - s.hombro) * 0.72], [s.w * t * 0.82, s.alto],
-    ];
-    return [...mitad, ...mitad.map(([x, y]) => [-x, y] as [number, number]).reverse()];
-  };
-  const anillos = secciones.map(perfil);
-  const p: number[] = [];
-  const n = anillos[0]!.length;
-  const punto = (i: number, j: number) => p.push(anillos[i]![j % n]![0], anillos[i]![j % n]![1], secciones[i]!.z);
-  for (let i = 0; i < secciones.length - 1; i++) {
-    for (let j = 0; j < n; j++) {
-      punto(i, j); punto(i, j + 1); punto(i + 1, j);
-      punto(i, j + 1); punto(i + 1, j + 1); punto(i + 1, j);
-    }
-  }
-  const tapa = (i: number, delantera: boolean) => {
-    for (let j = 1; j < n - 1; j++) {
-      if (delantera) { punto(i, 0); punto(i, j + 1); punto(i, j); } else { punto(i, 0); punto(i, j); punto(i, j + 1); }
-    }
-  };
-  tapa(0, true);
-  tapa(secciones.length - 1, false);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  return toCreasedNormals(g, arista);
 }
 
 export function lienzo(ancho: number, alto: number): CanvasRenderingContext2D {

@@ -6,7 +6,7 @@ interface Vista { nombre: string; atras: number; alto: number; mira: number; fov
 const VISTAS: Vista[] = [
   { nombre: 'Cercana', atras: 6.3, alto: 2.15, mira: 1.0, fov: 60, dentro: false },
   { nombre: 'Lejana', atras: 9.2, alto: 3.3, mira: 1.0, fov: 58, dentro: false },
-  { nombre: 'Capó', atras: -0.7, alto: 1.13, mira: 0.95, fov: 66, dentro: true },
+  { nombre: 'Capó', atras: -1.35, alto: 1.1, mira: 0.95, fov: 66, dentro: true },
   { nombre: 'Sin coche', atras: -1.6, alto: 1.05, mira: 0.95, fov: 66, dentro: true, sinCoche: true },
 ];
 

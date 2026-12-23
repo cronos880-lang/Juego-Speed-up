@@ -2,7 +2,7 @@
 
 Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tráfico, persecuciones policiales y eventos cinematográficos.
 
-**Estado:** fase 2, conducción: física, derrape, cámara y sonido. Falta el primer rival.
+**Estado:** fase 2, conducción: física, derrape, cámara, coches y sonido. Falta el primer rival.
 
 ## Teclas
 

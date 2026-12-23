@@ -21,4 +21,6 @@
 - **Las reglas deciden qué es un choque; la física, cómo acaba.** Se mantienen los márgenes a favor del jugador: un roce lateral nunca es un choque. En un choque los coches salen despedidos con sus masas reales.
 - **El tráfico cercano tiene cuerpo físico.** Lo lleva su conductor hasta que recibe un golpe; después vuelve a su carril si no ha quedado averiado.
 - **Derrape:** se inicia con freno de mano y giro, y se mantiene con gas y giro. Contravolantear lo cierra; si se insiste con el freno de mano, cambia de lado. Solo da nitro con velocidad y ángulo.
-- **Sonido sintetizado:** el motor se genera al empezar, sin grabaciones, así que no hay licencias que gestionar.
+- **Motor y golpes con grabaciones reales** (0.2.1). El sonido calculado de la 0.2.0 resultaba retro y metálico. Ahora se cortan ciclos completos de aceleraciones reales a varias vueltas y se encadenan en desorden, todos en la misma fase. El derrape, que gustó, el viento, la tierra y el nitro siguen siendo calculados. Un eco corto de exterior da distancia.
+- **Coches parecidos a modelos reales** (0.2.1), pedido por el propietario: el juego es para uso personal. Los modelos son de otros autores, con licencia CC BY 4.0, y se aligeran con los programas de `herramientas/`. Esa licencia cubre el modelo, no las marcas ni los emblemas de los fabricantes: si algún día el juego se difunde o se vende, habrá que sustituirlos.
+- **Tráfico en dos niveles de detalle:** cada vehículo usa la versión ligera a partir de 42 m.

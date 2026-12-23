@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CILINDROS, gananciasBanco, medirPico, medirRms, MUESTREO, nivelMotor, REGIMENES, renderizarTodo, RPM_MAX, RPM_MIN,
+  gananciasBanco, medirPico, medirRms, renderizarTodo, RPM_MAX, RPM_MIN,
 } from '../src/audio/sintesis';
+import { buscarMarca, TOMAS, tomasMotor } from '../src/audio/grabaciones';
 import { Sonido, type EstadoSonido } from '../src/audio/sonido';
 
 const inicio = performance.now();
@@ -14,42 +15,10 @@ for (let antes = inicio; !paso.done; paso = trabajo.next()) {
 }
 const tardanza = performance.now() - inicio;
 const banco = paso.value;
-const motores = [...banco.conCarga.map((b, i) => ({ ...b, i, nombre: `con carga a ${REGIMENES[i]}` })), ...banco.sinCarga.map((b, i) => ({ ...b, i, nombre: `sin carga a ${REGIMENES[i]}` }))];
-const bucles: [string, Float32Array][] = [
-  ...motores.map((m): [string, Float32Array] => [m.nombre, m.datos]),
-  ['ruido', banco.ruido], ['tierra', banco.tierra], ['chirrido', banco.chirrido], ['roce', banco.roce],
-];
+const bucles: [string, Float32Array][] = [['ruido', banco.ruido], ['tierra', banco.tierra], ['chirrido', banco.chirrido]];
 const sueltos: [string, Float32Array][] = [
-  ...banco.petardeos.map((d): [string, Float32Array] => ['petardeo', d]), ['grave', banco.grave], ['valla', banco.valla],
-  ...banco.crujidos.map((d): [string, Float32Array] => ['crujido', d]), ...banco.cristales.map((d): [string, Float32Array] => ['cristales', d]),
-  ...banco.pasadas.map((d): [string, Float32Array] => ['pasada', d]), ['encendido', banco.encendido], ['alivio', banco.alivio],
+  ['grave', banco.grave], ...banco.pasadas.map((d): [string, Float32Array] => ['pasada', d]), ['encendido', banco.encendido], ['alivio', banco.alivio],
 ];
-
-/** Potencia en una frecuencia exacta del bucle (algoritmo de Goertzel). */
-function potencia(x: Float32Array, ciclosPorBucle: number) {
-  const c = 2 * Math.cos((2 * Math.PI * ciclosPorBucle) / x.length);
-  let a = 0;
-  let b = 0;
-  for (const v of x) [a, b] = [v + c * a - b, a];
-  // Suma a los dos lados del espectro, en la misma escala que la media de cuadrados.
-  return (2 * (a * a + b * b - c * a * b)) / x.length ** 2;
-}
-
-/** Parte de la energía por encima de una frecuencia: dos pasos altos seguidos de segundo orden. */
-function energiaAguda(x: Float32Array, corte: number) {
-  const w = (2 * Math.PI * corte) / MUESTREO;
-  const c = Math.cos(w);
-  const alfa = Math.sin(w) / Math.SQRT2;
-  let y = Float64Array.from(x);
-  for (let p = 0; p < 2; p++) {
-    const s = new Float64Array(y.length);
-    for (let i = 0; i < y.length; i++) {
-      s[i] = ((1 + c) / 2 * (y[i]! - 2 * (y[i - 1] ?? 0) + (y[i - 2] ?? 0)) + 2 * c * (s[i - 1] ?? 0) - (1 - alfa) * (s[i - 2] ?? 0)) / (1 + alfa);
-    }
-    y = s;
-  }
-  return y.slice(500).reduce((s, v) => s + v * v, 0) / x.reduce((s, v) => s + v * v, 0);
-}
 
 describe('síntesis', () => {
   it('ningún sonido tiene valores rotos ni satura', () => {
@@ -80,42 +49,6 @@ describe('síntesis', () => {
     }
   });
 
-  it('cada régimen explota a la frecuencia que marcan sus vueltas', () => {
-    for (const { nombre, datos, rpm, ciclos, i } of motores) {
-      expect(Math.abs(rpm / REGIMENES[i]! - 1), nombre).toBeLessThan(0.0005);
-      expect((datos.length * rpm) / 120 / MUESTREO, nombre).toBeCloseTo(ciclos, 6);
-      const total = medirRms(datos) ** 2;
-      // Energía en las órdenes del motor: 4 explosiones por vuelta y sus múltiplos frente a tonos intermedios.
-      let explosiones = 0;
-      let armonicos = 0;
-      let ajenos = 0;
-      for (let k = 1; k <= 48; k++) {
-        const p = potencia(datos, ciclos * k);
-        armonicos += p;
-        if (k % CILINDROS === 0) explosiones += p;
-        ajenos += potencia(datos, ciclos * k + Math.floor(ciclos / 2));
-      }
-      expect(armonicos / total, nombre).toBeGreaterThan(0.5);
-      expect(explosiones / armonicos, nombre).toBeGreaterThan(0.25);
-      expect(ajenos / armonicos, nombre).toBeLessThan(0.05);
-      // Y no es un zumbido puro: hay medias órdenes por las diferencias entre cilindros.
-      expect((armonicos - explosiones) / armonicos, nombre).toBeGreaterThan(0.01);
-    }
-  });
-
-  it('el volumen de los regímenes está igualado y crece un poco con las vueltas', () => {
-    for (const { nombre, datos, i } of motores) expect(medirRms(datos) / nivelMotor(REGIMENES[i]!), nombre).toBeCloseTo(1, 1);
-    for (let i = 1; i < REGIMENES.length; i++) {
-      const db = 20 * Math.log10(medirRms(banco.conCarga[i]!.datos) / medirRms(banco.conCarga[i - 1]!.datos));
-      expect(db).toBeGreaterThan(0);
-      expect(db).toBeLessThan(1);
-    }
-  });
-
-  it('el motor no chilla: casi nada por encima de 9 kHz', () => {
-    for (const { nombre, datos } of motores) expect(10 * Math.log10(energiaAguda(datos, 9000)), nombre).toBeLessThan(-35);
-  });
-
   it('se fabrica deprisa, por trozos cortos y con poca memoria', () => {
     // Límites holgados: en los ordenadores de pruebas compartidos el tiempo varía mucho.
     expect(tardanza).toBeLessThan(3000);
@@ -124,34 +57,50 @@ describe('síntesis', () => {
   });
 });
 
-describe('mezcla de regímenes', () => {
-  it('mantiene la potencia y nunca se calla entre 900 y 7800 rpm', () => {
-    const g = new Float32Array(REGIMENES.length);
-    for (let rpm = RPM_MIN; rpm <= RPM_MAX; rpm += 10) {
-      gananciasBanco(rpm, g);
-      expect(g.reduce((s, v) => s + v * v, 0)).toBeCloseTo(1, 5);
-      expect(g.filter((v) => v > 1e-6).length).toBeLessThanOrEqual(2);
-      expect(Math.min(...g)).toBeGreaterThanOrEqual(0);
+describe('grabaciones', () => {
+  it('hay motor de ralentí a corte con y sin gas, y variantes de cada golpe', () => {
+    for (const carga of ['con', 'sin'] as const) {
+      const rpm = tomasMotor(carga).map((n) => TOMAS[n]!.rpm!);
+      expect(rpm[0]).toBe(900);
+      expect(rpm.length).toBeGreaterThanOrEqual(6);
+      // Ninguna grabación se estira tanto que cambie de carácter.
+      rpm.slice(2).forEach((v, i) => expect(v / rpm[i + 1]!).toBeLessThan(1.6));
+      expect(RPM_MAX / rpm.at(-1)!).toBeLessThan(1.25);
     }
-    REGIMENES.forEach((rpm, i) => expect(gananciasBanco(rpm, g)[i]).toBeCloseTo(1, 5));
-    expect(gananciasBanco(0, g)[0]).toBeCloseTo(1);
-    expect(gananciasBanco(20000, g)[REGIMENES.length - 1]).toBeCloseTo(1);
+    for (const tipo of ['choque', 'toque', 'valla']) expect(Object.keys(TOMAS).filter((n) => n.startsWith(tipo)).length).toBeGreaterThanOrEqual(3);
   });
 
-  it('dos regímenes vecinos sonando a la vez no se anulan', () => {
-    const n = MUESTREO / 2;
-    for (const lista of [banco.conCarga, banco.sinCarga]) {
-      for (let i = 0; i < REGIMENES.length - 1; i++) {
-        const rpm = Math.sqrt(REGIMENES[i]! * REGIMENES[i + 1]!);
-        const g = gananciasBanco(rpm, new Float32Array(REGIMENES.length));
-        const x = new Float32Array(n);
-        for (const k of [i, i + 1]) {
-          const { datos, rpm: suyo } = lista[k]!;
-          for (let j = 0; j < n; j++) x[j]! += datos[Math.floor((j * rpm) / suyo) % datos.length]! * g[k]!;
-        }
-        const db = 20 * Math.log10(medirRms(x) / nivelMotor(rpm));
-        expect(Math.abs(db), `${REGIMENES[i]} con ${REGIMENES[i + 1]}`).toBeLessThan(3);
+  it('las tomas no se pisan y se cortan en puntos exactos con cualquier tarjeta', () => {
+    const l = Object.values(TOMAS).sort((a, b) => a.desde - b.desde);
+    l.forEach((t, i) => {
+      if (i) expect(t.desde).toBeGreaterThan(l[i - 1]!.desde + l[i - 1]!.dura + 0.1);
+      for (const muestreo of [44100, 48000]) expect((t.dura * muestreo) % 1).toBeCloseTo(0, 6);
+    });
+  });
+
+  it('encuentra el chasquido aunque el navegador añada silencio', () => {
+    const x = new Float32Array(48000);
+    x[3505] = -0.8;
+    x[3506] = 0.3;
+    x[20000] = 1;
+    expect(buscarMarca(x, 48000)).toBe(3505);
+  });
+});
+
+describe('mezcla de regímenes', () => {
+  it('mantiene la potencia y nunca se calla entre 900 y 7800 rpm', () => {
+    for (const carga of ['con', 'sin'] as const) {
+      const regimenes = tomasMotor(carga).map((n) => TOMAS[n]!.rpm!);
+      const g = new Float32Array(regimenes.length);
+      for (let rpm = RPM_MIN; rpm <= RPM_MAX; rpm += 10) {
+        gananciasBanco(rpm, regimenes, g);
+        expect(g.reduce((s, v) => s + v * v, 0)).toBeCloseTo(1, 5);
+        expect(g.filter((v) => v > 1e-6).length).toBeLessThanOrEqual(2);
+        expect(Math.min(...g)).toBeGreaterThanOrEqual(0);
       }
+      regimenes.forEach((rpm, i) => expect(gananciasBanco(rpm, regimenes, g)[i]).toBeCloseTo(1, 5));
+      expect(gananciasBanco(0, regimenes, g)[0]).toBeCloseTo(1);
+      expect(gananciasBanco(20000, regimenes, g).at(-1)).toBeCloseTo(1);
     }
   });
 });

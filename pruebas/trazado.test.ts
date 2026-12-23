@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Partida } from '../src/carrera/partida';
 import { ENTRADA_NULA } from '../src/controles/entrada';
 import { giroProgresivo } from '../src/controles/teclado';
-import { CARRETERA, DUELO, PASO_FISICA as DT } from '../src/datos/ajustes';
+import { COCHE, CARRETERA, DUELO, PASO_FISICA as DT } from '../src/datos/ajustes';
 import { prepararFisica } from '../src/fisica/mundo';
 import { actualizarTrazado, doblarPunto } from '../src/trazado/doblar';
 import { COSTA, RECTO, Trazado } from '../src/trazado/trazado';
@@ -40,7 +40,11 @@ describe('trazado', () => {
       bajo = Math.min(bajo, COSTA.altura(s));
       if (Math.abs(COSTA.curvatura(s)) > 1 / 900) curvas++;
     }
-    expect(1 / cerrada).toBeGreaterThan(235);
+    expect(1 / cerrada).toBeGreaterThan(70);
+    expect(1 / cerrada).toBeLessThan(85);
+    // Curvas cerradas en las dos zonas de puerto, y solo en ellas.
+    expect(COSTA.cerradas).toHaveLength(8);
+    for (const c of COSTA.cerradas) expect(COSTA.puerto(c.inicio + 60)).toBeGreaterThan(0.9);
     expect(cuesta).toBeLessThan(0.1);
     expect(cuesta).toBeGreaterThan(0.08);
     expect(giro).toBeLessThan(Math.PI / 3);
@@ -137,30 +141,70 @@ describe('conducir en curva', () => {
     expect(lanzar(-1)).toBeLessThan(-2);
   });
 
-  it.each([false, true])('la ruta entera se hace a fondo, con las teclas y sin salirse (nitro: %s)', (nitro) => {
+  /** Una persona con las teclas: mira cada 0,12 s y pulsa o suelta la flecha, sin medias tintas. */
+  const teclear = (desde: number, hasta: number, v0: number, pedales: (c: Partida['coche']) => Partial<typeof ENTRADA_NULA>) => {
     const p = new Partida(1, 'tiempo', 'dificil', COSTA);
-    const c = correr(p, 300, 1.8, 65, 0.01, { gas: 1 });
-    let [giro, tecla, espera, fuera, lento, maximo] = [0, 0, 0, 0, Infinity, 0];
-    while (c.s < COSTA.largo + 300) {
-      // Una persona: mira cada 0,12 s y pulsa o suelta la flecha, sin medias tintas.
+    const c = correr(p, desde, 1.8, v0, 0.01, { gas: 1 });
+    const r = { fuera: 0, vallas: 0, lento: Infinity, t: 0, patinazo: 0, angulo: 0, chirrido: 0, final: 0 };
+    let [giro, tecla, espera] = [0, 0, 0];
+    while (c.s < hasta && r.t < 200) {
       if ((espera -= DT) <= 0) {
         espera = 0.12;
         const pide = (2.5 - c.x) * 0.4 - c.vx * 0.22 + c.giroCurva;
         tecla = Math.abs(pide) > 0.35 ? Math.sign(pide) : 0;
       }
       giro = giroProgresivo(giro, tecla, DT);
-      if (nitro) c.nitro = 1;
       p.tiempo = 60;
-      p.avanzar({ ...ENTRADA_NULA, gas: 1, nitro, giro }, DT);
-      maximo = Math.max(maximo, Math.abs(c.x));
-      if (Math.abs(c.x) > CARRETERA.arcen) fuera += DT;
-      if (c.s > 1000) lento = Math.min(lento, c.v * 3.6);
+      const e = { ...ENTRADA_NULA, gas: 1, ...pedales(c), giro };
+      if (e.nitro) c.nitro = 1;
+      p.avanzar(e, DT);
+      r.t += DT;
+      r.vallas += p.recogerSucesos().filter((q) => q.tipo === 'valla').length;
+      if (Math.abs(c.x) > CARRETERA.arcen) r.fuera += DT;
+      r.lento = Math.min(r.lento, c.v * 3.6);
+      r.patinazo = Math.max(r.patinazo, c.patinazo);
+      r.angulo = Math.max(r.angulo, Math.abs(c.derrape));
+      r.chirrido = Math.max(r.chirrido, c.deslizamiento);
     }
+    r.final = c.v * 3.6;
     p.liberar();
-    if (process.env.VER) console.log(nitro, 'fuera', fuera.toFixed(2), 'x max', maximo.toFixed(1), 'mínima', lento.toFixed(0));
-    expect(fuera).toBe(0);
-    expect(lento).toBeGreaterThan(nitro ? 285 : 220);
+    if (process.env.VER) console.log(desde, hasta, JSON.stringify(r, (_, x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)));
+    return r;
+  };
+  /** Frena a tiempo para lo que viene, apurando `veces` la velocidad buena. */
+  const frenando = (veces = 1) => (c: Partida['coche']) => {
+    const sobra = c.v - c.velocidadCurva * veces;
+    return sobra > 0 ? { gas: 0, freno: sobra > 1 ? 1 : 0 } : {};
+  };
+
+  it.each([false, true])('las curvas amplias se hacen a fondo, sin pisar el arcén (nitro: %s)', (nitro) => {
+    for (const [a, b] of [[380, 2250], [2760, 3950], [5280, 7300]] as const) {
+      const r = teclear(a, b, nitro ? 86 : 65, () => ({ nitro }));
+      expect(r.fuera).toBe(0);
+      expect(r.lento).toBeGreaterThan(nitro ? 270 : 215);
+    }
+  });
+
+  it('en el puerto hay que frenar: a fondo se acaba en la valla y se tarda más', () => {
+    const bien = teclear(3850, 5150, 65, frenando());
+    const fondo = teclear(3850, 5150, 65, () => ({}));
+    expect(bien.vallas).toBe(0);
+    expect(bien.lento).toBeLessThan(150);
+    expect(bien.patinazo).toBeLessThan(0.3);
+    expect(fondo.vallas).toBeGreaterThan(2);
+    expect(fondo.t).toBeGreaterThan(bien.t);
   }, 20000);
+
+  it('entrar algo pasado se salva levantando el pie: el coche se cruza y chirría, pero no se estrella', () => {
+    const limite = Math.sqrt(COCHE.agarreGiro / Math.max(...Array.from({ length: 170 }, (_, i) => COSTA.empuje(4020 + i))));
+    const entrar = (veces: number, gas: number) => teclear(4035, 4185, limite * veces, (c) => ({ gas: c.v > limite * 0.97 ? gas : 0.6 }));
+    const salvado = entrar(1.2, 0);
+    expect(salvado.vallas).toBe(0);
+    expect(salvado.angulo).toBeGreaterThan(0.1);
+    expect(salvado.chirrido).toBeGreaterThan(0.4);
+    expect(entrar(1.2, 1).vallas).toBeGreaterThan(0);
+    expect(entrar(1.8, 0).vallas).toBeGreaterThan(0);
+  });
 
   it.each([1, 2, 3])('el rival termina la carrera con curvas sin destrozarse contra la valla (%i)', (semilla) => {
     const p = new Partida(semilla, 'carrera', 'dificil', COSTA);

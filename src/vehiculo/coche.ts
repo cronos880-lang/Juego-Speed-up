@@ -1,5 +1,5 @@
 import type { Entrada } from '../controles/entrada';
-import { CARRETERA, COCHE, CUESTA, PERALTE, DERRAPE, NITRO, SUSPENSION } from '../datos/ajustes';
+import { CARRETERA, COCHE, CUESTA, DERRAPE, NITRO, PATINAZO, SUSPENSION } from '../datos/ajustes';
 import { diferencia, girado, GRUPOS, leerPose, orientacion, verticalidad, type Cuerpo, type Mundo, type Pose } from '../fisica/mundo';
 import { acercar, limitar, suavizar } from '../nucleo/util';
 import { Motor } from './motor';
@@ -26,6 +26,8 @@ export class Coche {
   rumbo = 0;
   /** Ángulo de la carrocería respecto a la trayectoria. */
   derrape = 0;
+  /** De 0 a 1: cuánto se le van las ruedas por entrar pasado en una curva. */
+  patinazo = 0;
   derrapando = false;
   nitro: number = NITRO.inicial;
   nitroActivo = false;
@@ -50,6 +52,7 @@ export class Coche {
   private vxPrevista = 0;
   /** Tras un golpe, los neumáticos tardan en volver a agarrar. */
   private aturdido = 0;
+  private ladoPatinazo = 1;
   private ladoDerrape = 1;
   private contravolante = 0;
   private apoyo = 1;
@@ -86,7 +89,7 @@ export class Coche {
     this.cuerpo.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.cuerpo.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.mover(s, x);
-    this.rumbo = this.derrape = this.aturdido = this.golpe = this.golpeValla = this.rozando = this.deslizamiento = this.aceleracion = this.contravolante = 0;
+    this.rumbo = this.derrape = this.patinazo = this.aturdido = this.golpe = this.golpeValla = this.rozando = this.deslizamiento = this.aceleracion = this.contravolante = 0;
     this.derrapando = this.nitroActivo = false;
     this.apoyo = 1;
     this.hundimiento.fill(0);
@@ -127,7 +130,7 @@ export class Coche {
 
   /** La carretera gira bajo el coche: visto desde ella, el coche se desvía hacia fuera de la curva. */
   private seguirCurva(dt: number) {
-    const k = this.mundo.trazado.curvatura(this.s) * PERALTE;
+    const k = this.mundo.trazado.empuje(this.s);
     const a = -k * this.vsPrevista * dt;
     if (a === 0) return;
     const l = this.cuerpo.linvel();
@@ -148,13 +151,13 @@ export class Coche {
   /** Lo que hay que girar para seguir la curva, entre -1 y 1. Lo usan los pilotos automáticos. */
   get giroCurva() {
     const r = Math.max(Math.abs(this.v), 1);
-    return limitar((this.mundo.trazado.curvatura(this.s + r * 0.12) * PERALTE * r) / Math.min(COCHE.giroMaximo, COCHE.agarreGiro / r), -1, 1);
+    return limitar((this.mundo.trazado.empuje(this.s + r * 0.12) * r) / Math.min(COCHE.giroMaximo, COCHE.agarreGiro / r), -1, 1);
   }
 
   /** Cuánto apura las curvas un piloto automático. */
   pericia = 1;
   /** Velocidad a la que se pueden tomar las curvas que vienen. */
-  get velocidadCurva() { return this.pericia * this.mundo.trazado.velocidadPosible(this.s, this.v, (COCHE.agarreGiro * 0.98) / PERALTE, COCHE.frenada * 0.6); }
+  get velocidadCurva() { return this.pericia * this.mundo.trazado.velocidadPosible(this.s, this.v, COCHE.agarreGiro * 0.94, COCHE.frenada * 0.6); }
 
   /** Aplica motor, frenos, neumáticos y suspensión. Después hay que avanzar el mundo y llamar a `leer`. */
   conducir(e: Entrada, dt: number) {
@@ -169,6 +172,7 @@ export class Coche {
     this.nitroActivo = e.nitro && this.v > 5 && this.nitro > (this.nitroActivo ? 0 : 0.05);
     if (this.nitroActivo) this.nitro = Math.max(0, this.nitro - dt / NITRO.duracion);
     const gas = this.nitroActivo ? 1 : e.gas;
+    this.perderAgarre(e, dt);
     this.decidirDerrape(e, gas, dt);
     const fuerza = this.motor.actualizar(this.v, e.freno > 0 && this.v > 0.3 ? 0 : gas, this.derrapando, dt);
     const v = this.nuevaVelocidad(e, gas, fuerza, dt);
@@ -237,6 +241,7 @@ export class Coche {
     if (v > maxima) v = Math.max(maxima, v - (this.enTierra ? 26 : this.enArcen ? 14 : 7) * dt);
     if (this.derrapando) v -= (e.frenoMano ? DERRAPE.frenoConMano : DERRAPE.frenoSinMano) * dt;
     else if (e.frenoMano) v = acercar(v, 0, 9 * dt);
+    v -= Math.sign(v) * PATINAZO.freno * this.patinazo * dt;
     return v;
   }
 
@@ -261,12 +266,25 @@ export class Coche {
         this.contravolante = 0;
       }
     }
-    let objetivo = 0;
+    // Pasado de velocidad, la cola se va hacia fuera sin que nadie lo pida.
+    let objetivo = this.patinazo * PATINAZO.angulo * this.ladoPatinazo;
     if (this.derrapando) {
       const [medio, extra] = e.frenoMano ? DERRAPE.anguloConMano : DERRAPE.anguloSinMano;
       objetivo = this.ladoDerrape * (medio + extra * e.giro * this.ladoDerrape);
     }
-    this.derrape = suavizar(this.derrape, objetivo, this.derrapando ? DERRAPE.entrada : DERRAPE.salida, dt);
+    this.derrape = suavizar(this.derrape, objetivo, this.derrapando || this.patinazo > 0.2 ? DERRAPE.entrada : DERRAPE.salida, dt);
+  }
+
+  /** Si la curva pide más de lo que dan las ruedas, patinan: el coche se cruza, pierde velocidad y se abre. */
+  private perderAgarre(e: Entrada, dt: number) {
+    const k = this.mundo.trazado.empuje(this.s);
+    const lado = Math.sign(k);
+    const exceso = (Math.abs(k) * this.v * this.v) / COCHE.agarreGiro - 1 - PATINAZO.margen;
+    // Solo si se intenta girar: sin tocar el volante, el coche sigue recto.
+    const patina = this.v > COCHE.velocidadMinimaDerrape && !this.derrapando && e.giro * lado > 0.2 && this.apoyo > 0.5 && !this.juntoAValla()
+      ? limitar(exceso / PATINAZO.recorrido, 0, 1) : 0;
+    if (patina > 0) this.ladoPatinazo = lado;
+    this.patinazo = this.derrapando ? 0 : acercar(this.patinazo, patina, (patina > this.patinazo ? PATINAZO.entrada : PATINAZO.salida) * dt);
   }
 
   /** Fuerzas que llevan el cuerpo hacia la velocidad y el ángulo pedidos. */
@@ -332,6 +350,7 @@ export class Coche {
     else if (e.freno > 0 && v > 8) d = 0.45 * limitar(v / 40, 0.4, 1);
     else if (e.frenoMano && v > 4) d = 0.6;
     else if (e.gas > 0 && v > 0.2 && v < 9) d = 0.5 * (1 - v / 9);
+    if (this.patinazo > 0) d = Math.max(d, Math.min(1, this.patinazo * 1.4));
     if (this.aturdido > 0) d = Math.max(d, 0.8);
     this.deslizamiento = suavizar(this.deslizamiento, d * this.apoyo, 12, dt);
   }

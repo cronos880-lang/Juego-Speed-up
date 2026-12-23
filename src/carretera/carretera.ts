@@ -366,6 +366,32 @@ function dibujarPanel(sentido: number): THREE.CanvasTexture {
   return textura(ctx);
 }
 
+/** Metros antes de la curva cerrada a los que está su señal. */
+const AVISO = 110;
+/** Señal triangular de curva peligrosa. */
+function dibujarPeligro(sentido: 1 | -1): THREE.CanvasTexture {
+  const ctx = lienzo(256, 256);
+  const triangulo = (r: number, color: string) => {
+    ctx.fillStyle = ctx.strokeStyle = color;
+    ctx.lineWidth = 18;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const a of [-90, 30, 150]) ctx.lineTo(128 + Math.cos((a * Math.PI) / 180) * r, 150 + Math.sin((a * Math.PI) / 180) * r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+  triangulo(126, '#c8161d');
+  triangulo(82, '#fbf6e8');
+  ctx.translate(128, 0);
+  ctx.scale(sentido, 1);
+  ctx.strokeStyle = ctx.fillStyle = '#15151a';
+  ctx.lineWidth = 17;
+  ctx.beginPath(); ctx.moveTo(-16, 196); ctx.lineTo(-16, 160); ctx.quadraticCurveTo(-14, 134, 12, 130); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(8, 106); ctx.lineTo(40, 128); ctx.lineTo(12, 152); ctx.fill();
+  return textura(ctx);
+}
+
 export class Carretera {
   readonly grupo = new THREE.Group();
   private readonly asfalto: THREE.Mesh;
@@ -500,6 +526,22 @@ export class Carretera {
       anadir(new Fila(pintar(caja(0.09, 1.1, 0.09, 0, 0.55, -0.04), 0x74767e), metal, SEPARACION_PANELES, colocar));
     }
 
+    // Señal de peligro a ambos lados antes de cada curva cerrada.
+    for (const sentido of [1, -1] as const) {
+      const sitios = new Set(COSTA.cerradas.filter((c) => c.sentido === sentido).map((c) => Math.round((c.inicio - AVISO) / 10)));
+      const vuelta = COSTA.largo / 10;
+      const dibujo = dibujarPeligro(sentido);
+      const cara = new THREE.MeshStandardMaterial({ map: dibujo, emissiveMap: dibujo, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6, alphaTest: 0.5 });
+      for (const lado of [1, -1]) {
+        const colocar = (i: number, m: THREE.Matrix4) => {
+          if (sitios.has(modulo(i, vuelta))) m.makeTranslation(lado * (v + 0.6), 0, 0);
+          else m.makeScale(0, 0, 0);
+        };
+        anadir(new Fila(new THREE.PlaneGeometry(1.7, 1.7).translate(0, 2.7, 0), cara, 10, colocar, 400));
+        anadir(new Fila(pintar(caja(0.1, 2.6, 0.1, 0, 1.3, -0.06), 0x8a8d96), metal, 10, colocar, 400));
+      }
+    }
+
     // Farolas alternas, con su charco de luz en el asfalto.
     const farola = unir([
       pintar(new THREE.CylinderGeometry(0.07, 0.13, 9, 6).translate(0, 4.5, 0), 0x4a4c57),
@@ -573,7 +615,7 @@ export class Carretera {
     const colocarCasas = (i: number, m: THREE.Matrix4, azar: () => number) => {
       const x = 52 + azar() * 70;
       const z = -azar() * 40;
-      if (azar() < 0.25) m.makeScale(0, 0, 0);
+      if (azar() < 0.25 || COSTA.puerto(i * 70) > 0 || COSTA.puerto(i * 70 + 45) > 0) m.makeScale(0, 0, 0);
       else m.makeRotationY((azar() - 0.5) * 0.5).setPosition(x, enLadera(70, x, z, i) + 0.4, z);
     };
     anadir('baja', new Fila(muros, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 70, colocarCasas));

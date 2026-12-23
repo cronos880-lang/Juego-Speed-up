@@ -19,10 +19,17 @@ export const CARRETERA = {
 export const CUESTA = { punta: 0.8, peso: 0.7 } as const;
 
 /**
- * Parte de la curva que nota el coche: el resto lo pone el peralte. Con este valor, la más cerrada
- * se toma a velocidad punta y, con nitro, justo al límite. No cambia la dirección en recta.
+ * Parte de la curva que nota el coche: el resto lo pone el peralte. Las amplias se toman a velocidad
+ * punta; en las cerradas (radio menor de unos 110 m) casi no hay ayuda y hay que frenar.
  */
-export const PERALTE = 0.45;
+export const PERALTE = { amplia: 0.45, cerrada: 0.85, desde: 1 / 200, hasta: 1 / 110 } as const;
+
+/** Entrar pasado en una curva: el coche se cruza, frota las ruedas y se abre. */
+export const PATINAZO = {
+  /** Exceso de velocidad lateral con el que empieza, y lo que falta para que sea completo. */
+  margen: 0.06, recorrido: 0.35,
+  angulo: 0.36, freno: 14, entrada: 7, salida: 3,
+} as const;
 
 export const COCHE = {
   masa: 1350,

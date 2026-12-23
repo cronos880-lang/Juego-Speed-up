@@ -21,6 +21,18 @@ const [nodoPlano, nodoAlzado] = [uniformArray(plano, 'vec4'), uniformArray(alzad
 /** Posición antes de doblar la carretera, para saber en cada punto si está en un túnel. */
 const recto = varyingProperty('vec3', 'rectoCarretera');
 
+/** Metros a cada lado que no se tocan, y ancho que queda después en un puerto. */
+const LIBRE = 14;
+const LADERA = 44;
+/**
+ * En las curvas cerradas, lo que está lejos a un lado se cruzaría con la propia carretera.
+ * Por eso en los puertos la ladera se acerca: más lejos, más encogida. `q` es 0 en el resto.
+ */
+const encoger = (x: number, q: number) => {
+  const d = Math.abs(x) - LIBRE;
+  return d <= 0 || q < 1e-5 ? x : Math.sign(x) * (LIBRE + (1 - Math.exp(-d * q)) / q);
+};
+
 const doblar = (local: THREE.Node<'vec3'>) => Fn(() => {
   const p = modelWorldMatrix.mul(vec4(local, 1)).xyz.toVar();
   recto.assign(p);
@@ -29,10 +41,14 @@ const doblar = (local: THREE.Node<'vec3'>) => Fn(() => {
   const t = p.z.negate().add(origen).sub(float(i).mul(PASO)).toVar();
   const a = vec4(nodoPlano.element(i) as unknown as THREE.Node<'vec4'>).toVar();
   const b = vec4(nodoAlzado.element(i) as unknown as THREE.Node<'vec4'>).toVar();
+  const siguiente = vec4(nodoAlzado.element(i.add(1)) as unknown as THREE.Node<'vec4'>);
+  const q = mix(b.w, siguiente.w, t.div(PASO).clamp(0, 1)).max(1e-5).toVar();
+  const d = p.x.abs().sub(LIBRE).max(0).toVar();
+  const lado = p.x.sign().mul(p.x.abs().min(LIBRE).add(d.mul(q).negate().exp().oneMinus().div(q))).toVar();
   const cuerda = a.z.add(a.w.mul(t).mul(0.5)).toVar();
   const rumbo = a.z.add(a.w.mul(t)).toVar();
-  const x = a.x.add(cuerda.sin().mul(t)).add(rumbo.cos().mul(p.x));
-  const z = a.y.add(cuerda.cos().mul(t)).sub(rumbo.sin().mul(p.x)).negate();
+  const x = a.x.add(cuerda.sin().mul(t)).add(rumbo.cos().mul(lado));
+  const z = a.y.add(cuerda.cos().mul(t)).sub(rumbo.sin().mul(lado)).negate();
   const y = p.y.add(b.x).add(b.y.mul(t)).add(b.z.mul(t).mul(t));
   return modelWorldMatrixInverse.mul(vec4(vec3(x, y, z), 1)).xyz;
 })();
@@ -97,7 +113,7 @@ export function actualizarTrazado(trazado: Trazado, s: number) {
     plano[i]!.set(x, z, r, Math.abs(k) < 0.02 ? k : 0);
     const kk = plano[i]!.w;
     const [y, m, m2] = [trazado.altura(si), trazado.pendiente(si), trazado.altura(si + PASO)];
-    alzado[i]!.set(y, m, (m2 - y - m * PASO) / PASO ** 2, 0);
+    alzado[i]!.set(y, m, (m2 - y - m * PASO) / PASO ** 2, trazado.puerto(si) / LADERA);
     const c = r + (kk * PASO) / 2;
     x += Math.sin(c) * PASO;
     z += Math.cos(c) * PASO;
@@ -119,11 +135,12 @@ function punto(d: number) {
   const t = d - i * PASO;
   const [p, q] = [plano[i]!, alzado[i]!];
   const c = p.z + (p.w * t) / 2;
-  return { lado: p.x + Math.sin(c) * t, frente: p.y + Math.cos(c) * t, rumbo: p.z + p.w * t, alto: q.x + q.y * t + q.z * t * t };
+  return { lado: p.x + Math.sin(c) * t, frente: p.y + Math.cos(c) * t, q: q.w, rumbo: p.z + p.w * t, alto: q.x + q.y * t + q.z * t * t };
 }
 
 /** Lo mismo que hace la tarjeta gráfica, para la cámara. */
 export function doblarPunto(v: THREE.Vector3): THREE.Vector3 {
   const p = punto(origen.value - v.z);
-  return v.set(p.lado + Math.cos(p.rumbo) * v.x, v.y + p.alto, -(p.frente - Math.sin(p.rumbo) * v.x));
+  const x = encoger(v.x, p.q);
+  return v.set(p.lado + Math.cos(p.rumbo) * x, v.y + p.alto, -(p.frente - Math.sin(p.rumbo) * x));
 }

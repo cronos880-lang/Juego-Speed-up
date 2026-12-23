@@ -22,3 +22,7 @@ test('modo, motor y mejor tiempo se recuerdan, y un valor raro no estorba', () =
   expect(con({ version: 2, modo: 'tiempo', motor: 'moto', nivel: 'experto', mejorTiempo: 81.5 })).toMatchObject({ modo: 'tiempo', motor: 'moto', nivel: 'experto', mejorTiempo: 81.5 });
   expect(con({ version: 2, modo: 'x', motor: 'toString', nivel: 'toString', mejorTiempo: 'a' })).toMatchObject({ modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0 });
 });
+
+test('si el motor guardado ya no existe, se usa el de siempre', () => {
+  expect(con({ version: 2, motor: 'custom' }).motor).toBe('deportivo');
+});

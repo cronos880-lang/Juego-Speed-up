@@ -6,18 +6,17 @@ import agudoUrl from '../recursos/motor-agudo.mp3?url';
 import turboUrl from '../recursos/motor-turbo.mp3?url';
 import motoUrl from '../recursos/motor-moto.mp3?url';
 import rallyUrl from '../recursos/motor-rally.mp3?url';
-import customUrl from '../recursos/motor-custom.mp3?url';
 
 /** Un sonido dentro de la pista: segundos desde el chasquido de referencia. Los del motor llevan sus vueltas. */
 export interface Toma { desde: number; dura: number; rpm?: number }
 
 type Tomas = Readonly<Record<string, Toma>>;
-const PISTAS = { efectos: efectosUrl, deportivo: deportivoUrl, grave: graveUrl, agudo: agudoUrl, turbo: turboUrl, moto: motoUrl, rally: rallyUrl, custom: customUrl };
+const PISTAS = { efectos: efectosUrl, deportivo: deportivoUrl, grave: graveUrl, agudo: agudoUrl, turbo: turboUrl, moto: motoUrl, rally: rallyUrl };
 export type Pista = keyof typeof PISTAS;
 export const TOMAS: Readonly<Record<Pista, Tomas>> = indice;
 
 /** Motores que se pueden elegir en el menú. */
-export const MOTORES = { deportivo: 'V8 deportivo', grave: 'V8 grave', agudo: 'V10 agudo', turbo: '6 cilindros turbo', rally: '4 cilindros de rally', moto: 'Moto deportiva', custom: 'V2 americano' } as const;
+export const MOTORES = { deportivo: 'V8 deportivo', grave: 'V8 grave', agudo: 'V10 agudo', turbo: '6 cilindros turbo', rally: '4 cilindros de rally', moto: 'Moto deportiva' } as const;
 export type NombreMotor = keyof typeof MOTORES;
 export const esMotor = (x: unknown): x is NombreMotor => typeof x === 'string' && Object.hasOwn(MOTORES, x);
 

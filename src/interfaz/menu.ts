@@ -65,6 +65,41 @@ export class Menu {
     this.botonJugar.disabled = this.botonReiniciar.disabled = si;
   }
 
+  /** Moverse por el menú con la cruceta del mando. */
+  navegar(o: 'arriba' | 'abajo' | 'izquierda' | 'derecha') {
+    const lista = [...this.raiz.querySelectorAll<HTMLElement>('button:enabled, input, select')]
+      .filter((e) => e.offsetParent && !(e instanceof HTMLInputElement && e.type === 'radio' && !e.checked));
+    const foco = document.activeElement as HTMLElement;
+    const paso = o === 'abajo' || o === 'derecha' ? 1 : -1;
+    if (o === 'izquierda' || o === 'derecha') {
+      if (foco instanceof HTMLSelectElement) {
+        foco.selectedIndex = Math.min(Math.max(foco.selectedIndex + paso, 0), foco.length - 1);
+        foco.dispatchEvent(new Event('change'));
+        return;
+      }
+      if (foco instanceof HTMLInputElement && foco.type === 'range') {
+        foco.valueAsNumber += paso * 5;
+        foco.dispatchEvent(new Event('input'));
+        return;
+      }
+      if (foco instanceof HTMLInputElement && foco.type === 'radio') {
+        const otro = document.querySelector<HTMLInputElement>('#modos input:not(:checked)');
+        otro?.click();
+        otro?.focus();
+        return;
+      }
+    }
+    const i = lista.indexOf(foco);
+    lista[(i < 0 ? 0 : i + paso + lista.length) % lista.length]?.focus();
+  }
+
+  /** El botón de aceptar del mando: pulsa lo que esté elegido o, si no es un botón, empieza. */
+  aceptar() {
+    const foco = document.activeElement;
+    if (foco instanceof HTMLButtonElement || (foco instanceof HTMLInputElement && foco.type === 'checkbox')) foco.click();
+    else this.botonJugar.click();
+  }
+
   ocultar() {
     clearTimeout(this.espera);
     this.raiz.hidden = true;

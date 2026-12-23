@@ -3,6 +3,9 @@ import { CARRETERA } from '../datos/ajustes';
 import { caja, lienzo, mancha, pintar, textura, unir } from '../nucleo/geometria';
 import type { Calidad } from '../nucleo/pantalla';
 import { crearAzar, crearRuido, limitar, modulo } from '../nucleo/util';
+import { LAMPARAS, seguirCarretera } from '../trazado/doblar';
+import { Tuneles } from './tunel';
+import { COSTA, type Trazado } from '../trazado/trazado';
 
 const DETRAS = 40;
 const DELANTE = 560;
@@ -10,6 +13,10 @@ const LARGO = DETRAS + DELANTE;
 /** Periodo del dibujo del asfalto: la carretera se desplaza y vuelve a empezar sin que se note. */
 const TRAMO = 24;
 const TRAMO_TERRENO = 280;
+/** Un corte cada 4 m: en las curvas no se ven esquinas. */
+const CORTES = LARGO / 4;
+/** Altura del mar respecto al punto más bajo de la carretera. */
+const MAR = -7;
 
 /** Asfalto: color, rugosidad (las rodadas brillan más) y grano fino. */
 function dibujarAsfalto(): { color: THREE.CanvasTexture; rugosidad: THREE.CanvasTexture; grano: THREE.CanvasTexture } {
@@ -123,7 +130,7 @@ function altura(x: number, z: number): number {
 }
 
 function crearTerreno(): THREE.BufferGeometry {
-  const xs = [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 80, 100, 130, 170, 230, 310];
+  const xs = [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 80, 100, 130, 170, 220];
   const pasos = 84;
   const p: number[] = [];
   const n: number[] = [];
@@ -338,21 +345,48 @@ function crearCarteles() {
   return { control, meta: pintarCartel('#f4f4f4', '#fff', 'META', true), material: new THREE.MeshBasicMaterial({ map: control }) };
 }
 
+/** Lo que hay entre las bocas de un túnel lo tapa la montaña. */
+const enTunel = (s: number, margen = 12) => COSTA.tuneles.some(([a, b]) => modulo(s, COSTA.largo) > a - margen && modulo(s, COSTA.largo) < b + margen);
+
+const SEPARACION_PANELES = 18;
+/** Flecha blanca sobre rojo que apunta hacia donde gira la curva. */
+function dibujarPanel(sentido: number): THREE.CanvasTexture {
+  const ctx = lienzo(128, 128);
+  ctx.fillStyle = '#c8161d';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, 118, 118);
+  ctx.lineWidth = 24;
+  ctx.beginPath();
+  for (const [i, [x, y]] of ([[-20, 28], [22, 64], [-20, 100]] as const).entries()) {
+    if (i) ctx.lineTo(64 + x * sentido, y); else ctx.moveTo(64 + x * sentido, y);
+  }
+  ctx.stroke();
+  return textura(ctx);
+}
+
 export class Carretera {
   readonly grupo = new THREE.Group();
   private readonly asfalto: THREE.Mesh;
   private readonly terreno = new THREE.Group();
-  private readonly mar: THREE.Mesh;
+  /** El mar es plano y no sigue la carretera: va aparte. */
+  readonly mar: THREE.Mesh;
   private readonly arcenes: THREE.Texture;
+  private readonly navegado = new THREE.Vector2();
+  private sPrevia = 0;
   private readonly filas: Fila[] = [];
+  private readonly tuneles: Tuneles;
   private readonly arco: THREE.Group;
+  private portico!: THREE.Mesh;
+  private rotulo!: THREE.Mesh;
   private readonly cartel: { control: THREE.Texture; meta: THREE.Texture; material: THREE.MeshBasicMaterial };
   /** Decorado que solo se dibuja en Media y Alta, o solo en Alta. */
   private readonly extras: { fila: Fila; desde: Calidad }[] = [];
 
   constructor() {
     const asfalto = dibujarAsfalto();
-    const g = new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, LARGO).rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, LARGO, 1, CORTES).rotateX(-Math.PI / 2);
     this.asfalto = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
       map: asfalto.color, roughnessMap: asfalto.rugosidad, bumpMap: asfalto.grano, bumpScale: 0.6, metalness: 0.04,
     }));
@@ -366,7 +400,7 @@ export class Carretera {
     const tierra = new THREE.MeshStandardMaterial({ color: 0xa5835f, map: detalleArcen, roughness: 1 });
     this.arcenes = detalleArcen;
     for (const lado of [-1, 1]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(5, LARGO).rotateX(-Math.PI / 2), tierra);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(5, LARGO, 1, CORTES).rotateX(-Math.PI / 2), tierra);
       m.position.set(lado * (CARRETERA.bordeAsfalto + 2.5), -0.03, -(DELANTE - DETRAS) / 2);
       m.receiveShadow = true;
       this.grupo.add(m);
@@ -383,18 +417,21 @@ export class Carretera {
     }
     this.grupo.add(this.terreno, this.crearAcantilado());
     this.mar = this.crearMar();
-    this.grupo.add(this.mar);
     this.crearFilas();
     this.crearExtras();
     this.cartel = crearCarteles();
     this.arco = this.crearArco();
     this.grupo.add(this.arco);
+    this.tuneles = new Tuneles(COSTA.tuneles, LAMPARAS, COSTA.largo);
+    seguirCarretera(this.grupo);
+    this.grupo.add(this.tuneles.grupo);
   }
 
   private crearAcantilado(): THREE.Mesh {
-    const g = new THREE.PlaneGeometry(9, LARGO).rotateX(-Math.PI / 2).rotateZ(0.95);
+    const g = new THREE.PlaneGeometry(90, LARGO, 1, CORTES).rotateX(-Math.PI / 2).rotateZ(0.95);
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x5a4238, roughness: 1 }));
-    m.position.set(-16.5, -3.7, -(DELANTE - DETRAS) / 2);
+    // Baja mucho más que el mar: la carretera sube y el acantilado tiene que llegar siempre al agua.
+    m.position.set(-13.88 - 45 * Math.cos(0.95), -0.04 - 45 * Math.sin(0.95), -(DELANTE - DETRAS) / 2);
     return m;
   }
 
@@ -418,12 +455,11 @@ export class Carretera {
     ctx.putImageData(img, 0, 0);
     const normal = textura(ctx, false);
     normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-    normal.repeat.set(1800 / 40, 1800 / 40);
+    normal.repeat.set(3800 / 40, 3800 / 40);
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(1800, 1800).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(3800, 3800).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0x31405e, roughness: 0.2, metalness: 0.6, normalMap: normal, normalScale: new THREE.Vector2(0.55, 0.55), fog: false }),
     );
-    m.position.set(-918, -7, -750);
     return m;
   }
 
@@ -451,19 +487,33 @@ export class Carretera {
     ]);
     anadir(new Fila(captafaros, new THREE.MeshBasicMaterial({ vertexColors: true }), 16, () => {}, 300));
 
+    // Paneles de curva: en el lado de fuera y solo donde hay que tener cuidado.
+    for (const sentido of [1, -1]) {
+      const dibujo = dibujarPanel(sentido);
+      const cara = new THREE.MeshStandardMaterial({ map: dibujo, emissiveMap: dibujo, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.6 });
+      const colocar = (i: number, m: THREE.Matrix4) => {
+        const k = COSTA.curvatura(i * SEPARACION_PANELES) * sentido;
+        if (k < 1 / 420 || enTunel(i * SEPARACION_PANELES)) m.makeScale(0, 0, 0);
+        else m.makeTranslation(-sentido * (v + 0.55), 0, 0);
+      };
+      anadir(new Fila(new THREE.PlaneGeometry(1.5, 1.5).translate(0, 1.75, 0), cara, SEPARACION_PANELES, colocar));
+      anadir(new Fila(pintar(caja(0.09, 1.1, 0.09, 0, 0.55, -0.04), 0x74767e), metal, SEPARACION_PANELES, colocar));
+    }
+
     // Farolas alternas, con su charco de luz en el asfalto.
     const farola = unir([
       pintar(new THREE.CylinderGeometry(0.07, 0.13, 9, 6).translate(0, 4.5, 0), 0x4a4c57),
       pintar(caja(3.2, 0.09, 0.12, -1.5, 9, 0), 0x4a4c57), pintar(caja(0.95, 0.12, 0.34, -2.9, 8.96, 0), 0x33353e),
     ]);
     const ladoFarola = (i: number, m: THREE.Matrix4) => {
-      if (modulo(i, 2)) m.makeTranslation(v + 1, 0, 0); else m.makeRotationY(Math.PI).setPosition(-v - 1, 0, 0);
+      if (enTunel(i * 30)) m.makeScale(0, 0, 0);
+      else if (modulo(i, 2)) m.makeTranslation(v + 1, 0, 0); else m.makeRotationY(Math.PI).setPosition(-v - 1, 0, 0);
     };
     anadir(new Fila(farola, metal, 30, ladoFarola));
     anadir(new Fila(
       pintar(caja(0.8, 0.05, 0.28, -2.9, 8.88, 0), 0xffd9a0, 3.2), new THREE.MeshBasicMaterial({ vertexColors: true }), 30, ladoFarola,
     ));
-    const luz = new THREE.PlaneGeometry(13, 17).rotateX(-Math.PI / 2).translate(-4.4, 0.02, 0);
+    const luz = new THREE.PlaneGeometry(13, 17, 1, 6).rotateX(-Math.PI / 2).translate(-4.4, 0.02, 0);
     anadir(new Fila(luz, new THREE.MeshBasicMaterial({
       map: mancha('rgba(255,190,110,.34)', 'rgba(255,170,90,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     }), 30, ladoFarola, 260));
@@ -472,7 +522,7 @@ export class Carretera {
     anadir(new Fila(crearPalmera(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 15, (i, m, azar) => {
       const izquierda = azar() < 0.4;
       const x = izquierda ? -v - 1.6 - azar() * 0.8 : 15.5 + azar() * 16;
-      const e = 0.8 + azar() * 0.5;
+      const e = enTunel(i * 15) ? 0 : 0.8 + azar() * 0.5;
       m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28));
       const z = -azar() * 11;
       // El terreno se repite: la altura se toma en la misma posición de su dibujo.
@@ -480,7 +530,7 @@ export class Carretera {
     }), true);
     anadir(new Fila(crearArbusto(), solido, 7, (i, m, azar) => {
       const x = 14.5 + azar() ** 2 * 32;
-      const e = 0.4 + azar() * 0.9;
+      const e = enTunel(i * 7, 5) ? 0 : 0.4 + azar() * 0.9;
       const z = -azar() * 6;
       m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28));
       m.setPosition(x, altura(x, modulo(-(i * 7) + z, TRAMO_TERRENO)), z);
@@ -502,7 +552,7 @@ export class Carretera {
       for (let k = 0; k < sal; k++) azar();
       const izquierda = sal === 0 && azar() < 0.4;
       const x = izquierda ? -13.2 : xMin + azar() * (xMax - xMin);
-      const e = 0.7 + azar() * 0.8;
+      const e = enTunel(i * separacion, 2) ? 0 : 0.7 + azar() * 0.8;
       const z = -azar() * separacion;
       // Junto al mar solo hay metro y medio entre la valla y el acantilado: matas estrechas.
       if (izquierda) m.makeScale(e * 0.4, e, e);
@@ -515,7 +565,7 @@ export class Carretera {
     anadir('alta', filaHierba(0.8, 20, 44, 9));
     anadir('media', new Fila(crearRoca(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 9, (i, m, azar) => {
       const x = 14.5 + azar() ** 2 * 50;
-      const e = 0.3 + azar() ** 3 * 2.4;
+      const e = enTunel(i * 9, 9) ? 0 : 0.3 + azar() ** 3 * 2.4;
       const z = -azar() * 9;
       m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28)).setPosition(x, enLadera(9, x, z, i), z);
     }, 360), true);
@@ -538,30 +588,47 @@ export class Carretera {
   private crearArco(): THREE.Group {
     const g = new THREE.Group();
     const v = CARRETERA.valla + 0.9;
-    g.add(new THREE.Mesh(unir([
+    this.portico = new THREE.Mesh(unir([
       pintar(caja(0.5, 7.4, 0.5, -v, 3.7, 0), 0x2b2d38), pintar(caja(0.5, 7.4, 0.5, v, 3.7, 0), 0x2b2d38),
       pintar(caja(v * 2, 1.5, 0.4, 0, 6.9, 0), 0x1d1f29),
-    ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 })));
-    const cartel = new THREE.Mesh(new THREE.PlaneGeometry(v * 2 - 1, 1.3), this.cartel.material);
-    cartel.position.set(0, 6.9, 0.22);
+    ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 }));
+    this.rotulo = new THREE.Mesh(new THREE.PlaneGeometry(v * 2 - 1, 1.3), this.cartel.material);
     const linea = new THREE.Mesh(new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a35 }));
     linea.position.y = 0.015;
-    g.add(cartel, linea);
+    g.add(this.portico, this.rotulo, linea);
     return g;
   }
 
   /** `arco`: dónde está el control o la meta que se ve. */
-  actualizar(s: number, arco: number, meta: boolean, tiempo: number) {
+  actualizar(s: number, arco: number, meta: boolean, tiempo: number, trazado: Trazado) {
     this.asfalto.position.z = -(DELANTE - DETRAS) / 2 + modulo(s, TRAMO);
     this.terreno.position.z = modulo(s, TRAMO_TERRENO);
     const normal = (this.mar.material as THREE.MeshStandardMaterial).normalMap!;
-    normal.offset.set(modulo(tiempo * 0.012, 1), modulo(s / 40 + tiempo * 0.02, 1));
+    // El mar mira siempre al norte: se gira al contrario que la carretera y las olas pasan según se avanza.
+    const rumbo = trazado.rumbo(s);
+    this.mar.rotation.y = rumbo;
+    this.mar.position.y = MAR - trazado.altura(s);
+    const avance = s - this.sPrevia;
+    this.sPrevia = s;
+    if (Math.abs(avance) < 60) {
+      this.navegado.x += avance * Math.sin(rumbo);
+      this.navegado.y += avance * Math.cos(rumbo);
+    }
+    normal.offset.set(modulo(this.navegado.x / 40 + tiempo * 0.012, 1), modulo(this.navegado.y / 40 + tiempo * 0.02, 1));
     this.arcenes.offset.y = modulo(s / 4, 1);
     for (const f of this.filas) f.actualizar(s);
     for (const { fila } of this.extras) if (fila.malla.visible) fila.actualizar(s);
+    this.tuneles.actualizar(s, DELANTE);
     const d = arco - s;
     this.arco.position.z = -d;
     this.arco.visible = d < DELANTE && d > -60;
+    // En un túnel el pórtico no cabe: se cuelga del techo un solo rótulo, el del centro.
+    const dentro = enTunel(arco, 2);
+    this.portico.visible = !dentro;
+    this.rotulo.scale.x = dentro ? 0.36 : 1;
+    this.rotulo.position.set(0, dentro ? 6.55 : 6.9, 0.22);
+    this.cartel.control.repeat.x = dentro ? 0.36 : 1;
+    this.cartel.control.offset.x = dentro ? 0.32 : 0;
     this.cartel.material.map = meta ? this.cartel.meta : this.cartel.control;
   }
 }

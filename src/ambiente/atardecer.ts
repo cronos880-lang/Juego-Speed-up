@@ -6,8 +6,8 @@ export const NIEBLA = 0xe08a62;
 /** Dirección del sol en el cielo, en grados a la izquierda del frente y de altura. */
 const SOL = { giro: 9, altura: 5.5 };
 
-/** Hacia dónde está el sol que se ve en el cielo. */
-export const DIRECCION_SOL = new THREE.Vector3(
+/** Hacia dónde está el sol en el cielo, con la carretera mirando a su rumbo inicial. */
+const DIRECCION_SOL = new THREE.Vector3(
   -Math.sin(THREE.MathUtils.degToRad(SOL.giro)) * Math.cos(THREE.MathUtils.degToRad(SOL.altura)),
   Math.sin(THREE.MathUtils.degToRad(SOL.altura)),
   -Math.cos(THREE.MathUtils.degToRad(SOL.giro)) * Math.cos(THREE.MathUtils.degToRad(SOL.altura)),
@@ -106,6 +106,9 @@ function dibujarCielo(): { cielo: THREE.CanvasTexture; reflejo: THREE.CanvasText
   return { cielo: grande, reflejo };
 }
 
+/** Pie de las sierras: por debajo del mar aunque la carretera esté en lo más alto. */
+const BASE = -70;
+
 /** Sierras lejanas: siluetas en varias capas, más claras cuanto más lejos. */
 function sierras(): THREE.Group {
   const grupo = new THREE.Group();
@@ -124,12 +127,12 @@ function sierras(): THREE.Group {
         + Math.abs(Math.sin(a * 27 + fases[2]!)) * 0.14 + Math.abs(Math.sin(a * 61 + fases[3]!)) * 0.06;
       // Solo hay sierra a la derecha y un hueco para el sol sobre el mar.
       const lado = THREE.MathUtils.smoothstep(a, -0.12, 0.35);
-      return [Math.sin(a) * r, -20 + alto * (0.25 + n) * lado, -Math.cos(a) * r];
+      return [Math.sin(a) * r, BASE + (alto * (0.25 + n) - 20 - BASE) * lado, -Math.cos(a) * r];
     };
     for (let i = 0; i < 160; i++) {
       const [x1, y1, z1] = punto(i);
       const [x2, y2, z2] = punto(i + 1);
-      p.push(x1, -20, z1, x2, -20, z2, x1, y1, z1, x2, -20, z2, x2, y2, z2, x1, y1, z1);
+      p.push(x1, BASE, z1, x2, BASE, z2, x1, y1, z1, x2, BASE, z2, x2, y2, z2, x1, y1, z1);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -140,8 +143,12 @@ function sierras(): THREE.Group {
 
 export class Atardecer {
   readonly sol: THREE.DirectionalLight;
+  /** Hacia dónde queda el sol ahora, según el rumbo de la carretera. */
+  readonly direccionSol = DIRECCION_SOL.clone();
+  private readonly lejano = new THREE.Group();
+  private readonly eje = new THREE.Vector3(0, 1, 0);
 
-  constructor(escena: THREE.Scene) {
+  constructor(private readonly escena: THREE.Scene) {
     const { cielo, reflejo } = dibujarCielo();
     // Una esfera, y no `background`: el motor convertiría la imagen en un cubo enorme y más borroso.
     const boveda = new THREE.Mesh(
@@ -150,7 +157,7 @@ export class Atardecer {
     );
     boveda.renderOrder = -1;
     boveda.frustumCulled = false;
-    escena.add(boveda);
+    this.lejano.add(boveda);
     // El disco del sol, más intenso de lo que cabe en una imagen normal.
     const disco = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({
       map: mancha('rgba(255,238,200,1)', 'rgba(255,190,110,0)', 0.17), color: new THREE.Color(2.4, 2.2, 1.8),
@@ -159,11 +166,12 @@ export class Atardecer {
     disco.position.copy(DIRECCION_SOL).multiplyScalar(1800);
     disco.lookAt(0, 0, 0);
     disco.renderOrder = -1;
-    escena.add(disco);
+    this.lejano.add(disco);
     escena.environment = reflejo;
     escena.environmentIntensity = 0.75;
     escena.fog = new THREE.Fog(NIEBLA, 60, 500);
-    escena.add(sierras());
+    this.lejano.add(sierras());
+    escena.add(this.lejano);
     escena.add(new THREE.HemisphereLight(0xb7a0d8, 0x6b4a3c, 0.9));
     // La luz va más alta que el sol dibujado para que las sombras no sean interminables.
     this.sol = new THREE.DirectionalLight(0xffb070, 3.2);
@@ -176,5 +184,13 @@ export class Atardecer {
     s.bias = -0.0006;
     s.normalBias = 0.05;
     escena.add(this.sol, this.sol.target);
+  }
+
+  /** En las curvas es el paisaje lejano, con su luz, el que gira alrededor del coche. */
+  orientar(rumbo: number) {
+    this.lejano.rotation.y = rumbo;
+    this.escena.environmentRotation.y = rumbo;
+    this.direccionSol.copy(DIRECCION_SOL).applyAxisAngle(this.eje, rumbo);
+    this.sol.position.set(-14, 20, -26).applyAxisAngle(this.eje, rumbo).add(this.sol.target.position);
   }
 }

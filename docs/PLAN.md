@@ -7,7 +7,7 @@
 Un juego completo, jugable y de acabado profesional, desarrollado a largo plazo. Conducción arcade con carreras lineales de punto a punto, inspirada en el género de *Need for Speed: The Run*, sin usar sus marcas, coches ni música.
 
 - Se empieza jugando con **teclado**, que se mantiene siempre.
-- El **volante** se añade al terminar la fase 3.
+- **Mando** y **volante** se añaden al empezar la fase 3, a petición del propietario.
 - El nivel de referencia es un arcade independiente muy cuidado, no el de un gran estudio.
 
 ## Tecnología propuesta
@@ -22,7 +22,7 @@ Un juego completo, jugable y de acabado profesional, desarrollado a largo plazo.
 
 ## Fases
 
-**Situación:** fase 0 terminada. Fase 1 aprobada. Fase 2 en curso: física, derrape y cámara entregados y valorados; golpes, derrape y coches aprobados. Carrera corta, rival con tres dificultades, embestidas y seis motores entregados y valorados (0.4.1). Pendiente del visto bueno para cerrar la fase.
+**Situación:** fase 0 terminada. Fases 1 y 2 aprobadas. Fase 3 en curso: ver sus entregas más abajo.
 
 Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguiente sin el visto bueno del propietario.
 
@@ -31,13 +31,20 @@ Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguien
 | **0. Diseño** | Documento del juego y estructura del proyecto | El diseño está aprobado |
 | **1. Prototipo** | Ver detalle más abajo, solo con teclado | Conducir ya es divertido |
 | **2. Conducción** | Física, derrape, cámara y sonido de motor, ajustados para teclado; **primer rival sencillo** | El coche se controla bien y competir contra el rival es divertido |
-| **3. Tramo de muestra** | Una carrera corta **contra varios rivales** con calidad final; al terminarla, se añade el volante | La calidad es la deseada y el volante responde |
-| **4. Carreras** | Rutas con curvas, rivales con personalidad, tráfico inteligente y choques | Hay carreras completas de A a B |
+| **3. Tramo de muestra** | Una carrera corta con curvas, varios decorados y **varios rivales**, con calidad final; mando y volante | La calidad es la deseada, y el mando y el volante responden |
+| **4. Carreras** | Más rutas, rivales con personalidad, tráfico inteligente y choques | Hay carreras completas de A a B |
 | **5. Policía y cine** | Persecuciones, bloqueos y eventos cinematográficos | Funcionan sin cortar el ritmo |
 | **6. Contenido** | Etapas, coches, progresión, menús y guardado | Se juega de principio a fin |
 | **7. Lanzamiento** | Optimización, pruebas y versión de Windows | Está listo para publicar |
 
-Desde que se añada el volante, cada versión se prueba con teclado y con volante.
+Cada versión se prueba con teclado y con mando simulado; el volante real lo prueba el propietario.
+
+### Entregas de la fase 3
+
+1. **0.5:** curvas, subidas, bajadas y túneles; mando y volante. *Entregada, pendiente de valorar.*
+2. **0.6:** decorados: bosque y ciudad.
+3. **0.7:** varios rivales y más deportivos.
+4. **0.8:** acabado gráfico.
 
 ### Detalle de la fase 1
 
@@ -64,8 +71,8 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 
 - **Giro progresivo:** con teclado, el juego suaviza el giro y lo reduce a alta velocidad.
 - **Entrada común:** el coche recibe valores graduales de giro, gas y freno, vengan del dispositivo que vengan. Así el volante no obliga a rehacer la conducción, solo a ajustarla.
-- **Volante:** necesita calibración, porque cada modelo numera sus ejes de forma distinta.
-- **Riesgo, fuerza en el volante (*force feedback*):** no se ha encontrado una solución web ya probada. Se probará en la fase 3; si falla, se buscará la solución en la versión de Windows.
+- **Volante y mandos sin reconocer:** un asistente aprende los controles, porque cada modelo los numera de forma distinta. Se guarda en el navegador.
+- **Riesgo, fuerza en el volante (*force feedback*):** no se ha encontrado una solución web ya probada. El navegador no la ofrece para volantes. Se intentará con otra vía (WebHID) cuando el volante esté probado; si falla, quedará para la versión de Windows.
 
 ## Calidad
 
@@ -86,4 +93,4 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 
 ## Pendiente de decidir
 
-- [ ] Modelo de volante, pedales y cambio (antes de terminar la fase 3).
+- [ ] Modelo exacto del volante (¿Thrustmaster T128?) y del otro mando de PlayStation.

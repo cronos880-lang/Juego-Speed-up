@@ -48,6 +48,7 @@ export class Rival {
 
   constructor(mundo: Mundo, private readonly azar: () => number, x: number, private readonly nivel: Nivel) {
     this.coche = new Coche(mundo, 0, x, false);
+    this.coche.pericia = nivel.curvas;
     this.hastaDespiste = this.entre(nivel.entreDespistes) * 0.7;
     this.apuntar();
   }
@@ -141,7 +142,7 @@ export class Rival {
     if (this.despiste > 0) {
       // Mira a otro lado y sigue recto, se abre hacia donde no debe o levanta el pie de más.
       this.despiste -= dt;
-      const giro = this.error === 'abierto' ? this.ladoError * 0.35 : limitar(-c.vx * 0.2, -1, 1);
+      const giro = this.error === 'abierto' ? this.ladoError * 0.35 : limitar(-c.vx * 0.2 + c.giroCurva * 0.8, -1, 1);
       return { ...ENTRADA_NULA, gas: this.error === 'gas' ? 0 : 1, giro };
     }
 
@@ -166,7 +167,7 @@ export class Rival {
     this.yo.s = jugador.s;
     this.yo.x = jugador.x;
     this.yo.v = Math.max(0, jugador.v);
-    const entrada = pilotar(c, [...trafico, this.yo], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad), ...(tapar === undefined ? {} : { tapar }) });
+    const entrada = pilotar(c, [...trafico, this.yo], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad) && Math.abs(c.giroCurva) < 0.5, ...(tapar === undefined ? {} : { tapar }) });
     if (cazar && ventaja > 1.5 && Math.abs(jugador.x - c.x) > 2.2) {
       entrada.gas = 0;
       entrada.nitro = false;
@@ -198,7 +199,7 @@ export class Rival {
         || (d < 14 + cierre * 2.5 && alla > 0 && alla < 4.6);
     });
     if (!libre) return null;
-    return { ...ENTRADA_NULA, gas: 1, nitro: this.quemando, giro: limitar((lado * 8.5 - c.vx) * 0.16, -1, 1) };
+    return { ...ENTRADA_NULA, gas: 1, nitro: this.quemando, giro: limitar((lado * 8.5 - c.vx) * 0.16 + c.giroCurva, -1, 1) };
   }
 
   /** Después de avanzar el mundo. Devuelve verdadero si acaba de estrellarse. */

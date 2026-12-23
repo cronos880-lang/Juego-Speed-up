@@ -1,0 +1,129 @@
+import * as THREE from 'three/webgpu';
+import { Fn, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { CARRETERA } from '../datos/ajustes';
+import type { Trazado } from './trazado';
+
+/** Metros entre dos muestras del trazado, y cuántas se envían a la tarjeta gráfica. */
+const PASO = 8;
+const DETRAS = 12;
+const MUESTRAS = 104;
+
+/** Forma de la carretera alrededor del coche. Dentro de cada muestra es un arco: no se notan esquinas. */
+const plano = Array.from({ length: MUESTRAS }, () => new THREE.Vector4());
+const alzado = Array.from({ length: MUESTRAS }, () => new THREE.Vector4());
+const origen = uniform(0);
+const [nodoPlano, nodoAlzado] = [uniformArray(plano, 'vec4'), uniformArray(alzado, 'vec4')];
+
+/**
+ * La escena se construye recta, con el coche en el origen y el avance hacia -Z.
+ * Este nodo lleva cada vértice a su sitio en la carretera curva: dibujos, tráfico y sombras a la vez.
+ */
+/** Posición antes de doblar la carretera, para saber en cada punto si está en un túnel. */
+const recto = varyingProperty('vec3', 'rectoCarretera');
+
+const doblar = (local: THREE.Node<'vec3'>) => Fn(() => {
+  const p = modelWorldMatrix.mul(vec4(local, 1)).xyz.toVar();
+  recto.assign(p);
+  const u = p.z.negate().add(origen).div(PASO).clamp(0, MUESTRAS - 1.001).toVar();
+  const i = u.floor().toInt();
+  const t = p.z.negate().add(origen).sub(float(i).mul(PASO)).toVar();
+  const a = vec4(nodoPlano.element(i) as unknown as THREE.Node<'vec4'>).toVar();
+  const b = vec4(nodoAlzado.element(i) as unknown as THREE.Node<'vec4'>).toVar();
+  const cuerda = a.z.add(a.w.mul(t).mul(0.5)).toVar();
+  const rumbo = a.z.add(a.w.mul(t)).toVar();
+  const x = a.x.add(cuerda.sin().mul(t)).add(rumbo.cos().mul(p.x));
+  const z = a.y.add(cuerda.cos().mul(t)).sub(rumbo.sin().mul(p.x)).negate();
+  const y = p.y.add(b.x).add(b.y.mul(t)).add(b.z.mul(t).mul(t));
+  return modelWorldMatrixInverse.mul(vec4(vec3(x, y, z), 1)).xyz;
+})();
+
+const doblado = doblar(positionLocal);
+/** Los carteles que miran siempre a la cámara se colocan por su centro. */
+const dobladoCartel = doblar(vec3(0));
+
+/** Metros entre lámparas de los túneles. */
+export const LAMPARAS = 14;
+/** Dónde empieza y acaba el túnel más cercano, en metros por delante del coche. */
+const tunel = uniform(new THREE.Vector2(9999, 9999));
+const fase = uniform(0);
+
+/**
+ * Dentro de un túnel no llega el sol: todo se oscurece según dónde está, no según dónde está el coche.
+ * Al pasar bajo cada lámpara se aclara. Lo que brilla por sí mismo, como los pilotos, no cambia.
+ */
+const sombreado = Fn(() => {
+  const d = recto.z.negate();
+  const dentro = smoothstep(tunel.x.sub(1), tunel.x.add(16), d).mul(smoothstep(tunel.y.sub(16), tunel.y.add(1), d).oneMinus())
+    .mul(smoothstep(CARRETERA.valla + 1.6, CARRETERA.valla + 2.2, recto.x.abs()).oneMinus())
+    .mul(smoothstep(8.6, 9.2, recto.y).oneMinus());
+  const onda = d.add(fase).mul((Math.PI * 2) / LAMPARAS).cos().mul(0.5).add(0.5);
+  const luz = mix(vec3(0.3, 0.24, 0.2), vec3(0.82, 0.62, 0.42), onda.mul(onda));
+  const propia = vec3(emissive);
+  // La niebla ya está aplicada: la luz propia no puede superar lo que se ve a través de ella.
+  const oscuro = output.rgb.sub(propia).max(0).mul(luz).add(propia.min(output.rgb));
+  return vec4(mix(output.rgb, oscuro, dentro), output.a);
+})();
+
+/** Hace que un objeto y todo lo que contiene siga la carretera. */
+export function seguirCarretera(o: THREE.Object3D) {
+  o.traverse((h) => {
+    const m = (h as THREE.Mesh).material;
+    if (!m) return;
+    // La tarjeta lo mueve de sitio: el recorte por posición, que lo cree recto, se equivocaría.
+    h.frustumCulled = false;
+    for (const x of Array.isArray(m) ? m : [m]) {
+      const n = x as THREE.MeshStandardNodeMaterial;
+      n.positionNode = (h as THREE.Sprite).isSprite ? dobladoCartel : doblado;
+      // Las luces y los reflejos pintados se dejan como están.
+      if ('roughness' in x) n.outputNode = sombreado;
+    }
+  });
+}
+
+/** Coloca las muestras alrededor del coche. El camino, bajo el coche, queda en el origen y mirando al frente. */
+export function actualizarTrazado(trazado: Trazado, s: number) {
+  // Las muestras van a puntos fijos de la carretera: si se movieran con el coche, el asfalto temblaría.
+  const primera = Math.floor(s / PASO) - DETRAS;
+  origen.value = s - primera * PASO;
+  const t = trazado.tunelCercano(s);
+  tunel.value.set(t ? t[0] - s : 9999, t ? t[1] - s : 9999);
+  // Las lámparas están a media separación de la entrada.
+  fase.value = t ? s - t[0] - LAMPARAS / 2 : 0;
+  let [x, z, r] = [0, 0, 0];
+  for (let i = 0; i < MUESTRAS; i++) {
+    const si = (primera + i) * PASO;
+    // Curvatura media del trozo, para que el siguiente empiece justo donde este acaba.
+    const k = (trazado.rumbo(si + PASO) - trazado.rumbo(si)) / PASO;
+    plano[i]!.set(x, z, r, Math.abs(k) < 0.02 ? k : 0);
+    const kk = plano[i]!.w;
+    const [y, m, m2] = [trazado.altura(si), trazado.pendiente(si), trazado.altura(si + PASO)];
+    alzado[i]!.set(y, m, (m2 - y - m * PASO) / PASO ** 2, 0);
+    const c = r + (kk * PASO) / 2;
+    x += Math.sin(c) * PASO;
+    z += Math.cos(c) * PASO;
+    r += kk * PASO;
+  }
+  // Se gira y se desplaza todo para que el coche sea el centro.
+  const aqui = punto(origen.value);
+  const [cos, sin] = [Math.cos(aqui.rumbo), Math.sin(aqui.rumbo)];
+  for (let i = 0; i < MUESTRAS; i++) {
+    const [p, q] = [plano[i]!, alzado[i]!];
+    const [dx, dz] = [p.x - aqui.lado, p.y - aqui.frente];
+    p.set(dx * cos - dz * sin, dx * sin + dz * cos, p.z - aqui.rumbo, p.w);
+    q.x -= aqui.alto;
+  }
+}
+
+function punto(d: number) {
+  const i = Math.min(Math.max(Math.floor(d / PASO), 0), MUESTRAS - 1);
+  const t = d - i * PASO;
+  const [p, q] = [plano[i]!, alzado[i]!];
+  const c = p.z + (p.w * t) / 2;
+  return { lado: p.x + Math.sin(c) * t, frente: p.y + Math.cos(c) * t, rumbo: p.z + p.w * t, alto: q.x + q.y * t + q.z * t * t };
+}
+
+/** Lo mismo que hace la tarjeta gráfica, para la cámara. */
+export function doblarPunto(v: THREE.Vector3): THREE.Vector3 {
+  const p = punto(origen.value - v.z);
+  return v.set(p.lado + Math.cos(p.rumbo) * v.x, v.y + p.alto, -(p.frente - Math.sin(p.rumbo) * v.x));
+}

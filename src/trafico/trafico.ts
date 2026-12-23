@@ -184,7 +184,8 @@ export class Trafico {
       const freno = (enSuelo ? (f.averiado ? 9 : 4) : 2.5) * dt;
       const r = Math.hypot(l.x, l.z);
       const k = r > freno ? 1 - freno / r : 0;
-      const x = l.x * k * (enSuelo ? Math.exp(-1.6 * dt) : 1);
+      // En curva, un coche sin control sigue recto: se va hacia fuera.
+      const x = l.x * k * (enSuelo ? Math.exp(-1.6 * dt) : 1) - this.mundo.trazado.curvatura(t.s) * l.z * l.z * dt;
       c.setLinvel({ x, y: l.y, z: l.z * k }, true);
       c.setAngvel({ x: w.x, y: w.y * Math.exp(-(enSuelo ? 2.2 : 0.4) * dt), z: w.z }, true);
       f.vxPrevista = x;

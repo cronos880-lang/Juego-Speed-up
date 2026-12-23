@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CARRETERA } from '../datos/ajustes';
+import { RECTO, type Trazado } from '../trazado/trazado';
 
 export type Cuerpo = RAPIER.RigidBody;
 
@@ -29,7 +30,10 @@ let listo: Promise<void> | null = null;
 /** Hay que esperarla una vez antes de crear una partida. */
 export const prepararFisica = () => (listo ??= RAPIER.init());
 
-/** Mundo físico: suelo llano y quitamiedos sin fin. */
+/**
+ * Mundo físico: suelo llano y quitamiedos sin fin, con la carretera «desenrollada».
+ * Las curvas se notan porque el camino gira bajo los coches: quien no gira con él, se va hacia fuera.
+ */
 export class Mundo {
   private readonly mundo = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
@@ -37,7 +41,7 @@ export class Mundo {
   private readonly fijos: RAPIER.Collider[];
   private centro = 0;
 
-  constructor() {
+  constructor(readonly trazado: Trazado = RECTO) {
     const bloque = (x: number, y: number, semiAncho: number, roce: number, rebote: number) => this.mundo.createCollider(
       RAPIER.ColliderDesc.cuboid(semiAncho, GROSOR, SEMILARGO).setTranslation(x, y, 0)
         .setCollisionGroups(grupo(SUELO, JUGADOR | SOLIDO | LIBRE))

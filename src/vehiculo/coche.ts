@@ -1,5 +1,5 @@
 import type { Entrada } from '../controles/entrada';
-import { CARRETERA, COCHE, DERRAPE, NITRO, SUSPENSION } from '../datos/ajustes';
+import { CARRETERA, COCHE, CUESTA, DERRAPE, NITRO, SUSPENSION } from '../datos/ajustes';
 import { diferencia, girado, GRUPOS, leerPose, orientacion, verticalidad, type Cuerpo, type Mundo, type Pose } from '../fisica/mundo';
 import { acercar, limitar, suavizar } from '../nucleo/util';
 import { Motor } from './motor';
@@ -125,10 +125,42 @@ export class Coche {
     this.derrapando = this.nitroActivo = false;
   }
 
+  /** La carretera gira bajo el coche: visto desde ella, el coche se desvía hacia fuera de la curva. */
+  private seguirCurva(dt: number) {
+    const k = this.mundo.trazado.curvatura(this.s);
+    const a = -k * this.vsPrevista * dt;
+    if (a === 0) return;
+    const l = this.cuerpo.linvel();
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    // Se parte de la velocidad real del cuerpo: puede acabar de recibir un golpe.
+    const [vs, vx] = [-l.z * cos - l.x * sin, l.x * cos - l.z * sin];
+    this.cuerpo.setLinvel({ x: vx, y: l.y, z: -vs }, true);
+    this.vx = this.vxPrevista = vx;
+    this.vsPrevista = vs;
+    const q = this.cuerpo.rotation();
+    // Giro sobre la vertical, multiplicado por delante.
+    const [w, y] = [Math.cos(a / 2), -Math.sin(a / 2)];
+    this.cuerpo.setRotation({ x: w * q.x + y * q.z, y: w * q.y + y * q.w, z: w * q.z - y * q.x, w: w * q.w - y * q.y }, true);
+    leerPose(this.cuerpo, this.pose);
+    if (this.controlado) this.rumbo += a;
+  }
+
+  /** Lo que hay que girar para seguir la curva, entre -1 y 1. Lo usan los pilotos automáticos. */
+  get giroCurva() {
+    const r = Math.max(Math.abs(this.v), 1);
+    return limitar((this.mundo.trazado.curvatura(this.s + r * 0.12) * r) / Math.min(COCHE.giroMaximo, COCHE.agarreGiro / r), -1, 1);
+  }
+
+  /** Cuánto apura las curvas un piloto automático. */
+  pericia = 1;
+  /** Velocidad a la que se pueden tomar las curvas que vienen. */
+  get velocidadCurva() { return this.pericia * this.mundo.trazado.velocidadPosible(this.s, this.v, COCHE.agarreGiro * 0.92, COCHE.frenada * 0.6); }
+
   /** Aplica motor, frenos, neumáticos y suspensión. Después hay que avanzar el mundo y llamar a `leer`. */
   conducir(e: Entrada, dt: number) {
     const r = Math.abs(this.v);
     this.controlado = true;
+    this.seguirCurva(dt);
     this.enTierra = Math.abs(this.x) > CARRETERA.bordeAsfalto;
     this.enArcen = Math.abs(this.x) > CARRETERA.arcen;
     this.aturdido = Math.max(0, this.aturdido - dt);
@@ -169,6 +201,7 @@ export class Coche {
   /** Sin control: rueda libre durante un choque. */
   soltar(dt: number) {
     this.controlado = this.nitroActivo = this.derrapando = false;
+    this.seguirCurva(dt);
     this.motor.actualizar(Math.max(0, this.v), 0, false, dt);
     const f = Math.exp(-0.9 * dt);
     const l = this.cuerpo.linvel();
@@ -182,6 +215,9 @@ export class Coche {
     let maxima = (this.nitroActivo ? COCHE.velocidadNitro : COCHE.velocidadMaxima) * this.ritmo;
     if (this.enTierra) maxima = COCHE.velocidadTierra;
     else if (this.enArcen) maxima = COCHE.velocidadArcen;
+    // Cuesta arriba corre menos y cuesta abajo, más.
+    const cuesta = this.mundo.trazado.pendiente(this.s);
+    maxima *= 1 - CUESTA.punta * cuesta;
     // Derrapando, parte de la fuerza se va en humo.
     const empuje = fuerza * (this.derrapando ? (e.frenoMano ? 0 : 0.5) : 1);
     if (e.freno > 0 && v > 0.3) {
@@ -196,6 +232,7 @@ export class Coche {
     } else {
       v = Math.max(0, v - COCHE.rozamiento * dt);
     }
+    if (v > 3 && this.v > 3) v -= 9.81 * CUESTA.peso * cuesta * dt;
     // Por encima del límite (fin del nitro, tierra) se pierde velocidad de forma progresiva.
     if (v > maxima) v = Math.max(maxima, v - (this.enTierra ? 26 : this.enArcen ? 14 : 7) * dt);
     if (this.derrapando) v -= (e.frenoMano ? DERRAPE.frenoConMano : DERRAPE.frenoSinMano) * dt;

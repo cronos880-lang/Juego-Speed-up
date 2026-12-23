@@ -15,6 +15,9 @@ export const CARRETERA = {
   valla: 12.2,
 } as const;
 
+/** Cuánto se notan las cuestas: en la velocidad punta y en el empuje del peso. */
+export const CUESTA = { punta: 0.8, peso: 0.7 } as const;
+
 export const COCHE = {
   masa: 1350,
   semiLargo: 2.2,
@@ -129,11 +132,13 @@ export interface Nivel {
   despiste: readonly [number, number];
   /** De 0 a 1: ganas de embestir y de cerrar el paso. */
   agresividad: number;
+  /** Cuánto apura las curvas: 1 es lo prudente. */
+  curvas: number;
 }
 export const NIVELES = {
-  normal: { nombre: 'Normal', ritmo: 1, ritmoEscapado: 0.78, ritmoDescolgado: 1.1, nitroPorSegundo: 0.06, entreDespistes: [9, 20], despiste: [0.6, 1.4], agresividad: 0.45 },
-  dificil: { nombre: 'Difícil', ritmo: 1.03, ritmoEscapado: 0.8, ritmoDescolgado: 1.14, nitroPorSegundo: 0.08, entreDespistes: [12, 26], despiste: [0.5, 1.1], agresividad: 0.8 },
-  experto: { nombre: 'Experto', ritmo: 1.06, ritmoEscapado: 0.83, ritmoDescolgado: 1.17, nitroPorSegundo: 0.1, entreDespistes: [18, 36], despiste: [0.4, 0.8], agresividad: 1 },
+  normal: { nombre: 'Normal', ritmo: 1, ritmoEscapado: 0.78, ritmoDescolgado: 1.1, nitroPorSegundo: 0.06, entreDespistes: [9, 20], despiste: [0.6, 1.4], agresividad: 0.45, curvas: 0.95 },
+  dificil: { nombre: 'Difícil', ritmo: 1.05, ritmoEscapado: 0.83, ritmoDescolgado: 1.2, nitroPorSegundo: 0.08, entreDespistes: [12, 26], despiste: [0.5, 1.1], agresividad: 0.8, curvas: 1 },
+  experto: { nombre: 'Experto', ritmo: 1.09, ritmoEscapado: 0.88, ritmoDescolgado: 1.25, nitroPorSegundo: 0.1, entreDespistes: [18, 36], despiste: [0.4, 0.8], agresividad: 1, curvas: 1.02 },
 } as const satisfies Record<string, Nivel>;
 export type NombreNivel = keyof typeof NIVELES;
 

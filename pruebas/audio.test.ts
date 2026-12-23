@@ -116,7 +116,7 @@ it('la muestra del menú recorre el motor sin salirse de sus vueltas', () => {
 
 describe('Sonido sin tarjeta de audio', () => {
   it('acepta cualquier llamada antes y después de activar sin fallar', () => {
-    const e: EstadoSonido = { dt: 1 / 60, rpm: 900, carga: 1, v: 50, nitro: true, deslizamiento: 1, enTierra: false, rozando: 1, camaraDentro: false, lento: false };
+    const e: EstadoSonido = { dt: 1 / 60, rpm: 900, carga: 1, v: 50, nitro: true, deslizamiento: 1, enTierra: false, rozando: 1, camaraDentro: false, tunel: 0, lento: false };
     const s = new Sonido();
     const usar = () => {
       s.actualizar(e);

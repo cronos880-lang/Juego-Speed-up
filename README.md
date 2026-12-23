@@ -2,7 +2,7 @@
 
 Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tráfico, persecuciones policiales y eventos cinematográficos.
 
-**Estado:** fase 2, conducción: física, derrape, cámara, coches, sonido, primer rival y carrera corta.
+**Estado:** fase 3, tramo de muestra: curvas, cuestas, túneles, mando y volante. Siguen los decorados.
 
 ## Modos
 
@@ -27,6 +27,23 @@ En el menú se elige también el sonido del motor.
 | F | Mostrar imágenes por segundo |
 
 Si al pulsar varias veces Mayús Windows ofrece activar las «teclas especiales», usa X o desactiva ese atajo en Configuración → Accesibilidad → Teclado.
+
+## Mando y volante
+
+El teclado funciona siempre, también con un mando conectado. Conéctalo, pulsa un botón y abre «Mando o volante» en el menú para comprobarlo.
+
+| Mando de PS4 | Acción |
+|---|---|
+| Palanca izquierda | Girar |
+| R2 / L2 | Acelerar / frenar |
+| ✕ | Nitro; en los menús, aceptar |
+| □ | Freno de mano |
+| △ | Cambiar de cámara |
+| Share | Volver al carril |
+| Options | Pausa |
+| Cruceta | Moverse por los menús |
+
+Los volantes y los mandos que el navegador no reconoce se configuran una vez con «Configurar»: el juego pide cada movimiento y lo aprende. De momento, el volante no hace fuerza.
 
 Correr por el arcén o la tierra frena el coche. Pasar rozando el tráfico da nitro y, contra el tiempo, algunas décimas más.
 

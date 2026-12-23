@@ -57,6 +57,7 @@
       <label id="grupoNivel">Rival <select id="nivel"></select></label>
       <label>Gráficos <select id="calidad"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
       <span class="grupo"><label>Motor <select id="motor"></select></label><button id="oir" type="button" class="pequeno">Oír</button></span>
+      <button id="abrirMando" type="button" class="pequeno">Mando o volante</button>
       <label>Sonido <input type="range" id="volumen" min="0" max="100" step="5"></label>
       <label><input type="checkbox" id="efectos"> Efectos de cámara</label>
       <span id="grafica"></span>
@@ -64,6 +65,24 @@
     </div>
   </div>
 </main>
+<dialog id="ventanaMando" aria-labelledby="nombreMando">
+  <h2 id="nombreMando"></h2>
+  <p id="mensajeMando" role="status"></p>
+  <div class="prueba">
+    <span>Giro</span><div class="carril"><i id="barraGiro"></i></div>
+    <span>Acelerador</span><div class="carril"><i id="barraGas"></i></div>
+    <span>Freno</span><div class="carril"><i id="barraFreno"></i></div>
+  </div>
+  <p id="leyendaMando">Palanca izquierda: girar. R2: acelerar. L2: frenar. ✕: nitro. □: freno de mano. △: cámara. Share: volver al carril. Options: pausa.</p>
+  <div class="botones">
+    <label>Es un <select id="tipoMando"><option value="mando">mando</option><option value="volante">volante</option></select></label>
+    <button id="configurarMando" type="button" class="pequeno">Configurar</button>
+    <button id="saltarMando" type="button" class="pequeno" hidden>Saltar este paso</button>
+    <button id="borrarMando" type="button" class="pequeno" hidden>Borrar configuración</button>
+    <button id="cerrarMando" type="button" class="pequeno">Cerrar</button>
+  </div>
+  <p id="datosMando"></p>
+</dialog>
 <noscript>Speed-up necesita JavaScript para funcionar.</noscript>
 <script type="module" src="/src/main.ts"></script>
 </body>

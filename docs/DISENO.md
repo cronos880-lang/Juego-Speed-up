@@ -6,7 +6,7 @@
 ## 1. Decidido
 
 - Arcade de carreras lineales de punto a punto, con tráfico, policía y eventos cinematográficos.
-- Primero teclado, que se mantiene siempre; el volante se añade al terminar la fase 3.
+- Primero teclado, que se mantiene siempre; mando y volante se añaden al empezar la fase 3.
 - Uso personal.
 - Presupuesto cero: solo herramientas y recursos gratuitos.
 - La ambientación cambia según la carrera o el tramo.
@@ -69,7 +69,7 @@ Acelerar → arriesgar para llenar el nitro → usarlo para adelantar rivales �
 - Arcade: fácil de llevar, con peso. Sin averías mecánicas ni reglajes complejos.
 - Derrape con freno de mano, con ayuda para mantenerlo y salir de él.
 - Cambio automático; manual opcional cuando llegue el volante.
-- Cámaras: persecución cercana, persecución lejana, capó y sin coche. La interior se valorará al añadir el volante.
+- Cámaras: persecución cercana, persecución lejana, capó y sin coche. La interior se valorará cuando el volante esté probado.
 - Velocidad percibida: campo de visión más abierto, desenfoque, vibración leve, viento y objetos cerca de la carretera. El desenfoque y la vibración se podrán desactivar.
 
 ## 7. Coches

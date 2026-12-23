@@ -9,7 +9,7 @@ const con = (d: unknown) => {
 afterEach(() => vi.unstubAllGlobals());
 
 test('las opciones de la primera versión pasan a Media y conservan el récord', () => {
-  expect(con({ record: 500, calidad: 'baja', efectos: false })).toEqual({ record: 500, calidad: 'media', efectos: false, volumen: 0.7, modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0, version: 2 });
+  expect(con({ record: 500, calidad: 'baja', efectos: false })).toEqual({ record: 500, calidad: 'media', efectos: false, volumen: 0.7, modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0, mandos: {}, version: 2 });
 });
 
 test('se respeta la calidad elegida ahora', () => {

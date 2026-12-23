@@ -6,6 +6,7 @@ import { Trafico, type Vehiculo } from '../trafico/trafico';
 import { Mundo } from '../fisica/mundo';
 import { Rival } from '../rivales/rival';
 import { Coche } from '../vehiculo/coche';
+import { RECTO, type Trazado } from '../trazado/trazado';
 import { clasificar, separar, solape } from './contacto';
 
 export type Estado = 'salida' | 'corriendo' | 'choque' | 'fin';
@@ -29,8 +30,8 @@ export type Suceso =
 
 /** Reglas de una partida completa. No sabe nada de gráficos ni de teclado. */
 export class Partida {
-  private readonly mundo = new Mundo();
-  readonly coche = new Coche(this.mundo);
+  private readonly mundo: Mundo;
+  readonly coche: Coche;
   readonly trafico: Trafico;
   readonly rival: Rival | null = null;
   /** 1 si va primero. Solo cuenta en carrera. */
@@ -64,7 +65,9 @@ export class Partida {
   private sinValla = 0;
   private esperaRecolocar = 0;
 
-  constructor(semilla: number, readonly modo: Modo = 'tiempo', nivel: NombreNivel = 'dificil') {
+  constructor(semilla: number, readonly modo: Modo = 'tiempo', nivel: NombreNivel = 'dificil', readonly trazado: Trazado = RECTO) {
+    this.mundo = new Mundo(trazado);
+    this.coche = new Coche(this.mundo);
     this.trafico = new Trafico(crearAzar(semilla), this.mundo);
     if (modo === 'carrera') this.rival = new Rival(this.mundo, crearAzar(semilla ^ 0x5bd1e995), CARRETERA.carrilesPropios[0], NIVELES[nivel]);
     this.trafico.reiniciar(0);

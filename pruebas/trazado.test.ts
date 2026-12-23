@@ -1,0 +1,170 @@
+import * as THREE from 'three/webgpu';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Partida } from '../src/carrera/partida';
+import { ENTRADA_NULA } from '../src/controles/entrada';
+import { CARRETERA, DUELO, PASO_FISICA as DT } from '../src/datos/ajustes';
+import { prepararFisica } from '../src/fisica/mundo';
+import { actualizarTrazado, doblarPunto } from '../src/trazado/doblar';
+import { COSTA, RECTO, Trazado } from '../src/trazado/trazado';
+import { conducir } from './conductor';
+
+beforeAll(prepararFisica);
+const correr = (p: Partida, s: number, x: number, v: number, t: number, e: Partial<typeof ENTRADA_NULA>) => {
+  while (p.estado === 'salida') p.avanzar(ENTRADA_NULA, DT);
+  p.trafico.mover = () => {};
+  p.trafico.vehiculos = [];
+  p.coche.colocar(s, x, v);
+  for (let i = 0; i < t / DT; i++) p.avanzar({ ...ENTRADA_NULA, ...e }, DT);
+  return p.coche;
+};
+
+describe('trazado', () => {
+  it('rumbo y altura son la suma exacta de curvas y cuestas, sin saltos', () => {
+    let [r, h] = [0, 0];
+    for (let s = 0; s < COSTA.largo * 1.2; s++) {
+      expect(COSTA.rumbo(s)).toBeCloseTo(r, 2);
+      expect(COSTA.altura(s)).toBeCloseTo(h, 1);
+      r += COSTA.curvatura(s + 0.5);
+      h += COSTA.pendiente(s + 0.5);
+      if (Math.abs(s - COSTA.largo) < 1) r = COSTA.rumbo(s + 1);
+    }
+  });
+
+  it('la costa es variada pero razonable', () => {
+    let [cerrada, cuesta, giro, bajo, curvas] = [0, 0, 0, 0, 0];
+    for (let s = 0; s < COSTA.largo; s++) {
+      cerrada = Math.max(cerrada, Math.abs(COSTA.curvatura(s)));
+      cuesta = Math.max(cuesta, Math.abs(COSTA.pendiente(s)));
+      giro = Math.max(giro, Math.abs(COSTA.rumbo(s)));
+      bajo = Math.min(bajo, COSTA.altura(s));
+      if (Math.abs(COSTA.curvatura(s)) > 1 / 900) curvas++;
+    }
+    expect(1 / cerrada).toBeGreaterThan(235);
+    expect(cuesta).toBeLessThan(0.1);
+    expect(cuesta).toBeGreaterThan(0.08);
+    expect(giro).toBeLessThan(Math.PI / 3);
+    // El mar está siempre por debajo de la carretera.
+    expect(bajo).toBeGreaterThanOrEqual(-0.01);
+    expect(curvas / COSTA.largo).toBeGreaterThan(0.4);
+    // Se sale en recta, y cada vuelta empalma con la siguiente.
+    expect(COSTA.curvatura(300)).toBe(0);
+    expect(Math.abs(COSTA.curvatura(DUELO.meta))).toBe(0);
+    expect(COSTA.rumbo(COSTA.largo - 0.001)).toBeCloseTo(0, 3);
+    expect(COSTA.altura(COSTA.largo + 10)).toBeCloseTo(COSTA.altura(10), 5);
+  });
+
+  it('bajo el coche la carretera no se mueve, y delante se dobla hacia donde gira', () => {
+    const derecha = new Trazado([[2000, 90, 0]]);
+    for (const s of [0, 3.7, 950, 1003.2]) {
+      actualizarTrazado(derecha, s);
+      const aqui = doblarPunto(new THREE.Vector3(2, 0.5, 0));
+      expect(aqui.distanceTo(new THREE.Vector3(2, 0.5, 0))).toBeLessThan(1e-6);
+    }
+    actualizarTrazado(derecha, 900);
+    expect(doblarPunto(new THREE.Vector3(0, 0, -200)).x).toBeGreaterThan(10);
+    // Un arco: lo que se separa a 200 m es d²/2R.
+    expect(doblarPunto(new THREE.Vector3(0, 0, -200)).x).toBeCloseTo((200 ** 2 / 2) * derecha.curvatura(1000), 0);
+  });
+
+  it('un punto fijo del camino no tiembla al avanzar', () => {
+    const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let s = 1000; s < 1100; s += 0.7) {
+      actualizarTrazado(COSTA, s);
+      doblarPunto(a.set(0, 0, -(1200 - s)));
+      doblarPunto(b.set(9, 0, -(1200 - s)));
+      expect(a.distanceTo(b)).toBeCloseTo(9, 4);
+      const lejos = Math.hypot(a.x, a.z);
+      actualizarTrazado(COSTA, s + 0.7);
+      doblarPunto(a.set(0, 0, -(1200 - s - 0.7)));
+      expect(Math.abs(lejos - Math.hypot(a.x, a.z))).toBeLessThan(0.71);
+    }
+  });
+});
+
+describe('cuestas y túneles', () => {
+  it('cuesta arriba corre menos que cuesta abajo', () => {
+    const punta = (sube: number) => {
+      const p = new Partida(1, 'tiempo', 'dificil', new Trazado([[2000, 0, sube]]));
+      const v = correr(p, 700, 1.8, 70, 4, { gas: 1 }).v;
+      p.liberar();
+      return v;
+    };
+    const [arriba, llano, abajo] = [punta(110), punta(0), punta(-110)];
+    expect(llano - arriba).toBeGreaterThan(2);
+    expect(abajo - llano).toBeGreaterThan(1);
+  });
+
+  it('sabe si se está en un túnel, también en la segunda vuelta', () => {
+    for (const [a, b] of COSTA.tuneles) {
+      for (const v of [0, COSTA.largo]) {
+        expect(COSTA.cubierto(v + (a + b) / 2)).toBe(1);
+        expect(COSTA.cubierto(v + a - 5)).toBe(0);
+        expect(COSTA.cubierto(v + b + 5)).toBe(0);
+        expect(COSTA.tunelCercano(v + a - 300)![0]).toBeCloseTo(v + a, 6);
+      }
+    }
+    // Pasado el último, el siguiente es el primero de la otra vuelta.
+    expect(COSTA.tunelCercano(5000)![0]).toBe(COSTA.largo + COSTA.tuneles[0]![0]);
+    expect(RECTO.cubierto(500)).toBe(0);
+  });
+});
+
+describe('conducir en curva', () => {
+  const s = 1070;
+  it('sin girar, el coche se va hacia fuera de la curva', () => {
+    // La curva del metro 900 al 1240 gira a la izquierda.
+    expect(COSTA.curvatura(s)).toBeLessThan(0);
+    const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+    expect(correr(p, 960, 1.8, 60, 1.6, { gas: 1 }).x).toBeGreaterThan(4);
+    p.liberar();
+    const r = new Partida(1, 'tiempo', 'dificil', RECTO);
+    expect(correr(r, 960, 1.8, 60, 1.6, { gas: 1 }).x).toBeCloseTo(1.8, 2);
+    r.liberar();
+  });
+
+  it('un choque en plena curva lanza el coche hacia el lado del golpe', () => {
+    const lanzar = (lado: number) => {
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, 1070, 0, 50, 0.01, {});
+      c.volar(lado, 50);
+      c.soltar(DT);
+      const { vx } = { vx: c['cuerpo'].linvel().x };
+      p.liberar();
+      return vx;
+    };
+    expect(lanzar(1)).toBeGreaterThan(2);
+    expect(lanzar(-1)).toBeLessThan(-2);
+  });
+
+  it('girando hacia dentro se mantiene a velocidad normal, y con nitro se va', () => {
+    const lateral = (v: number) => {
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, 1000, 1.8, v, 0.01, {});
+      let maximo = 0;
+      for (let i = 0; i < 2 / DT; i++) {
+        p.avanzar({ ...ENTRADA_NULA, gas: v > 80 ? 1 : 0.3, nitro: v > 80, giro: c.x > 1.8 ? -1 : 0 }, DT);
+        c.nitro = 1;
+        maximo = Math.max(maximo, c.x);
+      }
+      p.liberar();
+      return maximo;
+    };
+    expect(lateral(50)).toBeLessThan(3);
+    expect(lateral(88)).toBeGreaterThan(6);
+  });
+
+  it.each([1, 2, 3])('el rival termina la carrera con curvas sin destrozarse contra la valla (%i)', (semilla) => {
+    const p = new Partida(semilla, 'carrera', 'dificil', COSTA);
+    let [valla, pasos] = [0, 0];
+    while (p.estado !== 'fin' && p.tiempoJugado < 200) {
+      p.avanzar(conducir(p, true, false), DT);
+      pasos++;
+      if (Math.abs(p.rival!.coche.x) > CARRETERA.valla - 1.5) valla++;
+      p.recogerSucesos();
+    }
+    expect(p.motivo).toBe('meta');
+    expect(p.rival!.llegada === null || p.rival!.llegada < 140).toBe(true);
+    expect(valla / pasos).toBeLessThan(0.04);
+    p.liberar();
+  }, 20000);
+});

@@ -1,0 +1,176 @@
+import * as THREE from 'three/webgpu';
+import { CARRETERA } from '../datos/ajustes';
+import { caja, pintar, unir } from '../nucleo/geometria';
+import { crearRuido, limitar } from '../nucleo/util';
+import { seguirCarretera } from '../trazado/doblar';
+import type { Tunel } from '../trazado/trazado';
+
+/** Mitad del ancho y altura de la bóveda: la valla queda dentro. */
+const ANCHO = CARRETERA.valla + 1.1;
+const ALTO = 8.2;
+const MURO = 3;
+/** Frontal de hormigón de las bocas. */
+const FRENTE = { ancho: ANCHO + 3.5, alto: ALTO + 2.6 };
+/** Cuánto asoma el tubo por delante de la montaña. */
+const VUELO = 1.5;
+
+const suave = (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
+
+/** Contorno del interior, de izquierda a derecha: muros rectos y techo curvo. */
+function contorno(): [number, number][] {
+  const p: [number, number][] = [[-ANCHO, -0.3], [-ANCHO, 1.1], [-ANCHO, MURO]];
+  for (let i = 1; i < 14; i++) {
+    const a = Math.PI * (1 - i / 14);
+    p.push([Math.cos(a) * ANCHO, MURO + Math.sin(a) * (ALTO - MURO)]);
+  }
+  p.push([ANCHO, MURO], [ANCHO, 1.1], [ANCHO, -0.3]);
+  return p;
+}
+
+function interior(largo: number): THREE.BufferGeometry {
+  const borde = contorno();
+  const cortes = Math.round(largo / 4);
+  const p: number[] = [];
+  const n: number[] = [];
+  const c: number[] = [];
+  const zocalo = new THREE.Color(0x35333a);
+  const azulejo = new THREE.Color(0xd8cdb8);
+  const techo = new THREE.Color(0x6d675f);
+  for (let i = 0; i < cortes; i++) {
+    const [z1, z2] = [-(i / cortes) * largo, -((i + 1) / cortes) * largo];
+    for (let j = 0; j < borde.length - 1; j++) {
+      const [a, b] = [borde[j]!, borde[j + 1]!];
+      const alto = Math.max(a[1], b[1]);
+      const tono = alto <= 1.1 ? zocalo : alto <= MURO ? azulejo : techo;
+      // Una junta más oscura cada 8 m marca la velocidad en las paredes.
+      const f = i % 2 ? 1 : 0.86;
+      for (const [q, z] of [[a, z1], [a, z2], [b, z1], [b, z1], [a, z2], [b, z2]] as const) {
+        p.push(q[0], q[1], z);
+        const l = q[1] <= MURO ? [-Math.sign(q[0]), 0] : [-q[0] / ANCHO, -(q[1] - MURO) / (ALTO - MURO)];
+        n.push(l[0]!, l[1]!, 0);
+        c.push(tono.r * f, tono.g * f, tono.b * f);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return g;
+}
+
+/** Boca de hormigón con el hueco del túnel. */
+function boca(): THREE.BufferGeometry {
+  const { ancho, alto } = FRENTE;
+  const f = new THREE.Shape([[-ancho, -3], [ancho, -3], [ancho, alto - 1], [ancho - 2.5, alto], [-ancho + 2.5, alto], [-ancho, alto - 1]].map(([x, y]) => new THREE.Vector2(x, y)));
+  f.holes.push(new THREE.Path(contorno().map(([x, y]) => new THREE.Vector2(x, y))));
+  const muro = new THREE.ExtrudeGeometry(f, { depth: 1.2, bevelEnabled: false });
+  const piezas = [pintar(muro, 0x9a8b7c), pintar(caja(ancho * 2 - 4, 0.45, 1.7, 0, alto + 0.1, 0.7), 0x7c6e62)];
+  // Aro claro alrededor del hueco: la boca se distingue desde lejos.
+  const borde = contorno();
+  for (let i = 1; i < borde.length - 2; i++) {
+    const [a, b] = [borde[i]!, borde[i + 1]!];
+    const largo = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    piezas.push(pintar(caja(largo + 0.12, 0.34, 0.24, 0, 0.17, 0).rotateZ(Math.atan2(b[1] - a[1], b[0] - a[0])).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.3), 0xd9c9ae));
+  }
+  return unir(piezas);
+}
+
+/** Montaña que atraviesa el túnel: baja hasta el mar por la izquierda y se une a la ladera por la derecha. */
+function montana(largo: number, semilla: number): THREE.BufferGeometry {
+  const ruido = crearRuido(semilla);
+  const { ancho, alto } = FRENTE;
+  const xs = [-115, -92, -72, -56, -44, -35, -28, -22.5, -18, -ancho + 0.3, -9, 0, 9, ancho - 0.3, 18, 22, 27, 34, 43, 55, 70, 90, 115, 145, 180];
+  const filas = Math.round(largo / 7);
+  const base = (x: number) => (x < 0 ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : Math.max(-1, (x - 15) * 0.13 - 1.5));
+  const p: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= filas; i++) {
+    const z = (i / filas) * largo;
+    const extremo = Math.min(z, largo - z);
+    for (const x of xs) {
+      const r = ruido.fractal((x + 200) / 26, z / 26 + semilla, 4);
+      const r2 = ruido.fractal((x + 200) / 8, z / 8 + semilla, 3);
+      const cima = x < 0 ? 34 - Math.max(0, -x - 6) * 1.05 : 34 + 10 * suave(x / 50) - 44 * suave((x - 70) / 110);
+      const lejos = cima + (r - 0.5) * 34 + (r2 - 0.5) * 7;
+      const centro = Math.abs(x) <= ancho;
+      // Sobre el frontal arranca a la altura del hormigón; a los lados sube desde el suelo.
+      const cerca = centro ? alto - 0.5 : base(x);
+      const sube = suave(extremo / (centro ? 45 : 26));
+      let y = THREE.MathUtils.lerp(cerca, Math.max(lejos, centro ? alto + 0.8 : base(x)), sube);
+      if (centro || Math.abs(x) < 19) y = Math.max(y, extremo > 6 ? alto + 0.4 : y);
+      // Las filas se tuercen un poco para que no se vea la cuadrícula.
+      p.push(x + (centro || extremo < 1 ? 0 : (r2 - 0.5) * 5), y, -z);
+    }
+  }
+  const w = xs.length;
+  for (let i = 0; i < filas; i++) {
+    for (let j = 0; j < w - 1; j++) {
+      const a = i * w + j;
+      indices.push(a, a + 1, a + w, a + 1, a + w + 1, a + w);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  const [roca, oscura, hierba] = [new THREE.Color(0x7d5f4a), new THREE.Color(0x553d36), new THREE.Color(0x877a48)];
+  const tono = new THREE.Color();
+  const n = g.getAttribute('normal');
+  const c: number[] = [];
+  for (let i = 0; i < n.count; i++) {
+    const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
+    tono.copy(oscura).lerp(roca, limitar(ruido.fractal((x + 200) / 9, (y + 80) / 5 - z / 13, 3) * 1.9 - 0.4, 0, 1));
+    tono.lerp(hierba, limitar((n.getY(i) - 0.62) * 3.2, 0, 1) * 0.85);
+    c.push(tono.r, tono.g, tono.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return g;
+}
+
+/** Lámparas del techo y luces de guía a ras de suelo. */
+function luces(largo: number, separacion: number): THREE.BufferGeometry {
+  const piezas: THREE.BufferGeometry[] = [];
+  for (let z = separacion / 2; z < largo; z += separacion) {
+    for (const x of [-3.6, 3.6]) piezas.push(pintar(caja(0.55, 0.12, 3.2, x, ALTO - 0.62, -z), 0xffcf8c, 3.4));
+    for (const l of [-1, 1]) piezas.push(pintar(caja(0.08, 0.12, 0.5, l * (ANCHO - 0.06), 1.2, -z), l > 0 ? 0xffb040 : 0xff4a30, 2.2));
+  }
+  return unir(piezas);
+}
+
+/** Los túneles de una carretera. Solo se dibuja el que está cerca. */
+export class Tuneles {
+  readonly grupo = new THREE.Group();
+  private readonly lista: { o: THREE.Group; inicio: number; fin: number }[] = [];
+
+  constructor(tuneles: readonly Tunel[], separacion: number, private readonly vuelta: number) {
+    const liso = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+    const piedra = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+    const hormigon = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    const brillo = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const frente = boca();
+    tuneles.forEach(([inicio, fin], i) => {
+      const largo = fin - inicio;
+      const o = new THREE.Group();
+      const entrada = new THREE.Mesh(frente, hormigon);
+      const salida = new THREE.Mesh(frente, hormigon);
+      salida.rotation.y = Math.PI;
+      salida.position.z = -largo;
+      const cerro = new THREE.Mesh(montana(largo - VUELO * 2 + 2, 61 + i * 7), piedra);
+      cerro.position.z = -VUELO + 1;
+      o.add(new THREE.Mesh(interior(largo), liso), entrada, salida, cerro, new THREE.Mesh(luces(largo, separacion), brillo));
+      this.grupo.add(o);
+      this.lista.push({ o, inicio, fin });
+    });
+    seguirCarretera(this.grupo);
+  }
+
+  actualizar(s: number, alcance: number) {
+    for (const { o, inicio, fin } of this.lista) {
+      // La ruta se repite: se busca la vuelta en la que está más cerca por delante.
+      const v = Math.ceil((s - 60 - fin) / this.vuelta) * this.vuelta;
+      o.visible = inicio + v - s < alcance;
+      o.position.z = s - inicio - v;
+    }
+  }
+}

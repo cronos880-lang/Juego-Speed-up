@@ -1,11 +1,12 @@
 import { esMotor, type NombreMotor } from '../audio/grabaciones';
 import type { Modo } from '../carrera/partida';
+import { esPerfil, type Perfil } from '../controles/perfil';
 import { NIVELES, type NombreNivel } from '../datos/ajustes';
 import type { Calidad } from './pantalla';
 
-export interface Guardado { record: number; calidad: Calidad; efectos: boolean; volumen: number; modo: Modo; motor: NombreMotor; nivel: NombreNivel; /** Mejor tiempo ganando una carrera, en segundos; 0 si no hay. */ mejorTiempo: number; version: 2 }
+export interface Guardado { record: number; calidad: Calidad; efectos: boolean; volumen: number; modo: Modo; motor: NombreMotor; nivel: NombreNivel; /** Mejor tiempo ganando una carrera, en segundos; 0 si no hay. */ mejorTiempo: number; /** Configuración de cada mando o volante, por su nombre. */ mandos: Record<string, Perfil>; version: 2 }
 const CLAVE = 'speed-up';
-const INICIAL: Guardado = { record: 0, calidad: 'media', efectos: true, volumen: 0.7, modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0, version: 2 };
+const INICIAL: Guardado = { record: 0, calidad: 'media', efectos: true, volumen: 0.7, modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0, mandos: {}, version: 2 };
 const positivo = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, x) : 0);
 
 /** Récord y opciones, guardados en el propio ordenador. */
@@ -25,10 +26,11 @@ export function cargar(): Guardado {
       motor: esMotor(o.motor) ? o.motor : INICIAL.motor,
       nivel: typeof o.nivel === 'string' && Object.hasOwn(NIVELES, o.nivel) ? o.nivel : INICIAL.nivel,
       mejorTiempo: positivo(o.mejorTiempo),
+      mandos: Object.fromEntries(Object.entries(o.mandos ?? {}).filter(([, p]) => esPerfil(p))),
       version: 2,
     };
   } catch {
-    return { ...INICIAL, efectos };
+    return { ...INICIAL, mandos: {}, efectos };
   }
 }
 

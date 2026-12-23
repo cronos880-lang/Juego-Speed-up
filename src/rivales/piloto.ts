@@ -18,7 +18,7 @@ const PROPIOS = [EXTERIOR, INTERIOR];
 const TODOS = [EXTERIOR, INTERIOR, ...CARRETERA.carrilesContrarios];
 
 /** Conductor automático: elige el carril con más espacio libre y frena lo justo para no alcanzar a nadie. */
-export function pilotar(c: { s: number; x: number; v: number; vx: number }, otros: readonly Obstaculo[], quiere: Intencion): Entrada {
+export function pilotar(c: { s: number; x: number; v: number; vx: number; giroCurva?: number; velocidadCurva?: number }, otros: readonly Obstaculo[], quiere: Intencion): Entrada {
   let mejor: number = EXTERIOR;
   let nota = -Infinity;
   for (const x of quiere.contrario ? TODOS : PROPIOS) {
@@ -34,10 +34,14 @@ export function pilotar(c: { s: number; x: number; v: number; vx: number }, otro
     const valor = libre + tapa - Math.abs(x - c.x) * 7 - (x < 0 ? 25 : 0);
     if (valor > nota) { nota = valor; mejor = x; }
   }
-  const giro = limitar(((mejor - c.x) * 2.2 - c.vx) * 0.22, -1, 1);
+  const curva = c.giroCurva ?? 0;
+  const pide = ((mejor - c.x) * 2.2 - c.vx) * 0.22 + curva;
+  const giro = limitar(pide, -1, 1);
   // Mientras siga detrás de alguien, frena lo justo para no alcanzarlo.
   let freno = 0;
   let cerca = false;
+  // Apurando una curva casi no queda volante para cambiar de carril hacia dentro.
+  const lateral = 9 * (1 - 0.7 * limitar(curva * Math.sign(mejor - c.x), 0, 1));
   for (const t of otros) {
     const d = t.s - c.s - t.semiLargo - 2.2;
     const cruza = Math.min(Math.abs(t.x - c.x), Math.abs(t.x - mejor)) < t.semiAncho + 1.05;
@@ -45,14 +49,19 @@ export function pilotar(c: { s: number; x: number; v: number; vx: number }, otro
     const cierre = c.v - t.v * t.sentido;
     if (cierre <= 0) continue;
     const libera = Math.abs(t.x - mejor) >= t.semiAncho + 1.05
-      ? Math.max(0, t.semiAncho + 1.1 - Math.abs(t.x - c.x)) / 9 + 0.25 : Infinity;
+      ? Math.max(0, t.semiAncho + 1.1 - Math.abs(t.x - c.x)) / lateral + 0.25 : Infinity;
     if (d / cierre < libera + 0.15) {
       cerca = true;
       if ((cierre * cierre) / (2 * 20) > d - 6) freno = 1;
     }
   }
+  // Antes de una curva cerrada levanta el pie y, si no basta, frena.
+  // Si el volante ya no da más de sí hacia dentro de la curva, se está abriendo: hay que ir más despacio.
+  const abierto = Math.abs(curva) > 0.3 ? limitar(pide * Math.sign(curva) - 1.05, 0, 1.5) : 0;
+  const sobra = c.v - (c.velocidadCurva ?? Infinity) * (1 - 0.12 * abierto);
+  if (sobra > 2) freno = Math.max(freno, limitar(sobra / 6, 0.2, 1));
   return {
-    giro, gas: cerca ? 0.4 : 1, freno,
-    nitro: quiere.nitro && !cerca && nota > 120 && Math.abs(c.x) < CARRETERA.arcen, frenoMano: false,
+    giro, gas: cerca ? 0.4 : sobra > -0.5 ? 0 : 1, freno,
+    nitro: quiere.nitro && !cerca && sobra < -6 && nota > 120 && Math.abs(c.x) < CARRETERA.arcen, frenoMano: false,
   };
 }

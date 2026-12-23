@@ -78,6 +78,19 @@ input[type=range] { width: 130px; accent-color: var(--naranja); }
 input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--naranja); }
 #grafica, #version { flex-basis: 100%; font-size: 16px; color: rgba(255, 246, 236, .8); }
 
+#ventanaMando { margin: auto; width: min(620px, calc(100vw - 32px)); padding: 26px 30px; border: 0; background: #20173a; color: var(--claro); }
+#ventanaMando::backdrop { background: rgba(10, 5, 25, .7); }
+#ventanaMando h2 { font-size: 30px; line-height: 1.1; }
+#mensajeMando { margin: 10px 0 18px; min-height: 2.7em; font-size: 21px; line-height: 1.35; }
+#leyendaMando { margin-bottom: 16px; line-height: 1.4; }
+#datosMando { margin-top: 16px; font-size: 15px; min-height: 2.6em; font-variant-numeric: tabular-nums; color: rgba(255, 246, 236, .7); }
+#ventanaMando .botones { align-items: center; }
+.prueba { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; margin-bottom: 18px; }
+.carril { height: 14px; overflow: hidden; background: rgba(255, 246, 236, .14); }
+.carril i { display: block; height: 100%; background: var(--naranja); transform-origin: left; transform: scaleX(0); }
+#barraGiro { background: none; position: relative; transform: none; }
+#barraGiro::after { content: ''; position: absolute; left: calc(50% - 7px); width: 14px; height: 100%; background: var(--azul); }
+
 @keyframes latir { to { transform: scale(1.07); } }
 @keyframes aviso { 0% { opacity: 0; transform: translateY(16px) scale(.92); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-14px); } }
 @media (max-height: 940px) { #menu { padding-block: 18px; } .teclas { grid-template-columns: 1fr 1fr; margin: 18px 0; } .panel { width: min(640px, 100%); } h1 { font-size: 64px; } #texto { margin: 10px 0 16px; } }

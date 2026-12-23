@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, float, length, luminance, max, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { DIRECCION_SOL } from '../ambiente/atardecer';
+import type { Atardecer } from '../ambiente/atardecer';
 import { ResolucionDinamica } from './resolucion';
 
 export type Calidad = 'baja' | 'media' | 'alta';
@@ -22,7 +22,7 @@ export class Pantalla {
 
   constructor(
     contenedor: HTMLElement, private readonly escena: THREE.Scene,
-    private readonly camara: THREE.PerspectiveCamera, private readonly sol: THREE.DirectionalLight,
+    private readonly camara: THREE.PerspectiveCamera, private readonly ambiente: Atardecer,
   ) {
     this.renderer = new THREE.WebGPURenderer({
       antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl'),
@@ -79,7 +79,7 @@ export class Pantalla {
 
   cambiarCalidad(calidad: Calidad) {
     this.calidad = calidad;
-    this.sol.castShadow = calidad !== 'baja';
+    this.ambiente.sol.castShadow = calidad !== 'baja';
     this.resolucion.reiniciar();
     this.ajustar();
   }
@@ -105,7 +105,7 @@ export class Pantalla {
     this.desenfoque.value = Math.min(Math.max((velocidad - 38) / 50, 0), 1) * 0.055;
     this.camara.updateMatrixWorld();
     // El sol está infinitamente lejos: se proyecta su dirección, no una posición.
-    this.punto.copy(DIRECCION_SOL).multiplyScalar(1000).add(this.camara.position).project(this.camara);
+    this.punto.copy(this.ambiente.direccionSol).multiplyScalar(1000).add(this.camara.position).project(this.camara);
     this.solEnPantalla.value.set(this.punto.x * 0.5 + 0.5, 0.5 - this.punto.y * 0.5);
     const fuera = Math.max(Math.abs(this.punto.x), Math.abs(this.punto.y));
     this.fuerzaRayos.value = this.punto.z < 1 ? Math.min(Math.max(1.5 - fuera, 0) * 2, 1) : 0;

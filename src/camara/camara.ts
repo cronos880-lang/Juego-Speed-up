@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { limitar, suavizar } from '../nucleo/util';
+import { doblarPunto } from '../trazado/doblar';
 
 interface Vista { nombre: string; atras: number; alto: number; mira: number; fov: number; dentro: boolean; sinCoche?: boolean }
 
@@ -96,7 +97,9 @@ export class Camara {
     const hacia = this.hacia + this.vuelta * 5;
     this.mira.set(this.x + (e.x - this.x) * 0.5 + hacia, vista.mira + (dentro ? e.y : 0) + ruido(53) * 0.5, -16);
     if (chocando) this.mira.lerp(this.miraChoque.set(e.x, vista.mira + e.y * 0.6, 0), vista.dentro ? 1 : Math.min(1, e.choque * 6));
-    c.lookAt(this.mira);
+    // La cámara también va por la carretera curva: mira hacia dentro de la curva y sigue las cuestas.
+    doblarPunto(c.position);
+    c.lookAt(doblarPunto(this.mira));
     c.rotateZ(this.inclinacion + (dentro && this.efectos ? e.balanceo * 0.6 : 0));
     if (dentro && this.efectos) c.rotateX(e.cabeceo * 0.7);
     c.fov = this.fov;

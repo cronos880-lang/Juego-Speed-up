@@ -19,6 +19,8 @@ export interface EstadoSonido {
   rozando: number;
   /** Cámara a bordo: más motor y viento, menos brillo de escape. */
   camaraDentro: boolean;
+  /** De 0 a 1: cuánto se está dentro de un túnel. */
+  tunel: number;
   /** Cámara lenta del choque: todo suena apagado y lejano. */
   lento: boolean;
   /** El rival más cercano, si lo hay. */
@@ -283,6 +285,8 @@ class Instrumentos {
   private motor: VozMotor;
   private rival?: VozRival;
   private readonly brillo: Mando;
+  /** Cuánto motor rebota en el entorno: mucho en un túnel. */
+  private readonly rebote: Mando;
   private readonly cuerpo: Mando;
   private readonly temblor: Mando;
   private readonly viento: Mando;
@@ -307,7 +311,9 @@ class Instrumentos {
 
     const cuerpo = mesa.filtro('lowshelf', 260, 0.7, juego);
     const brillo = mesa.filtro('lowpass', 12000, 0.6, cuerpo);
-    brillo.connect(mesa.ganancia(0.3, mesa.eco));
+    const rebote = mesa.ganancia(0.3, mesa.eco);
+    brillo.connect(rebote);
+    this.rebote = mando(rebote.gain, 0.12);
     const corte = mesa.ganancia(1, brillo);
     // Corte de encendido en la zona roja: el nivel tiembla a golpes, sin cortes secos.
     const temblor = mesa.ganancia(1, corte);
@@ -387,6 +393,7 @@ class Instrumentos {
     this.rival?.mover(e.dt, e.rival);
     this.brillo.fijar(e.camaraDentro ? 2600 : mezclar(6500, 12000, carga));
     this.cuerpo.fijar(e.camaraDentro ? 4 : 0);
+    this.rebote.fijar(0.3 + e.tunel * 1.1);
     // En el corte tiembla con fuerza al llegar; si se queda ahí, casi deja de notarse para no cansar.
     this.enCorte = rpm > 7600 && carga > 0.5 ? this.enCorte + e.dt : 0;
     this.temblor.fijar(this.enCorte > 0 ? (this.enCorte < 0.9 ? 0.24 : 0.06) : 0);

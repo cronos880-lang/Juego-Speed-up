@@ -18,6 +18,12 @@ export const CARRETERA = {
 /** Cuánto se notan las cuestas: en la velocidad punta y en el empuje del peso. */
 export const CUESTA = { punta: 0.8, peso: 0.7 } as const;
 
+/**
+ * Parte de la curva que nota el coche: el resto lo pone el peralte. Con este valor, la más cerrada
+ * se toma a velocidad punta y, con nitro, justo al límite. No cambia la dirección en recta.
+ */
+export const PERALTE = 0.45;
+
 export const COCHE = {
   masa: 1350,
   semiLargo: 2.2,

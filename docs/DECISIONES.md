@@ -36,7 +36,8 @@
 ## Fase 3
 
 - **Curvas y cuestas doblando el dibujo** (0.5.0). La física sigue trabajando con avance y posición lateral, como en una carretera recta; la tarjeta gráfica coloca cada punto en su sitio de la curva, y el coche nota que el camino gira bajo él: quien no gira, se va hacia fuera. Así el tráfico, el rival y los golpes conservan lo que ya gustaba.
-- **Carretera de la costa:** 7,3 km diseñados a mano que se repiten, con curvas de más de 235 m de radio y cuestas de hasta el 9 %. Las cerradas piden levantar el pie o derrapar y se avisan con paneles.
+- **Carretera de la costa:** 7,3 km diseñados a mano que se repiten, con curvas de más de 235 m de radio y cuestas de hasta el 9 %. Las cerradas se avisan con paneles.
 - **Subidas, bajadas y túneles,** pedidos por el propietario. Cuesta arriba el coche corre menos y cuesta abajo, más; igual para el rival. Dos túneles de más de 300 m atraviesan montañas: dentro no llega el sol, las lámparas van aclarando el coche al pasar y el motor retumba.
-- **El rival frena antes de las curvas** y corrige si se abre. Con las curvas, un conductor automático impecable gana 13 de 16 carreras en Normal, 6 en Difícil y 5 en Experto.
+- **Las curvas se toman a fondo** (0.5.1), pedido por el propietario: en la 0.5.0 había que frenar en las cerradas. Un peralte simulado quita algo más de la mitad del empuje hacia fuera; hay que girar, pero no frenar. Con nitro, la más cerrada va justo al límite. En recta la dirección no cambia.
+- **El rival corrige si se abre en una curva** y frena si no puede con ella. Con las curvas, un conductor automático impecable gana 10 de 16 carreras en Normal, 5 en Difícil y 2 en Experto.
 - **Mando y volante** (0.5.0). Los mandos que el navegador reconoce funcionan sin configurar. Los demás se aprenden con un asistente y se guardan por nombre. El teclado no se desactiva nunca. Si el mando se desconecta mientras se usa, el juego se pausa.

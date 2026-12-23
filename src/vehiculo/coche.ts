@@ -1,5 +1,5 @@
 import type { Entrada } from '../controles/entrada';
-import { CARRETERA, COCHE, CUESTA, DERRAPE, NITRO, SUSPENSION } from '../datos/ajustes';
+import { CARRETERA, COCHE, CUESTA, PERALTE, DERRAPE, NITRO, SUSPENSION } from '../datos/ajustes';
 import { diferencia, girado, GRUPOS, leerPose, orientacion, verticalidad, type Cuerpo, type Mundo, type Pose } from '../fisica/mundo';
 import { acercar, limitar, suavizar } from '../nucleo/util';
 import { Motor } from './motor';
@@ -127,7 +127,7 @@ export class Coche {
 
   /** La carretera gira bajo el coche: visto desde ella, el coche se desvía hacia fuera de la curva. */
   private seguirCurva(dt: number) {
-    const k = this.mundo.trazado.curvatura(this.s);
+    const k = this.mundo.trazado.curvatura(this.s) * PERALTE;
     const a = -k * this.vsPrevista * dt;
     if (a === 0) return;
     const l = this.cuerpo.linvel();
@@ -148,13 +148,13 @@ export class Coche {
   /** Lo que hay que girar para seguir la curva, entre -1 y 1. Lo usan los pilotos automáticos. */
   get giroCurva() {
     const r = Math.max(Math.abs(this.v), 1);
-    return limitar((this.mundo.trazado.curvatura(this.s + r * 0.12) * r) / Math.min(COCHE.giroMaximo, COCHE.agarreGiro / r), -1, 1);
+    return limitar((this.mundo.trazado.curvatura(this.s + r * 0.12) * PERALTE * r) / Math.min(COCHE.giroMaximo, COCHE.agarreGiro / r), -1, 1);
   }
 
   /** Cuánto apura las curvas un piloto automático. */
   pericia = 1;
   /** Velocidad a la que se pueden tomar las curvas que vienen. */
-  get velocidadCurva() { return this.pericia * this.mundo.trazado.velocidadPosible(this.s, this.v, COCHE.agarreGiro * 0.92, COCHE.frenada * 0.6); }
+  get velocidadCurva() { return this.pericia * this.mundo.trazado.velocidadPosible(this.s, this.v, (COCHE.agarreGiro * 0.98) / PERALTE, COCHE.frenada * 0.6); }
 
   /** Aplica motor, frenos, neumáticos y suspensión. Después hay que avanzar el mundo y llamar a `leer`. */
   conducir(e: Entrada, dt: number) {

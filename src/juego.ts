@@ -11,7 +11,7 @@ import { Marcadores } from './interfaz/marcadores';
 import { Menu } from './interfaz/menu';
 import { Bucle } from './nucleo/bucle';
 import { cargar, guardar } from './nucleo/memoria';
-import { Pantalla } from './nucleo/pantalla';
+import { Pantalla, type Calidad } from './nucleo/pantalla';
 import { mezclar } from './nucleo/util';
 import { materialSombra, VistaTrafico } from './trafico/modelos';
 import { ModeloCoche } from './vehiculo/modelo-coche';
@@ -41,6 +41,8 @@ export class Juego {
   private anterior = 0;
   private reloj = 0;
   private listo = false;
+  private cambioCalidad: Promise<void> = Promise.resolve();
+  private cambiosPendientes = 0;
   private esperaFin = 0;
   private recordInicial = 0;
 
@@ -51,9 +53,9 @@ export class Juego {
     this.camara.efectos = this.datos.efectos;
     this.pantalla = new Pantalla(contenedor, this.escena, this.camara.camara, ambiente.sol);
     this.menu = new Menu({
-      jugar: () => (this.modo === 'pausa' ? this.continuar() : this.empezar()),
-      reiniciar: () => this.empezar(),
-      calidad: (c) => { this.datos.calidad = c; this.pantalla.cambiarCalidad(c); guardar(this.datos); },
+      jugar: () => { if (!this.listo) return; if (this.modo === 'pausa') this.continuar(); else this.empezar(); },
+      reiniciar: () => { if (this.listo) this.empezar(); },
+      calidad: (c) => { this.datos.calidad = c; guardar(this.datos); void this.cambiarCalidad(c); },
       efectos: (si) => { this.datos.efectos = si; this.camara.efectos = si; guardar(this.datos); },
     }, this.datos);
     window.addEventListener('blur', () => this.pausar());
@@ -62,6 +64,7 @@ export class Juego {
 
   async iniciar() {
     await this.pantalla.iniciar(this.datos.calidad);
+    this.aplicarCalidad(this.datos.calidad);
     this.camara.colocar(this.partida.coche.x);
     this.pintar(0, 1);
     await this.pantalla.precargar();
@@ -70,8 +73,36 @@ export class Juego {
     await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
   }
 
+  private aplicarCalidad(c: Calidad) {
+    this.pantalla.cambiarCalidad(c);
+    this.carretera.cambiarCalidad(c);
+  }
+
+  /** Cambia la calidad y prepara antes todo lo que usa, para que no haya tirones al conducir. */
+  private cambiarCalidad(c: Calidad): Promise<void> {
+    this.listo = false;
+    this.cambiosPendientes++;
+    this.menu.preparando(true);
+    this.cambioCalidad = this.cambioCalidad.then(async () => {
+      try {
+        // Precargar enseña un momento objetos ocultos: no se debe dibujar entretanto.
+        await this.pantalla.renderer.setAnimationLoop(null);
+        this.aplicarCalidad(c);
+        await this.pantalla.precargar();
+      } catch (error) {
+        console.warn('No se pudo preparar la calidad por adelantado', error);
+      } finally {
+        await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
+        if (--this.cambiosPendientes === 0) {
+          this.listo = true;
+          this.menu.preparando(false);
+        }
+      }
+    });
+    return this.cambioCalidad;
+  }
+
   private empezar() {
-    if (!this.listo) return;
     this.partida = new Partida((Math.random() * 2 ** 32) >>> 0);
     this.camara.colocar(this.partida.coche.x);
     this.efectos.reiniciar(0);
@@ -131,7 +162,8 @@ export class Juego {
     }
     this.pintar(dtVista, alfa);
     this.marcadores.medir(dt, this.pantalla.tamano);
-    this.pantalla.dibujar(dt, this.modo === 'jugando');
+    const v = this.modo === 'jugando' && this.datos.efectos ? this.partida.coche.v : 0;
+    this.pantalla.dibujar(dt, this.modo === 'jugando', v);
   }
 
   private atenderSucesos() {
@@ -189,7 +221,10 @@ export class Juego {
     g.position.set(x, chocando ? Math.max(0, Math.sin(avanceChoque * 5) * 0.55) : 0, 0);
     g.rotation.set(0, -angulo, chocando ? Math.sin(avanceChoque * 5) * 0.16 * p.ladoChoque : 0);
     // Parpadeo mientras el coche es inmune.
-    g.visible = !(p.inmunidad > 0 && Math.sin(p.inmunidad * 28) > 0.45);
+    const oculto = this.camara.sinCoche && !chocando;
+    this.sombra.visible = !oculto;
+    this.coche.haz.visible = !chocando;
+    g.visible = !oculto && !(p.inmunidad > 0 && Math.sin(p.inmunidad * 28) > 0.45);
     this.sombra.position.x = x;
     this.sombra.rotation.y = -angulo;
     this.coche.actualizar({ v: c.v, giro: e.giro, derrape: c.derrape, freno: e.freno > 0 || e.frenoMano, nitro: c.nitroActivo, dt, tiempo: this.reloj });

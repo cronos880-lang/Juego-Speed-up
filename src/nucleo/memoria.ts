@@ -1,8 +1,8 @@
 import type { Calidad } from './pantalla';
 
-export interface Guardado { record: number; calidad: Calidad; efectos: boolean }
+export interface Guardado { record: number; calidad: Calidad; efectos: boolean; version: 2 }
 const CLAVE = 'speed-up';
-const INICIAL: Guardado = { record: 0, calidad: 'baja', efectos: true };
+const INICIAL: Guardado = { record: 0, calidad: 'media', efectos: true, version: 2 };
 
 /** Récord y opciones, guardados en el propio ordenador. */
 export function cargar(): Guardado {
@@ -13,8 +13,10 @@ export function cargar(): Guardado {
     const o = (typeof d === 'object' && d ? d : {}) as Partial<Guardado>;
     return {
       record: typeof o.record === 'number' && Number.isFinite(o.record) ? Math.max(0, o.record) : 0,
-      calidad: o.calidad === 'media' ? 'media' : 'baja',
+      // La versión 1 guardaba «baja» sin que nadie la eligiera: no se tiene en cuenta.
+      calidad: o.version === 2 && (o.calidad === 'baja' || o.calidad === 'alta') ? o.calidad : 'media',
       efectos: typeof o.efectos === 'boolean' ? o.efectos : efectos,
+      version: 2,
     };
   } catch {
     return { ...INICIAL, efectos };

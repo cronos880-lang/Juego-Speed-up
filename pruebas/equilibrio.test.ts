@@ -26,7 +26,7 @@ describe('equilibrio', () => {
     jugar(true, true); // Incluso en sentido contrario, la partida acaba.
     expect(seguro).toBeGreaterThan(CARRERA.distanciaControl * 2);
     expect(conNitro).toBeGreaterThan(seguro * 1.05);
-  });
+  }, 30_000); // Simula 27 partidas enteras: necesita más margen que el resto.
 
   it('sin esquivar no se llega lejos: ni por el arcén ni quieto en un carril', () => {
     for (const x of [7.6, 8.5, 5.4, 1.8]) {

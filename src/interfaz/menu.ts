@@ -24,7 +24,7 @@ export class Menu {
     this.botonReiniciar.onclick = () => ordenes.reiniciar();
     const calidad = buscar<HTMLSelectElement>('calidad');
     calidad.value = opciones.calidad;
-    calidad.onchange = () => ordenes.calidad(calidad.value === 'media' ? 'media' : 'baja');
+    calidad.onchange = () => ordenes.calidad(calidad.value as Calidad);
     const efectos = buscar<HTMLInputElement>('efectos');
     efectos.checked = opciones.efectos;
     efectos.onchange = () => ordenes.efectos(efectos.checked);
@@ -32,6 +32,11 @@ export class Menu {
 
   /** Falso durante un instante al acabar, para no saltarse el resultado sin querer. */
   get preparado() { return !this.botonJugar.disabled; }
+
+  /** Bloquea los botones mientras se prepara otra calidad gráfica. */
+  preparando(si: boolean) {
+    this.botonJugar.disabled = this.botonReiniciar.disabled = si;
+  }
 
   ocultar() {
     clearTimeout(this.espera);

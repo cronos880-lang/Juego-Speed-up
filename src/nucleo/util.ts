@@ -19,3 +19,34 @@ export function crearAzar(semilla: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** Ruido suave en dos dimensiones, entre 0 y 1. `periodo` hace que se repita sin costura. */
+export function crearRuido(semilla: number) {
+  const azar = crearAzar(semilla);
+  const tabla = Float32Array.from({ length: 4096 }, () => azar());
+  const valor = (x: number, y: number) => tabla[(Math.imul(x, 73) + Math.imul(y, 1259)) & 4095]!;
+  const punto = (x: number, y: number, periodo = 0) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const p = (n: number) => (periodo ? modulo(n, periodo) : n);
+    const [a, b, c, d] = [p(xi), p(xi + 1), p(yi), p(yi + 1)];
+    return mezclar(mezclar(valor(a, c), valor(b, c), u), mezclar(valor(a, d), valor(b, d), u), v);
+  };
+  const fractal = (x: number, y: number, octavas: number, periodo = 0) => {
+    let suma = 0;
+    let peso = 0.5;
+    let total = 0;
+    for (let i = 0; i < octavas; i++) {
+      const f = 2 ** i;
+      suma += punto(x * f, y * f, periodo * f) * peso;
+      total += peso;
+      peso *= 0.5;
+    }
+    return suma / total;
+  };
+  return { punto, fractal };
+}

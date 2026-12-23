@@ -69,7 +69,7 @@ Acelerar → arriesgar para llenar el nitro → usarlo para adelantar rivales �
 - Arcade: fácil de llevar, con peso. Sin averías mecánicas ni reglajes complejos.
 - Derrape con freno de mano, con ayuda para mantenerlo y salir de él.
 - Cambio automático; manual opcional cuando llegue el volante.
-- Cámaras: persecución cercana, persecución lejana y capó. La interior se valorará al añadir el volante.
+- Cámaras: persecución cercana, persecución lejana, capó y sin coche. La interior se valorará al añadir el volante.
 - Velocidad percibida: campo de visión más abierto, desenfoque, vibración leve, viento y objetos cerca de la carretera. El desenfoque y la vibración se podrán desactivar.
 
 ## 7. Coches
@@ -165,4 +165,4 @@ El mismo juego debe verse mejor en un ordenador más potente, sin rehacerlo.
 - **Materiales y luz realistas (PBR)** desde el principio, para que el juego gane al subir de nivel.
 - **Imágenes por segundo sin límite fijo:** aprovecha pantallas de 120 o 144 Hz.
 - **Misma partida en todos los niveles:** física, rivales, reglas y tráfico que afecta a la carrera son iguales; solo cambia lo visual.
-- **Orden de trabajo:** Baja y Media se prueban en cada fase. Alta se incorpora en la fase 3 y Ultra en la 7. Ambas necesitan un equipo potente para validar su rendimiento.
+- **Orden de trabajo:** Baja y Media se prueban en cada fase. Una primera versión de Alta se adelantó a la fase 1 y se completa en la 3; Ultra llega en la 7. Ambas necesitan un equipo potente para validar su rendimiento.

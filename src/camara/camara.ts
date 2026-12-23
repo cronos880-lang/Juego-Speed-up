@@ -1,10 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { limitar, suavizar } from '../nucleo/util';
 
-const VISTAS = [
+interface Vista { nombre: string; atras: number; alto: number; mira: number; fov: number; dentro: boolean; sinCoche?: boolean }
+
+const VISTAS: Vista[] = [
   { nombre: 'Cercana', atras: 6.3, alto: 2.15, mira: 1.0, fov: 60, dentro: false },
   { nombre: 'Lejana', atras: 9.2, alto: 3.3, mira: 1.0, fov: 58, dentro: false },
   { nombre: 'Capó', atras: -0.7, alto: 1.13, mira: 0.95, fov: 66, dentro: true },
+  { nombre: 'Sin coche', atras: -1.6, alto: 1.05, mira: 0.95, fov: 66, dentro: true, sinCoche: true },
 ];
 
 export class Camara {
@@ -20,6 +23,9 @@ export class Camara {
 
   get nombre() { return VISTAS[this.vista]!.nombre; }
   get dentro() { return VISTAS[this.vista]!.dentro; }
+
+  /** Vista de la carretera despejada: no se dibuja nada del coche. */
+  get sinCoche() { return VISTAS[this.vista]!.sinCoche ?? false; }
 
   cambiar() { this.vista = (this.vista + 1) % VISTAS.length; }
   sacudir(fuerza: number) { this.golpe = Math.max(this.golpe, fuerza); }

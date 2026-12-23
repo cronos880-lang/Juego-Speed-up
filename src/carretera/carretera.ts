@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { CARRERA, CARRETERA } from '../datos/ajustes';
 import { caja, lienzo, mancha, pintar, textura, unir } from '../nucleo/geometria';
-import { crearAzar, modulo } from '../nucleo/util';
+import type { Calidad } from '../nucleo/pantalla';
+import { crearAzar, crearRuido, limitar, modulo } from '../nucleo/util';
 
 const DETRAS = 40;
 const DELANTE = 560;
@@ -10,50 +11,107 @@ const LARGO = DETRAS + DELANTE;
 const TRAMO = 24;
 const TRAMO_TERRENO = 280;
 
-function dibujarAsfalto(): THREE.CanvasTexture {
-  const W = 1024;
-  const H = 1024;
-  const ctx = lienzo(W, H);
+/** Asfalto: color, rugosidad (las rodadas brillan más) y grano fino. */
+function dibujarAsfalto(): { color: THREE.CanvasTexture; rugosidad: THREE.CanvasTexture; grano: THREE.CanvasTexture } {
+  const N = 2048;
+  const ctx = lienzo(N, N);
+  const rug = lienzo(512, 512);
   const azar = crearAzar(5);
+  const ruido = crearRuido(17);
   const ancho = CARRETERA.bordeAsfalto * 2;
-  const px = (m: number) => ((m + CARRETERA.bordeAsfalto) / ancho) * W;
-  const py = (m: number) => (m / TRAMO) * H;
-  ctx.fillStyle = '#3a3840';
-  ctx.fillRect(0, 0, W, H);
-  // Rodadas más oscuras en cada carril.
-  for (const c of [...CARRETERA.carrilesPropios, ...CARRETERA.carrilesContrarios]) {
-    for (const d of [-0.8, 0.8]) {
-      const g = ctx.createLinearGradient(px(c + d - 0.55), 0, px(c + d + 0.55), 0);
-      g.addColorStop(0, 'rgba(18,17,22,0)');
-      g.addColorStop(0.5, 'rgba(18,17,22,.42)');
-      g.addColorStop(1, 'rgba(18,17,22,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(px(c + d - 0.55), 0, px(1.1) - px(0), H);
+  const px = (m: number, n = N) => ((m + CARRETERA.bordeAsfalto) / ancho) * n;
+  const py = (m: number, n = N) => (m / TRAMO) * n;
+  // Manchas de desgaste, repetidas sin costura a lo largo.
+  const base = lienzo(256, 256);
+  const img = base.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const v = (ruido.fractal(x / 32, y / 32, 4, 8) - 0.5) * 34;
+      const i = (y * 256 + x) * 4;
+      img.data.set([54 + v, 52 + v, 58 + v, 255], i);
     }
   }
-  for (let i = 0; i < 42000; i++) {
-    const v = azar() < 0.5 ? 0 : 190;
-    ctx.fillStyle = `rgba(${v},${v},${v},${azar() * 0.11})`;
-    ctx.fillRect(azar() * W, azar() * H, 1 + azar() * 1.6, 1 + azar() * 2.6);
+  base.putImageData(img, 0, 0);
+  ctx.drawImage(base.canvas, 0, 0, N, N);
+  rug.fillStyle = 'rgb(0,176,0)';
+  rug.fillRect(0, 0, 512, 512);
+  for (const c of [...CARRETERA.carrilesPropios, ...CARRETERA.carrilesContrarios]) {
+    for (const d of [-0.8, 0.8]) {
+      for (const [k, n, centro] of [[ctx, N, 'rgba(16,15,20,.45)'], [rug, 512, 'rgba(0,104,0,.85)']] as const) {
+        const g = k.createLinearGradient(px(c + d - 0.55, n), 0, px(c + d + 0.55, n), 0);
+        const borde = centro.replace(/[\d.]+\)$/, '0)');
+        g.addColorStop(0, borde);
+        g.addColorStop(0.5, centro);
+        g.addColorStop(1, borde);
+        k.fillStyle = g;
+        k.fillRect(px(c + d - 0.55, n), 0, px(1.1, n) - px(0, n), n);
+      }
+    }
   }
+  for (let i = 0; i < 130000; i++) {
+    const v = azar() < 0.55 ? 0 : 205;
+    ctx.fillStyle = `rgba(${v},${v},${v},${azar() * 0.14})`;
+    ctx.fillRect(azar() * N, azar() * N, 1 + azar() * 2, 1 + azar() * 2);
+  }
+  // Parches de reparación y grietas selladas.
+  const parches: [number, number, number, number][] = [[-7, 3, 2.6, 4.5], [4, 15.5, 2.8, 3.2], [-2.9, 9, 1.7, 2.4]];
+  for (const [x, z, w, l] of parches) {
+    ctx.fillStyle = 'rgba(22,21,27,.34)';
+    ctx.fillRect(px(x), py(z), px(w) - px(0), py(l));
+    ctx.strokeStyle = 'rgba(10,9,13,.6)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(px(x), py(z), px(w) - px(0), py(l));
+  }
+  ctx.strokeStyle = 'rgba(12,11,15,.62)';
+  for (let i = 0; i < 13; i++) {
+    let x = px((azar() - 0.5) * 16);
+    let y = py(1 + azar() * 17);
+    ctx.lineWidth = 2 + azar() * 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const transversal = azar() < 0.45;
+    for (let k = 0; k < 14; k++) {
+      x += transversal ? 24 + azar() * 14 : (azar() - 0.5) * 26;
+      y += transversal ? (azar() - 0.5) * 22 : 12 + azar() * 20;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // Líneas pintadas, con desgaste.
   const linea = (x: number, grosor: number, color: string, tramos: [number, number][]) => {
-    ctx.fillStyle = color;
-    for (const [a, b] of tramos) ctx.fillRect(px(x - grosor / 2), py(a), px(grosor) - px(0), py(b) - py(a));
+    for (const [a, b] of tramos) {
+      const [x0, y0, w, h] = [px(x - grosor / 2), py(a), px(grosor) - px(0), py(b) - py(a)];
+      ctx.fillStyle = color;
+      ctx.fillRect(x0, y0, w, h);
+      for (let i = 0; i < h / 3; i++) {
+        ctx.fillStyle = `rgba(58,55,60,${azar() * 0.4})`;
+        ctx.fillRect(x0 + azar() * w, y0 + azar() * (h - 6), 1 + azar() * 4, 1 + azar() * 5);
+      }
+    }
   };
   const todo: [number, number][] = [[0, TRAMO]];
   const discontinua: [number, number][] = [[2, 6], [14, 18]];
   const borde = CARRETERA.anchoCarril * 2;
-  linea(-borde, 0.18, '#e9e4d8', todo);
-  linea(borde, 0.18, '#e9e4d8', todo);
-  linea(-CARRETERA.anchoCarril, 0.15, '#e9e4d8', discontinua);
-  linea(CARRETERA.anchoCarril, 0.15, '#e9e4d8', discontinua);
-  linea(-0.17, 0.14, '#f2b632', todo);
-  linea(0.17, 0.14, '#f2b632', todo);
-  const t = textura(ctx);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1, LARGO / TRAMO);
-  t.anisotropy = 8;
-  return t;
+  linea(-borde, 0.18, '#e4dfd3', todo);
+  linea(borde, 0.18, '#e4dfd3', todo);
+  linea(-CARRETERA.anchoCarril, 0.15, '#e4dfd3', discontinua);
+  linea(CARRETERA.anchoCarril, 0.15, '#e4dfd3', discontinua);
+  linea(-0.17, 0.14, '#eaae30', todo);
+  linea(0.17, 0.14, '#eaae30', todo);
+
+  const g = lienzo(256, 256);
+  const gi = g.createImageData(256, 256);
+  for (let i = 0; i < 256 * 256; i++) gi.data.set([...Array(3).fill(90 + azar() * 130), 255], i * 4);
+  g.putImageData(gi, 0, 0);
+
+  const [color, rugosidad, grano] = [textura(ctx), textura(rug, false), textura(g, false)];
+  for (const t of [color, rugosidad, grano]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1, LARGO / TRAMO);
+    t.anisotropy = 16;
+  }
+  grano.repeat.set(9, LARGO / 2);
+  return { color, rugosidad, grano };
 }
 
 /** Altura del terreno a la derecha; se repite cada TRAMO_TERRENO metros. */
@@ -65,33 +123,132 @@ function altura(x: number, z: number): number {
 }
 
 function crearTerreno(): THREE.BufferGeometry {
-  const xs = [12, 13.5, 16, 20, 26, 34, 45, 60, 80, 110, 150, 210, 300];
-  const pasos = 40;
+  const xs = [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 80, 100, 130, 170, 230, 310];
+  const pasos = 84;
   const p: number[] = [];
+  const n: number[] = [];
   const c: number[] = [];
-  const azar = crearAzar(9);
-  const tonos = [0x6e5a3c, 0x7c6440, 0x5f5a38, 0x86683f].map((h) => new THREE.Color(h));
+  const uv: number[] = [];
+  const indices: number[] = [];
+  const ruido = crearRuido(9);
+  const [seca, verde, tierra] = [0xa08a55, 0x66703c, 0x85603f].map((h) => new THREE.Color(h));
   const dz = TRAMO_TERRENO / pasos;
-  const triangulo = (...puntos: [number, number][]) => {
-    const t = tonos[Math.floor(azar() * tonos.length)]!;
-    const luz = 0.85 + azar() * 0.25;
-    for (const [x, z] of puntos) {
+  const [normal, tono] = [new THREE.Vector3(), new THREE.Color()];
+  for (let i = 0; i <= pasos; i++) {
+    for (const x of xs) {
+      const z = i * dz;
       p.push(x, altura(x, z), z);
-      c.push(t.r * luz, t.g * luz, t.b * luz);
+      normal.set(altura(x - 0.5, z) - altura(x + 0.5, z), 1, altura(x, z - 0.5) - altura(x, z + 0.5)).normalize();
+      n.push(normal.x, normal.y, normal.z);
+      // Hierba en lo llano, tierra en las pendientes y junto a la carretera.
+      const m = ruido.fractal((x / TRAMO_TERRENO) * 16, (z / TRAMO_TERRENO) * 16, 3, 16);
+      tono.copy(seca!).lerp(verde!, limitar((m - 0.42) * 4, 0, 1));
+      tono.lerp(tierra!, limitar((0.93 - normal.y) * 9, 0, 1) * 0.8 + limitar((14.5 - x) / 2.5, 0, 1) * 0.9 * 0.6);
+      c.push(tono.r, tono.g, tono.b);
+      uv.push(x / 14, z / 14);
     }
-  };
+  }
+  const w = xs.length;
   for (let i = 0; i < pasos; i++) {
-    for (let j = 0; j < xs.length - 1; j++) {
-      const [x1, x2, z1, z2] = [xs[j]!, xs[j + 1]!, i * dz, (i + 1) * dz];
-      triangulo([x1, z1], [x1, z2], [x2, z1]);
-      triangulo([x2, z1], [x1, z2], [x2, z2]);
+    for (let j = 0; j < w - 1; j++) {
+      const a = i * w + j;
+      indices.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
   return g;
+}
+
+/** Detalle de hierba y tierra que se multiplica por el color del terreno. */
+function dibujarTierra(): THREE.CanvasTexture {
+  const N = 512;
+  const ctx = lienzo(N, N);
+  const img = ctx.createImageData(N, N);
+  const ruido = crearRuido(41);
+  const azar = crearAzar(42);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const v = 120 + ruido.fractal(x / 32, y / 32, 5, 16) * 150 + (azar() - 0.5) * 34;
+      img.data.set([v, v * 0.985, v * 0.95, 255], (y * N + x) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  for (let i = 0; i < 2600; i++) {
+    const claro = azar() < 0.5;
+    ctx.strokeStyle = claro ? `rgba(255,248,215,${azar() * 0.35})` : `rgba(40,34,20,${azar() * 0.4})`;
+    const [x, y] = [azar() * N, azar() * N];
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (azar() - 0.5) * 5, y - 3 - azar() * 6); ctx.stroke();
+  }
+  const t = textura(ctx);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Mata de hierba seca: hojas sueltas repartidas en un par de metros. */
+function crearHierba(): THREE.BufferGeometry {
+  const azar = crearAzar(77);
+  const p: number[] = [];
+  const c: number[] = [];
+  const [pie, punta] = [new THREE.Color(0x4c4a28), new THREE.Color(0xc9ab66)];
+  for (let i = 0; i < 46; i++) {
+    const mata = i % 6;
+    const cx = Math.cos(mata * 2.4) * 0.9 + (azar() - 0.5) * 0.35;
+    const cz = Math.sin(mata * 2.4) * 1.3 + (azar() - 0.5) * 0.35;
+    const a = azar() * 6.28;
+    const h = 0.18 + azar() * 0.34;
+    const [w, d] = [0.025 + azar() * 0.02, (azar() - 0.3) * 0.35];
+    p.push(cx - Math.cos(a) * w, 0, cz - Math.sin(a) * w, cx + Math.cos(a) * w, 0, cz + Math.sin(a) * w, cx + Math.sin(a) * d, h, cz + Math.cos(a) * d);
+    c.push(pie.r, pie.g, pie.b, pie.r, pie.g, pie.b, punta.r, punta.g, punta.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  // Normales hacia arriba: la hierba recibe la misma luz que el suelo.
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+
+function crearRoca(): THREE.BufferGeometry {
+  const ruido = crearRuido(88);
+  const g = new THREE.IcosahedronGeometry(1, 2);
+  const q = g.getAttribute('position');
+  for (let i = 0; i < q.count; i++) {
+    const [x, y, z] = [q.getX(i), q.getY(i), q.getZ(i)];
+    const e = 0.65 + ruido.fractal(x * 1.3 + 9, y * 1.7 + z * 1.1 + 9, 3) * 0.7;
+    q.setXYZ(i, x * e, y * e * 0.7, z * e);
+  }
+  g.computeVertexNormals();
+  return unir([pintar(g, 0x8a7566)]);
+}
+
+/** Casas blancas de la ladera. Las ventanas encendidas van aparte. */
+function crearCasas(): { muros: THREE.BufferGeometry; ventanas: THREE.BufferGeometry } {
+  const muros: THREE.BufferGeometry[] = [];
+  const ventanas: THREE.BufferGeometry[] = [];
+  const azar = crearAzar(55);
+  const casas = [[0, 0, 9, 5.6, 7], [9, 5, 7, 3.4, 6], [-8, 7, 6, 6.4, 6], [3, -10, 8, 3.6, 6.5]] as const;
+  for (const [x, z, w, h, l] of casas) {
+    // El cimiento baja bastante para no flotar en la pendiente.
+    muros.push(pintar(caja(w, h + 8, l, x, h / 2 - 4, z), 0xdacdbd));
+    muros.push(pintar(caja(w + 0.5, 0.3, l + 0.5, x, h + 0.15, z), 0x9c5238));
+    muros.push(pintar(caja(w * 0.4, 1.3, l * 0.4, x + w * 0.15, h + 0.8, z), 0xcfc0ae));
+    for (let y = 1.6; y < h; y += 2.6) {
+      for (let k = -1; k <= 1; k++) {
+        const encendida = azar() < 0.62;
+        const lista = encendida ? ventanas : muros;
+        const [c, f] = encendida ? [0xffb85c, 1.7] : [0x2a2a36, 1];
+        lista.push(pintar(caja(0.06, 1.15, 0.95, x - w / 2 - 0.02, y, z + k * l * 0.3), c, f));
+        if (azar() < 0.6) lista.push(pintar(caja(0.95, 1.15, 0.06, x + k * w * 0.3, y, z + l / 2 + 0.02), c, f));
+      }
+    }
+  }
+  return { muros: unir(muros), ventanas: unir(ventanas) };
 }
 
 function crearPalmera(): THREE.BufferGeometry {
@@ -106,13 +263,14 @@ function crearPalmera(): THREE.BufferGeometry {
     const a = (i / 9) * Math.PI * 2;
     const caida = 0.5 + (i % 3) * 0.25;
     const p: number[] = [];
-    const q = (r: number, lado: number): [number, number, number] => {
-      const w = Math.sin(Math.min(r / 2.9, 1) * Math.PI * 0.9 + 0.2) * 0.42 * lado;
+    // Bordes en sierra: parecen hojas sueltas.
+    const q = (r: number, lado: number, diente = false): [number, number, number] => {
+      const w = Math.sin(Math.min(r / 2.9, 1) * Math.PI * 0.9 + 0.2) * 0.5 * lado * (diente ? 1 : 0.35);
       return [0.9 + Math.cos(a) * r - Math.sin(a) * w, 7.05 + r * 0.32 - r * r * 0.17 * caida - Math.abs(lado) * 0.12, Math.sin(a) * r + Math.cos(a) * w];
     };
-    for (let k = 0; k < 4; k++) {
-      const [r1, r2] = [k * 0.75, (k + 1) * 0.75];
-      for (const l of [-1, 1]) p.push(...q(r1, 0), ...q(r1, l), ...q(r2, 0), ...q(r2, 0), ...q(r1, l), ...q(r2, l));
+    for (let k = 0; k < 9; k++) {
+      const [r1, r2] = [k * 0.34, (k + 1) * 0.34];
+      for (const l of [-1, 1]) p.push(...q(r1, 0), ...q(r1, l), ...q(r2, l, true), ...q(r1, 0), ...q(r2, l, true), ...q(r2, 0));
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -163,17 +321,27 @@ export class Carretera {
   private readonly asfalto: THREE.Mesh;
   private readonly terreno = new THREE.Group();
   private readonly mar: THREE.Mesh;
+  private readonly arcenes: THREE.Texture;
   private readonly filas: Fila[] = [];
   private readonly arco: THREE.Group;
+  /** Decorado que solo se dibuja en Media y Alta, o solo en Alta. */
+  private readonly extras: { fila: Fila; desde: Calidad }[] = [];
 
   constructor() {
+    const asfalto = dibujarAsfalto();
     const g = new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, LARGO).rotateX(-Math.PI / 2);
-    this.asfalto = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: dibujarAsfalto(), roughness: 0.62, metalness: 0.05 }));
+    this.asfalto = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+      map: asfalto.color, roughnessMap: asfalto.rugosidad, bumpMap: asfalto.grano, bumpScale: 0.6, metalness: 0.04,
+    }));
     this.asfalto.receiveShadow = true;
     this.grupo.add(this.asfalto);
 
     // Arcenes de tierra, desde el asfalto hasta más allá de la valla.
-    const tierra = new THREE.MeshStandardMaterial({ color: 0x7a5f45, roughness: 1 });
+    const detalle = dibujarTierra();
+    const detalleArcen = detalle.clone();
+    detalleArcen.repeat.set(1, LARGO / 4);
+    const tierra = new THREE.MeshStandardMaterial({ color: 0xa5835f, map: detalleArcen, roughness: 1 });
+    this.arcenes = detalleArcen;
     for (const lado of [-1, 1]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(5, LARGO).rotateX(-Math.PI / 2), tierra);
       m.position.set(lado * (CARRETERA.bordeAsfalto + 2.5), -0.03, -(DELANTE - DETRAS) / 2);
@@ -182,17 +350,19 @@ export class Carretera {
     }
 
     const suelo = crearTerreno();
-    const matSuelo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+    const matSuelo = new THREE.MeshStandardMaterial({ vertexColors: true, map: detalle, roughness: 1 });
     for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(suelo, matSuelo);
       m.position.z = -i * TRAMO_TERRENO;
       m.frustumCulled = false;
+      m.receiveShadow = true;
       this.terreno.add(m);
     }
     this.grupo.add(this.terreno, this.crearAcantilado());
     this.mar = this.crearMar();
     this.grupo.add(this.mar);
     this.crearFilas();
+    this.crearExtras();
     this.arco = this.crearArco();
     this.grupo.add(this.arco);
   }
@@ -227,7 +397,7 @@ export class Carretera {
     normal.repeat.set(1800 / 40, 1800 / 40);
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(1800, 1800).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x31405e, roughness: 0.22, metalness: 0.55, normalMap: normal, normalScale: new THREE.Vector2(0.5, 0.5), fog: false }),
+      new THREE.MeshStandardMaterial({ color: 0x31405e, roughness: 0.2, metalness: 0.6, normalMap: normal, normalScale: new THREE.Vector2(0.55, 0.55), fog: false }),
     );
     m.position.set(-918, -7, -750);
     return m;
@@ -293,6 +463,54 @@ export class Carretera {
     }, 320));
   }
 
+  private crearExtras() {
+    const giro = new THREE.Matrix4();
+    const anadir = (desde: Calidad, f: Fila, sombra = false) => {
+      f.malla.castShadow = sombra;
+      f.malla.receiveShadow = sombra;
+      this.extras.push({ fila: f, desde });
+      this.grupo.add(f.malla);
+    };
+    const enLadera = (separacion: number, x: number, z: number, i: number) => altura(x, modulo(-(i * separacion) + z, TRAMO_TERRENO));
+    const hierba = crearHierba();
+    const matHierba = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+    const filaHierba = (separacion: number, xMin: number, xMax: number, sal: number) => new Fila(hierba, matHierba, separacion, (i, m, azar) => {
+      for (let k = 0; k < sal; k++) azar();
+      const izquierda = sal === 0 && azar() < 0.4;
+      const x = izquierda ? -13.2 : xMin + azar() * (xMax - xMin);
+      const e = 0.7 + azar() * 0.8;
+      const z = -azar() * separacion;
+      // Junto al mar solo hay metro y medio entre la valla y el acantilado: matas estrechas.
+      if (izquierda) m.makeScale(e * 0.4, e, e);
+      else m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28));
+      m.setPosition(x, izquierda ? -0.04 : enLadera(separacion, x, z, i) - 0.03, z);
+    }, 190);
+    anadir('media', filaHierba(1, 14.3, 17, 0));
+    anadir('media', filaHierba(1.25, 16, 30, 3));
+    anadir('alta', filaHierba(0.7, 14.3, 24, 6));
+    anadir('alta', filaHierba(0.8, 20, 44, 9));
+    anadir('media', new Fila(crearRoca(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 9, (i, m, azar) => {
+      const x = 14.5 + azar() ** 2 * 50;
+      const e = 0.3 + azar() ** 3 * 2.4;
+      const z = -azar() * 9;
+      m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28)).setPosition(x, enLadera(9, x, z, i), z);
+    }, 360), true);
+    const { muros, ventanas } = crearCasas();
+    const colocarCasas = (i: number, m: THREE.Matrix4, azar: () => number) => {
+      const x = 52 + azar() * 70;
+      const z = -azar() * 40;
+      if (azar() < 0.25) m.makeScale(0, 0, 0);
+      else m.makeRotationY((azar() - 0.5) * 0.5).setPosition(x, enLadera(70, x, z, i) + 0.4, z);
+    };
+    anadir('baja', new Fila(muros, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 70, colocarCasas));
+    anadir('baja', new Fila(ventanas, new THREE.MeshBasicMaterial({ vertexColors: true }), 70, colocarCasas));
+  }
+
+  cambiarCalidad(c: Calidad) {
+    const nivel: Record<Calidad, number> = { baja: 0, media: 1, alta: 2 };
+    for (const { fila, desde } of this.extras) fila.malla.visible = nivel[c] >= nivel[desde];
+  }
+
   private crearArco(): THREE.Group {
     const g = new THREE.Group();
     const v = CARRETERA.valla + 0.9;
@@ -321,7 +539,9 @@ export class Carretera {
     this.terreno.position.z = modulo(s, TRAMO_TERRENO);
     const normal = (this.mar.material as THREE.MeshStandardMaterial).normalMap!;
     normal.offset.set(modulo(tiempo * 0.012, 1), modulo(s / 40 + tiempo * 0.02, 1));
+    this.arcenes.offset.y = modulo(s / 4, 1);
     for (const f of this.filas) f.actualizar(s);
+    for (const { fila } of this.extras) if (fila.malla.visible) fila.actualizar(s);
     // Si aún se ve el control recién pasado o el siguiente, se dibuja el más cercano por delante.
     const d = siguienteControl - s;
     const anterior = d - CARRERA.distanciaControl;

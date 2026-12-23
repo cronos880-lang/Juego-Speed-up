@@ -72,7 +72,7 @@ export class Efectos {
     );
     this.lineas = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.018, 0.018, 1),
-      new THREE.MeshBasicMaterial({ color: 0xffd9b8, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), LINEAS,
+      new THREE.MeshBasicMaterial({ color: 0xffd9b8, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), LINEAS,
     );
     this.huellas.frustumCulled = this.lineas.frustumCulled = false;
     this.grupo.add(this.humo.malla, this.chispas.malla, this.huellas, this.lineas);
@@ -139,7 +139,7 @@ export class Efectos {
     for (let i = 0; i < this.lineas.count; i++) {
       const a = i * 2.399;
       const r = 4.5 + (i % 7) * 1.1;
-      const y = 1.2 + Math.abs(Math.sin(a)) * r * 0.75;
+      const y = 0.4 + Math.abs(Math.sin(a)) * r * 0.32;
       this.m.makeScale(1, 1, 2 + fuerza * 7).setPosition(x + Math.cos(a) * r * 1.6, y, modulo(s * 1.3 + i * 37.7, 90) - 80);
       this.lineas.setMatrixAt(i, this.m);
     }

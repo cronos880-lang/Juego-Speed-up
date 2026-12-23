@@ -54,6 +54,9 @@ export class ModeloCoche {
   private cabeceo = 0;
   private vPrevia = 0;
 
+  /** Luz de los faros en el suelo. */
+  readonly haz: THREE.Mesh;
+
   constructor() {
     const pintura = new THREE.MeshPhysicalMaterial({ color: 0xe2470f, roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
     const cristal = new THREE.MeshStandardMaterial({ color: 0x0b0d14, roughness: 0.06, metalness: 0.7 });
@@ -77,11 +80,21 @@ export class ModeloCoche {
     malla(unir([
       ...arcos,
       pintar(caja(1.5, 0.05, 0.3, 0, 0.16, -2.16), negro), pintar(caja(1.1, 0.13, 0.06, 0, 0.3, -2.2), negro),
-      pintar(caja(1.2, 0.17, 0.1, 0, 0.36, 2.15), negro), pintar(caja(1.6, 0.17, 0.04, 0, 0.72, 2.19), negro),
+      pintar(caja(1.34, 0.17, 0.12, 0, 0.35, 2.17), negro), pintar(caja(1.6, 0.17, 0.04, 0, 0.72, 2.19), negro),
       pintar(caja(0.07, 0.07, 2.1, -0.96, 0.18, -0.02), negro), pintar(caja(0.07, 0.07, 2.1, 0.96, 0.18, -0.02), negro),
       pintar(caja(0.05, 0.22, 0.16, -0.62, 1.02, 2.0), negro), pintar(caja(0.05, 0.22, 0.16, 0.62, 1.02, 2.0), negro),
       ...[-0.42, 0.42].map((x) => pintar(new THREE.CylinderGeometry(0.075, 0.075, 0.12, 10).rotateX(Math.PI / 2).translate(x, 0.33, 2.24), 0x8b8e98)),
       pintar(caja(0.34, 0.1, 0.02, 0, 0.55, 2.225), 0xd9d9d2),
+      // Tomas de aire, juntas de las puertas y del capó, difusor y manetas.
+      ...[-1, 1].flatMap((l) => [
+        pintar(caja(0.05, 0.2, 0.42, l * 0.955, 0.52, 0.78), negro),
+        pintar(caja(0.012, 0.42, 0.015, l * 0.955, 0.42, -0.72), negro), pintar(caja(0.012, 0.42, 0.015, l * 0.955, 0.42, 0.45), negro),
+        pintar(caja(0.02, 0.03, 0.16, l * 0.955, 0.62, 0.3), 0x3a3a42),
+        pintar(caja(0.26, 0.02, 0.3, l * 0.38, 0.815, -1.25).rotateX(0.02), negro),
+        pintar(caja(0.42, 0.13, 0.05, l * 0.62, 0.36, -2.17), negro),
+        pintar(caja(0.025, 0.1, 0.1, l * 0.14, 0.31, 2.21), 0x2c2c34), pintar(caja(0.025, 0.1, 0.1, l * 0.24, 0.31, 2.21), 0x2c2c34),
+      ]),
+      ...[1.0, 1.18, 1.36].map((z) => pintar(caja(0.8, 0.02, 0.09, 0, 1.115 - (z - 1) * 0.21, z).rotateX(0), negro)),
     ]), detalle);
 
     malla(unir([-1, 1].map((l) => caja(0.36, 0.06, 0.1, l * 0.62, 0.5, -2.13).rotateY(l * 0.02))), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2d8).multiplyScalar(2) }), false);
@@ -99,6 +112,13 @@ export class ModeloCoche {
       this.llamas.push(llama);
     }
     this.grupo.add(this.cuerpo);
+
+    // Luz de los faros sobre el asfalto.
+    this.haz = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 17).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+      map: mancha('rgba(255,236,205,.2)', 'rgba(255,220,180,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    this.haz.position.set(0, 0.025, -10.5);
+    this.grupo.add(this.haz);
 
     const rueda = crearRueda(0.35, 0.29);
     for (const [x, z] of [[-0.885, -1.38], [0.885, -1.38], [-0.89, 1.36], [0.89, 1.36]] as const) {

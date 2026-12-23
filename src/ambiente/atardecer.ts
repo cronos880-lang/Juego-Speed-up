@@ -1,20 +1,65 @@
 import * as THREE from 'three/webgpu';
-import { lienzo, textura } from '../nucleo/geometria';
-import { crearAzar } from '../nucleo/util';
+import { lienzo, mancha, textura } from '../nucleo/geometria';
+import { crearAzar, crearRuido } from '../nucleo/util';
 
 export const NIEBLA = 0xe08a62;
 /** Dirección del sol en el cielo, en grados a la izquierda del frente y de altura. */
 const SOL = { giro: 9, altura: 5.5 };
 
-function dibujarCielo(): { cielo: THREE.CanvasTexture; reflejo: THREE.CanvasTexture } {
+/** Hacia dónde está el sol que se ve en el cielo. */
+export const DIRECCION_SOL = new THREE.Vector3(
+  -Math.sin(THREE.MathUtils.degToRad(SOL.giro)) * Math.cos(THREE.MathUtils.degToRad(SOL.altura)),
+  Math.sin(THREE.MathUtils.degToRad(SOL.altura)),
+  -Math.cos(THREE.MathUtils.degToRad(SOL.giro)) * Math.cos(THREE.MathUtils.degToRad(SOL.altura)),
+);
+
+/** Capa de nubes vista en perspectiva, iluminada desde el sol. */
+function dibujarNubes(): CanvasRenderingContext2D {
   const W = 2048;
-  const H = 1024;
+  const H = 400; // De 0 a 70 grados de altura.
+  const ctx = lienzo(W, H);
+  const img = ctx.createImageData(W, H);
+  const ruido = crearRuido(31);
+  const capa = (x: number, z: number) => ruido.fractal(x * 0.55, z * 1.5, 5);
+  for (let j = 0; j < H; j++) {
+    const alt = ((H - 0.5 - j) / H) * 70 * (Math.PI / 180);
+    const dy = Math.sin(alt);
+    const plano = Math.cos(alt) / (dy + 0.09);
+    // Cerca del horizonte se funden con la bruma.
+    const bruma = Math.min(1, alt / 0.1);
+    for (let i = 0; i < W; i++) {
+      const a = (i / W - 0.5) * Math.PI * 2;
+      const [dx, dz] = [Math.cos(a), Math.sin(a)];
+      const [x, z] = [dx * plano, dz * plano];
+      const n = capa(x, z);
+      const d = Math.min(1, Math.max(0, (n - 0.47) / 0.2));
+      if (d <= 0) continue;
+      const densidad = d * d * (3 - 2 * d);
+      const cos = (dx * DIRECCION_SOL.x + dz * DIRECCION_SOL.z) * Math.cos(alt) + dy * DIRECCION_SOL.y;
+      const cerca = Math.max(0, cos) ** 6;
+      // Luz: cuánta menos nube hay un poco más hacia el sol.
+      const luz = Math.min(1, Math.max(0, 0.45 + (n - capa(x + DIRECCION_SOL.x * 0.22, z + DIRECCION_SOL.z * 0.22)) * 5 + (1 - densidad) * 0.35));
+      const k = (i + j * W) * 4;
+      const l = luz * (0.55 + cerca * 0.45);
+      img.data[k] = 84 + l * (171);
+      img.data[k + 1] = 58 + l * (92 + cerca * 70);
+      img.data[k + 2] = 104 - l * 10 + cerca * 14;
+      img.data[k + 3] = 255 * densidad * 0.86 * bruma;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return ctx;
+}
+
+function dibujarCielo(): { cielo: THREE.CanvasTexture; reflejo: THREE.CanvasTexture } {
+  const W = 4096;
+  const H = 2048;
   const ctx = lienzo(W, H);
   const azar = crearAzar(7);
   const y = (grados: number) => (0.5 - grados / 180) * H;
   const cielo = ctx.createLinearGradient(0, 0, 0, H / 2);
   const tonos: [number, string][] = [
-    [0, '#141a3d'], [0.35, '#2b2a5e'], [0.6, '#5d3d78'], [0.78, '#a9527a'], [0.89, '#e47660'], [0.96, '#fba85f'], [1, '#ffc47a'],
+    [0, '#101738'], [0.35, '#232a5c'], [0.6, '#4c3a78'], [0.76, '#94507f'], [0.87, '#d96f66'], [0.95, '#f6a15e'], [1, '#ffc887'],
   ];
   for (const [p, c] of tonos) cielo.addColorStop(p, c);
   ctx.fillStyle = cielo;
@@ -26,9 +71,9 @@ function dibujarCielo(): { cielo: THREE.CanvasTexture; reflejo: THREE.CanvasText
   ctx.fillStyle = suelo;
   ctx.fillRect(0, H / 2, W, H / 2);
 
-  for (let i = 0; i < 260; i++) {
-    ctx.fillStyle = `rgba(255,245,230,${0.15 + azar() * 0.5})`;
-    ctx.fillRect(azar() * W, azar() * H * 0.27, 1.4, 1.4);
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = `rgba(255,245,230,${0.12 + azar() * 0.5})`;
+    ctx.fillRect(azar() * W, azar() * H * 0.27, 2, 2);
   }
 
   // El frente de la carretera (-Z) cae en u = 0,25.
@@ -41,35 +86,23 @@ function dibujarCielo(): { cielo: THREE.CanvasTexture; reflejo: THREE.CanvasText
     ctx.fillStyle = g;
     ctx.fillRect(xs - r, ys - r, r * 2, Math.min(r * 2, H / 2 - ys + r));
   };
-  halo(420, 'rgba(255,170,90,.55)');
-  halo(150, 'rgba(255,215,140,.75)');
+  halo(900, 'rgba(255,165,90,.5)');
+  halo(320, 'rgba(255,205,130,.6)');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(dibujarNubes().canvas, 0, y(70), W, H / 2 - y(70));
+  halo(170, 'rgba(255,225,160,.75)');
+  halo(62, 'rgba(255,246,215,.95)');
+  ctx.fillStyle = '#fffdf2';
+  ctx.beginPath(); ctx.arc(xs, ys, 23, 0, 7); ctx.fill();
 
-  // Nubes: franjas finas, encendidas por debajo cerca del sol.
-  for (let i = 0; i < 95; i++) {
-    const altura = 4 + azar() ** 1.5 * 38;
-    const cx = azar() * W;
-    const cy = y(altura);
-    const largo = 50 + azar() * 210;
-    const cerca = Math.max(0, 1 - Math.abs(cx - xs) / 620);
-    for (let k = 0; k < 7; k++) {
-      const px = cx + (azar() - 0.5) * largo;
-      const rx = largo * (0.25 + azar() * 0.35);
-      const ry = 2 + azar() * 6;
-      ctx.fillStyle = `rgba(74,48,92,${0.1 + azar() * 0.1})`;
-      ctx.beginPath(); ctx.ellipse(px, cy, rx, ry, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = `rgba(255,${150 + cerca * 60},${110 + cerca * 30},${0.08 + cerca * 0.16})`;
-      ctx.beginPath(); ctx.ellipse(px, cy + ry * 0.7, rx * 0.9, ry * 0.45, 0, 0, 7); ctx.fill();
-    }
-  }
-  halo(40, 'rgba(255,240,200,.9)');
-  ctx.fillStyle = '#fffbe8';
-  ctx.beginPath(); ctx.arc(xs, ys, 15, 0, 7); ctx.fill();
-
-  // Los reflejos usan una copia pequeña: con la grande gastaban unos 80 MB de memoria gráfica.
+  // Los reflejos usan una copia pequeña: con la grande gastaban demasiada memoria gráfica.
   const pequeno = lienzo(512, 256);
   pequeno.drawImage(ctx.canvas, 0, 0, 512, 256);
   const [grande, reflejo] = [textura(ctx), textura(pequeno)];
-  grande.mapping = reflejo.mapping = THREE.EquirectangularReflectionMapping;
+  // Sin copias reducidas: el cielo siempre se ve ampliado.
+  grande.generateMipmaps = false;
+  grande.minFilter = THREE.LinearFilter;
+  reflejo.mapping = THREE.EquirectangularReflectionMapping;
   return { cielo: grande, reflejo };
 }
 
@@ -110,10 +143,25 @@ export class Atardecer {
 
   constructor(escena: THREE.Scene) {
     const { cielo, reflejo } = dibujarCielo();
-    escena.background = cielo;
+    // Una esfera, y no `background`: el motor convertiría la imagen en un cubo enorme y más borroso.
+    const boveda = new THREE.Mesh(
+      new THREE.SphereGeometry(1900, 64, 48).scale(1, 1, -1),
+      new THREE.MeshBasicMaterial({ map: cielo, color: new THREE.Color(1.2, 1.2, 1.2), side: THREE.DoubleSide, fog: false, depthWrite: false }),
+    );
+    boveda.renderOrder = -1;
+    boveda.frustumCulled = false;
+    escena.add(boveda);
+    // El disco del sol, más intenso de lo que cabe en una imagen normal.
+    const disco = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({
+      map: mancha('rgba(255,238,200,1)', 'rgba(255,190,110,0)', 0.17), color: new THREE.Color(2.4, 2.2, 1.8),
+      transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false,
+    }));
+    disco.position.copy(DIRECCION_SOL).multiplyScalar(1800);
+    disco.lookAt(0, 0, 0);
+    disco.renderOrder = -1;
+    escena.add(disco);
     escena.environment = reflejo;
     escena.environmentIntensity = 0.75;
-    escena.backgroundIntensity = 1.12;
     escena.fog = new THREE.Fog(NIEBLA, 60, 500);
     escena.add(sierras());
     escena.add(new THREE.HemisphereLight(0xb7a0d8, 0x6b4a3c, 0.9));
@@ -122,10 +170,10 @@ export class Atardecer {
     this.sol.position.set(-14, 20, -34);
     this.sol.target.position.set(0, 0, -8);
     const s = this.sol.shadow;
-    s.mapSize.set(1024, 1024);
+    s.mapSize.set(2048, 2048);
     s.camera.left = -22; s.camera.right = 22; s.camera.top = 26; s.camera.bottom = -26;
     s.camera.near = 1; s.camera.far = 110;
-    s.bias = -0.0012;
+    s.bias = -0.0006;
     s.normalBias = 0.05;
     escena.add(this.sol, this.sol.target);
   }

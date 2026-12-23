@@ -3,7 +3,8 @@ import { ENTRADA_NULA } from '../controles/entrada';
 import { CARRERA, CARRETERA, COCHE, NITRO, tiempoPorControl } from '../datos/ajustes';
 import { crearAzar, limitar } from '../nucleo/util';
 import { Trafico, type Vehiculo } from '../trafico/trafico';
-import { crearCoche, moverCoche, type Coche } from '../vehiculo/coche';
+import { Mundo } from '../fisica/mundo';
+import { Coche } from '../vehiculo/coche';
 
 export type Estado = 'salida' | 'corriendo' | 'choque' | 'fin';
 export type Motivo = 'tiempo' | 'reintentos';
@@ -11,16 +12,17 @@ export type Motivo = 'tiempo' | 'reintentos';
 export type Suceso =
   | { tipo: 'adelante' }
   | { tipo: 'control'; numero: number; tiempo: number }
-  | { tipo: 'roce'; contrario: boolean; tiempo: number }
+  | { tipo: 'roce'; contrario: boolean; tiempo: number; lado: number }
   | { tipo: 'toque'; fuerza: number; lado: number }
   | { tipo: 'valla'; fuerza: number; lado: number }
-  | { tipo: 'choque' }
+  | { tipo: 'choque'; fuerza: number; lado: number }
   | { tipo: 'reaparicion' }
   | { tipo: 'fin'; motivo: Motivo };
 
 /** Reglas de una partida completa. No sabe nada de gráficos ni de teclado. */
 export class Partida {
-  coche: Coche = crearCoche();
+  private readonly mundo = new Mundo();
+  readonly coche = new Coche(this.mundo);
   readonly trafico: Trafico;
   estado: Estado = 'salida';
   motivo: Motivo | null = null;
@@ -38,14 +40,20 @@ export class Partida {
   enRebufo = false;
   /** Lado hacia el que gira el coche al chocar. */
   ladoChoque = 1;
+  /** Vehículos que se están rozando de costado: ese contacto ya no puede acabar en choque. */
+  private readonly rozados = new Set<number>();
   private sucesos: Suceso[] = [];
   private sinToque = 0;
+  private sinValla = 0;
   private esperaRecolocar = 0;
 
   constructor(semilla: number) {
-    this.trafico = new Trafico(crearAzar(semilla));
+    this.trafico = new Trafico(crearAzar(semilla), this.mundo);
     this.trafico.reiniciar(0);
   }
+
+  /** La memoria de la física se devuelve a mano al empezar otra partida. */
+  liberar() { this.mundo.liberar(); }
 
   get siguienteControl(): number {
     return (this.controles + 1) * CARRERA.distanciaControl;
@@ -62,8 +70,9 @@ export class Partida {
     switch (this.estado) {
       case 'salida':
         this.espera -= dt;
-        // El tráfico espera quieto: no se aleja antes de empezar.
+        // El tráfico espera quieto: no se aleja antes de empezar. El motor sí se puede acelerar.
         this.congelar();
+        this.coche.motor.actualizar(0, entrada.gas, false, dt);
         if (this.espera <= 0) {
           this.estado = 'corriendo';
           this.sucesos.push({ tipo: 'adelante' });
@@ -74,18 +83,25 @@ export class Partida {
         break;
       case 'choque':
         this.espera -= dt;
-        this.coche.v = Math.max(0, this.coche.v - 30 * dt);
-        moverCoche(this.coche, ENTRADA_NULA, dt * 0.45);
-        this.trafico.mover(this.coche, dt * 0.45);
+        this.simular(null, dt * CARRERA.camaraLenta);
         if (this.espera <= 0) this.reaparecer();
         break;
       case 'fin':
         // El coche se detiene solo mientras se muestra el resultado.
-        moverCoche(this.coche, { ...ENTRADA_NULA, freno: this.coche.v > 0.5 ? 0.4 : 0 }, dt);
-        this.trafico.mover(this.coche, dt);
-        this.detenerTrasTrafico();
+        for (const t of this.trafico.vehiculos) if (Math.abs(t.s - this.coche.s) < 40) this.trafico.hacerSolido(t, true);
+        this.simular({ ...ENTRADA_NULA, freno: this.coche.v > 0.5 ? 0.4 : 0 }, dt);
         break;
     }
+  }
+
+  /** Un paso de física completo. Sin entrada, el coche va sin control. */
+  private simular(entrada: Entrada | null, dt: number) {
+    if (entrada) this.coche.conducir(entrada, dt);
+    else this.coche.soltar(dt);
+    this.trafico.mover(this.coche, dt);
+    this.mundo.avanzar(dt);
+    this.coche.leer(dt);
+    this.trafico.leer();
   }
 
   /** Vuelve al carril (tecla R). Solo si hace falta: no sirve para librarse de un choque. */
@@ -98,8 +114,7 @@ export class Partida {
 
   private correr(entrada: Entrada, dt: number) {
     const c = this.coche;
-    moverCoche(c, entrada, dt);
-    this.trafico.mover(c, dt);
+    this.simular(entrada, dt);
     this.tiempoJugado += dt;
     // La inmunidad no acaba mientras el coche esté encima de otro.
     if (this.inmunidad > dt || !this.trafico.vehiculos.some((t) => this.solape(t).hay)) this.inmunidad = Math.max(0, this.inmunidad - dt);
@@ -107,7 +122,11 @@ export class Partida {
     this.esperaRecolocar = Math.max(0, this.esperaRecolocar - dt);
     this.distancia = Math.max(this.distancia, c.s);
     this.velocidadPunta = Math.max(this.velocidadPunta, c.v);
-    if (c.golpeValla > 2) this.sucesos.push({ tipo: 'valla', fuerza: c.golpeValla, lado: Math.sign(c.x) });
+    this.sinValla = Math.max(0, this.sinValla - dt);
+    if (c.golpeValla > 1.5 && this.sinValla === 0) {
+      this.sinValla = 0.15;
+      this.sucesos.push({ tipo: 'valla', fuerza: c.golpeValla, lado: Math.sign(c.x) });
+    }
 
     this.cargarNitro(dt);
     this.comprobarTrafico();
@@ -132,7 +151,8 @@ export class Partida {
     });
     if (c.nitroActivo) return;
     let carga = 0;
-    if (c.derrapando) carga += NITRO.derrapePorSegundo;
+    // Solo premia un derrape de verdad: cruzado y con velocidad.
+    if (c.derrapando) carga += NITRO.derrapePorSegundo * limitar(Math.abs(c.derrape) / 0.45, 0, 1) * limitar((c.v - 18) / 14, 0, 1);
     if (this.enContrario) carga += NITRO.contrarioPorSegundo;
     if (this.enRebufo) carga += NITRO.rebufoPorSegundo;
     c.nitro = Math.min(1, c.nitro + carga * dt);
@@ -151,10 +171,19 @@ export class Partida {
   }
 
   private comprobarTrafico() {
-    if (this.inmunidad > 0) return;
     const c = this.coche;
     for (const t of this.trafico.vehiculos) {
       const encima = this.solape(t);
+      if (this.inmunidad > 0) {
+        this.trafico.hacerSolido(t, false);
+        continue;
+      }
+      if (t.fisico?.solido) {
+        // Se empujan: lo resuelve la física hasta que se separan.
+        if (encima.largo < -0.6 || encima.ancho < -0.4) this.trafico.hacerSolido(t, false);
+        continue;
+      }
+      if (!encima.hay) this.rozados.delete(t.id);
       if (encima.hay) {
         this.contacto(t, encima.largo, encima.ancho);
         if (this.estado !== 'corriendo') return;
@@ -166,7 +195,7 @@ export class Partida {
           c.nitro = Math.min(1, c.nitro + (contrario ? NITRO.porRoceContrario : NITRO.porRoce));
           const tiempo = contrario ? CARRERA.tiempoPorRoceContrario : CARRERA.tiempoPorRoce;
           this.tiempo += tiempo;
-          this.sucesos.push({ tipo: 'roce', contrario, tiempo });
+          this.sucesos.push({ tipo: 'roce', contrario, tiempo, lado: Math.sign(t.x - c.x) });
         }
       }
     }
@@ -177,41 +206,45 @@ export class Partida {
     const lado = Math.sign(t.x - c.x) || 1;
     const cierre = Math.abs(c.v - t.v * t.sentido);
     // A mucha velocidad decide solo el ancho pisado: así el mismo golpe da siempre el mismo resultado.
-    const lateral = encimaX < (t.sentido === 1 ? 0.55 : 0.4) && (encimaX < encimaS || cierre > 11);
+    const lateral = this.rozados.has(t.id) || (encimaX < (t.sentido === 1 ? 0.55 : 0.4) && (encimaX < Math.max(encimaS, 0.3) || cierre > 11));
     // Si le alcanzan por detrás no es culpa del jugador: nunca le cuesta un reintento.
     const porDetras = t.sentido === 1 && t.s < c.s && t.v > c.v;
     if (!lateral && !porDetras && cierre > 11) {
-      this.chocar(t, lado);
+      this.chocar(t, lado, cierre);
       return;
     }
     if (lateral) {
       // Toque de costado: separa los coches y resta algo de velocidad.
-      c.x -= lado * encimaX;
-      c.vx = -lado * Math.max(2.5, Math.abs(c.vx) * 0.4);
-      c.rumbo = limitar(c.rumbo, -0.05, 0.05);
-      if (this.sinToque === 0) c.v *= t.sentido === 1 ? 0.92 : 0.82;
-    } else if (t.s > c.s) {
-      c.s -= encimaS;
-      c.v = Math.min(c.v, t.v * t.sentido - 1.5);
+      const vxOtro = t.fisico?.vxPrevista ?? 0;
+      const falta = 2.5 + encimaX * 7 - (vxOtro - c.vx) * lado;
+      if (falta > 0) {
+        // Se reparten el empujón según lo que pesa cada uno.
+        const parte = this.trafico.masa(t) / (this.trafico.masa(t) + COCHE.masa);
+        c.rumbo = limitar(c.rumbo, -0.05, 0.05);
+        const freno = this.sinToque === 0 ? c.v * (t.sentido === 1 ? 0.08 : 0.18) : 0;
+        c.empujar(-freno, -lado * falta * parte, this.sinToque === 0 ? -lado * 0.5 : 0);
+        this.trafico.empujar(t, freno * (1 - parte) * 0.6, lado * falta * (1 - parte));
+      }
+      this.rozados.add(t.id);
+      c.rozando = 1;
     } else {
-      t.v = Math.max(0, Math.min(t.v, c.v * t.sentido - 1));
-      t.s -= encimaS;
+      // Golpe flojo por delante o por detrás: se empujan de verdad.
+      this.trafico.hacerSolido(t, true);
     }
     if (this.sinToque === 0) this.sucesos.push({ tipo: 'toque', fuerza: cierre, lado });
     this.sinToque = 0.6;
   }
 
-  private chocar(t: Vehiculo, lado: number) {
-    // El otro vehículo se queda en el sitio durante la escena.
-    t.v = t.vDeseada = 0;
-    this.coche.s = Math.min(this.coche.s, this.coche.sPrevia);
+  private chocar(t: Vehiculo, lado: number, cierre: number) {
+    // Desde aquí la física decide cómo acaba: todos los coches cercanos son sólidos.
+    for (const o of this.trafico.vehiculos) if (Math.abs(o.s - this.coche.s) < 90) this.trafico.hacerSolido(o, true);
+    if (t.fisico) t.fisico.averiado = true;
+    this.coche.volar(-lado, Math.min(cierre, 60));
     this.estado = 'choque';
     this.espera = CARRERA.duracionChoque;
     this.ladoChoque = -lado;
     this.reintentos--;
-    this.coche.v = 0;
-    this.coche.nitroActivo = false;
-    this.sucesos.push({ tipo: 'choque' });
+    this.sucesos.push({ tipo: 'choque', fuerza: cierre, lado });
   }
 
   private reaparecer() {
@@ -228,26 +261,14 @@ export class Partida {
   /** Carril de nuestro sentido con más sitio alrededor; el exterior si da igual. */
   private carrilLibre(): number {
     const sitio = (x: number) => Math.min(60, ...this.trafico.vehiculos
-      .filter((t) => t.x === x).map((t) => Math.abs(t.s - this.coche.s) - t.semiLargo));
+      .filter((t) => Math.abs(t.x - x) < 1.6).map((t) => Math.abs(t.s - this.coche.s) - t.semiLargo));
     const [interior, exterior] = CARRETERA.carrilesPropios;
     return sitio(interior) > sitio(exterior) ? interior : exterior;
   }
 
-  private detenerTrasTrafico() {
-    for (const t of this.trafico.vehiculos) {
-      const encima = this.solape(t);
-      if (!encima.hay || t.s < this.coche.s) continue;
-      this.coche.s -= encima.largo;
-      this.coche.v = Math.max(0, Math.min(this.coche.v, t.v * t.sentido));
-      if (t.sentido === -1) t.v = 0;
-    }
-  }
-
   private colocar(s: number, v: number, x: number = CARRETERA.carrilesPropios[1]) {
-    const nitro = this.coche.nitro;
-    this.coche = crearCoche(s, x);
-    this.coche.v = v;
-    this.coche.nitro = nitro;
+    this.coche.colocar(s, x, v);
+    this.rozados.clear();
     this.inmunidad = CARRERA.inmunidad;
   }
 
@@ -260,8 +281,6 @@ export class Partida {
 
   private congelar() {
     for (const t of this.trafico.vehiculos) t.sPrevia = t.s;
-    this.coche.sPrevia = this.coche.s;
-    this.coche.xPrevia = this.coche.x;
   }
 }
 

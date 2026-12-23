@@ -3,6 +3,7 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700-italic.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './interfaz/estilos.css';
+import { prepararFisica } from './fisica/mundo';
 import { buscar } from './interfaz/marcadores';
 import { Juego } from './juego';
 import { actualizar, VERSION } from './nucleo/version';
@@ -14,6 +15,7 @@ async function arrancar() {
   if (await actualizar()) return;
   // El cartel de los controles se dibuja con esta letra: hay que esperar a que cargue.
   await document.fonts.load('italic 700 50px "Barlow Condensed"').catch(() => undefined);
+  await prepararFisica();
   const juego = new Juego(buscar('escena'));
   if (new URLSearchParams(location.search).has('prueba')) Object.assign(window, { juego });
   await juego.iniciar();

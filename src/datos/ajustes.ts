@@ -1,4 +1,4 @@
-/** Valores ajustables de la fase 1. Distancias en metros, tiempos en segundos. */
+/** Valores ajustables del juego. Distancias en metros, tiempos en segundos. */
 
 export const PASO_FISICA = 1 / 120;
 
@@ -16,6 +16,7 @@ export const CARRETERA = {
 } as const;
 
 export const COCHE = {
+  masa: 1350,
   semiLargo: 2.2,
   semiAncho: 0.95,
   velocidadMaxima: 250 / 3.6,
@@ -33,8 +34,44 @@ export const COCHE = {
   /** Velocidad lateral máxima, normal y derrapando. */
   lateralMaxima: 13,
   lateralDerrape: 19,
-  anguloDerrape: 0.6,
-  velocidadMinimaDerrape: 15,
+  velocidadMinimaDerrape: 13,
+  /** Aceleración máxima que transmiten los neumáticos, y con la que corrigen el ángulo. */
+  fuerzaNeumatico: 60,
+  fuerzaGiro: 45,
+} as const;
+
+export const DERRAPE = {
+  /** Ángulo con el volante recto y lo que añade o quita girar. */
+  anguloConMano: [0.36, 0.26],
+  anguloSinMano: [0.2, 0.26],
+  entrada: 5.5,
+  salida: 4.2,
+  frenoConMano: 5.5,
+  frenoSinMano: 2.5,
+  /** Segundos de contravolante para pasar el derrape al otro lado. */
+  tiempoCambioLado: 0.3,
+} as const;
+
+/** Muelle y amortiguador van divididos por la masa del coche. */
+export const SUSPENSION = {
+  ruedas: [[-0.885, -1.38], [0.885, -1.38], [-0.89, 1.36], [0.89, 1.36]],
+  muelle: 45,
+  amortiguador: 3.4,
+  caida: 0.11,
+  tope: 0.09,
+  /** Altura del centro de gravedad y cuánto se notan las inercias. */
+  centro: 0.42,
+  cabeceo: 1.5,
+  balanceo: 1.15,
+} as const;
+
+export const MOTOR = {
+  ralenti: 900,
+  corte: 7800,
+  /** Velocidad de cada marcha al corte, en m/s. La sexta llega hasta la velocidad con nitro. */
+  topes: [15, 25, 36, 48, 61, 91],
+  tiempoCambio: 0.16,
+  fuerzaAlCambiar: 0.25,
 } as const;
 
 export const NITRO = {
@@ -63,7 +100,9 @@ export const CARRERA = {
   tiempoPorRoce: 0.3,
   tiempoPorRoceContrario: 0.6,
   cuentaAtras: 3,
-  duracionChoque: 1.7,
+  duracionChoque: 1.9,
+  /** Velocidad del tiempo durante la escena del choque. */
+  camaraLenta: 0.45,
   inmunidad: 2.2,
   velocidadReaparicion: 28,
 } as const;

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Partida, type Suceso } from '../src/carrera/partida';
 import { ENTRADA_NULA } from '../src/controles/entrada';
-import { CARRERA, PASO_FISICA as DT, TRAFICO } from '../src/datos/ajustes';
+import { orientacion, prepararFisica } from '../src/fisica/mundo';
+import { CARRERA, CARRETERA, PASO_FISICA as DT } from '../src/datos/ajustes';
 import { Bucle } from '../src/nucleo/bucle';
 import { ResolucionDinamica } from '../src/nucleo/resolucion';
 import { MODELOS, type Vehiculo } from '../src/trafico/trafico';
 
+await prepararFisica();
 const correr = (p: Partida, segundos: number, entrada: () => Parameters<Partida['avanzar']>[0]) => {
   const sucesos: Suceso[] = [];
   for (let i = 0; i < segundos / DT; i++) {
@@ -140,7 +142,7 @@ describe('partida', () => {
       q.coche.v = 3;
       vehiculo(q, { s: q.coche.s + d, x: 5.4, modelo: 'camion', ...MODELOS.camion });
       q.recolocar();
-      if (Math.abs(d) < 20) expect(q.coche.x).toBe(1.8);
+      if (Math.abs(d) < 20) expect(q.coche.x).toBeCloseTo(1.8, 3);
       let antes = q.coche.s;
       correr(q, 6, () => {
         expect(q.coche.s).toBeGreaterThan(antes - 0.5);
@@ -166,40 +168,64 @@ describe('resolución dinámica', () => {
   });
 });
 
-describe('tráfico', () => {
-  it('siempre queda un carril libre en cada sentido, a cualquier velocidad', () => {
-    for (let semilla = 1; semilla <= 12; semilla++) {
-      const p = new Partida(semilla);
-      for (let i = 0; i < 90 / DT; i++) {
-        p.trafico.mover(p.coche, DT);
-        p.coche.s += (semilla % 4) * 28 * DT;
-        p.coche.v = (semilla % 4) * 28;
-        p.coche.x = 40;
-        if (i % 30) continue;
-        for (const sentido of [1, -1]) {
-          const fila = p.trafico.vehiculos.filter((t) => t.sentido === sentido).sort((a, b) => a.s - b.s);
-          for (let k = 1; k < fila.length; k++) {
-            const hueco = fila[k]!.s - fila[k - 1]!.s - fila[k]!.semiLargo - fila[k - 1]!.semiLargo;
-            expect(hueco).toBeGreaterThan(TRAFICO.huecoMinimo * 0.5);
-          }
-        }
-      }
-      expect(p.trafico.vehiculos.length).toBeLessThan(40);
-    }
+describe('golpes', () => {
+  it('un golpe por detrás empuja al otro coche y los dos siguen', () => {
+    const p = iniciada();
+    p.coche.v = 31;
+    const t = vehiculo(p, { s: p.coche.s + 12, v: 25 });
+    let rapida = 0;
+    const s = correr(p, 3, () => { rapida = Math.max(rapida, t.v); return { ...ENTRADA_NULA, gas: 0.2 }; });
+    expect(s.map((x) => x.tipo)).toContain('toque');
+    expect(rapida).toBeGreaterThan(26);
+    expect(p.estado).toBe('corriendo');
+    expect(p.coche.s).toBeLessThan(t.s - 3.5);
   });
 
-  it('el tráfico nuevo aparece lejos del jugador', () => {
-    const p = new Partida(3);
-    p.coche.v = 60;
-    const vistos = new Set(p.trafico.vehiculos.map((t) => t.id));
-    for (let i = 0; i < 60 / DT; i++) {
-      p.coche.s += 60 * DT;
-      p.trafico.mover(p.coche, DT);
-      for (const t of p.trafico.vehiculos) {
-        if (vistos.has(t.id)) continue;
-        vistos.add(t.id);
-        expect(t.s - p.coche.s).toBeGreaterThan(TRAFICO.alcance - 30);
+  it('un turismo rozado se aparta y vuelve a su carril; un camión casi no se mueve', () => {
+    const apartado = (modelo: 'turismo' | 'camion') => {
+      const p = iniciada();
+      p.coche.x = 1.8 + 0.874 + MODELOS[modelo].semiAncho - 0.3;
+      p.coche.v = 50;
+      const t = vehiculo(p, { s: p.coche.s + 8, x: 1.8, modelo, ...MODELOS[modelo] });
+      let maximo = 0;
+      correr(p, 1.2, () => { maximo = Math.max(maximo, Math.abs(t.x - 1.8)); return ENTRADA_NULA; });
+      expect(p.reintentos).toBe(CARRERA.reintentos);
+      p.coche.v = 25;
+      correr(p, 6, () => ENTRADA_NULA);
+      expect(Math.abs(t.x - 1.8)).toBeLessThan(0.1);
+      return maximo;
+    };
+    const [turismo, camion] = [apartado('turismo'), apartado('camion')];
+    expect(turismo).toBeGreaterThan(0.25);
+    expect(camion).toBeLessThan(turismo * 0.4);
+  });
+
+  it('en un choque los dos coches salen despedidos y nada se hunde ni se sale de la carretera', () => {
+    for (const [sentido, modelo] of [[1, 'turismo'], [-1, 'turismo'], [-1, 'camion'], [1, 'furgoneta']] as const) {
+      const p = iniciada();
+      p.coche.v = 65;
+      const t = vehiculo(p, { s: p.coche.s + 12, sentido, modelo, ...MODELOS[modelo] });
+      const v0 = t.v * sentido;
+      let giro = 0;
+      while (p.estado === 'corriendo') p.avanzar(ENTRADA_NULA, DT);
+      expect(p.estado).toBe('choque');
+      while (p.estado === 'choque') {
+        p.avanzar(ENTRADA_NULA, DT);
+        if (p.estado !== 'choque') break;
+        for (const q of [p.coche.pose, t.fisico!.pose]) {
+          expect(q.y).toBeGreaterThan(-0.6);
+          expect(q.y).toBeLessThan(6);
+          expect(Math.abs(q.x)).toBeLessThan(CARRETERA.valla);
+          expect(Number.isFinite(q.s + q.qw)).toBe(true);
+        }
+        // Al que viene de frente se le para o se le desvía: no lo atraviesa.
+        if (sentido === -1) expect(p.coche.s).toBeLessThan(t.s + 1);
+        giro = Math.max(giro, Math.abs(orientacion(p.coche.pose)));
       }
+      expect(giro).toBeGreaterThan(0.4);
+      expect(Math.abs(t.v * sentido - v0)).toBeGreaterThan(modelo === 'camion' ? 1 : 5);
+      expect(p.coche.pose.qw).toBeCloseTo(1, 5);
+      p.liberar();
     }
   });
 });

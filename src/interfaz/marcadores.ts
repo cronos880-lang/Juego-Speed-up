@@ -43,6 +43,7 @@ export class Marcadores {
     this.escribir('falta', `Control a ${numero(Math.max(0, Math.ceil(falta / 10) * 10))} m`);
     buscar('avance').style.transform = `scaleX(${limitar(1 - falta / CARRERA.distanciaControl, 0, 1)})`;
     this.escribir('velocidad', numero(Math.abs(c.v) * 3.6));
+    this.escribir('marcha', p.estado === 'corriendo' && c.v < -0.5 ? 'R' : p.estado === 'salida' ? 'N' : String(c.motor.marcha));
     buscar('aguja').style.strokeDasharray = `${limitar(Math.abs(c.v) / COCHE.velocidadNitro, 0, 1) * 100} 100`;
     buscar('nitro').style.transform = `scaleX(${c.nitro})`;
     buscar('barra').classList.toggle('lleno', c.nitro > 0.98);

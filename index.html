@@ -21,7 +21,7 @@
   <div id="aviso" role="status"></div>
   <div id="cuenta"></div>
   <div class="cuadro">
-    <div class="velocidad"><b id="velocidad">0</b><small>km/h</small></div>
+    <div class="velocidad"><b id="velocidad">0</b><small>km/h</small><i id="marcha" aria-label="Marcha">1</i></div>
     <svg viewBox="0 0 220 124" aria-hidden="true"><path class="fondo" pathLength="100" d="M16 112A98 98 0 0 1 204 112"/><path id="aguja" pathLength="100" d="M16 112A98 98 0 0 1 204 112"/></svg>
     <div class="nitro"><span class="rotulo">Nitro</span><div id="barra"><i id="nitro"></i></div></div>
   </div>
@@ -45,10 +45,12 @@
       <div><kbd class="ancha">Mayús</kbd><kbd>X</kbd><span>Freno de mano (con giro, derrapa)</span></div>
       <div><kbd>C</kbd><span>Cambiar de cámara</span></div>
       <div><kbd>R</kbd><span>Volver al carril</span></div>
+      <div><kbd>M</kbd><span>Quitar o poner el sonido</span></div>
       <div><kbd>Esc</kbd><kbd>P</kbd><span>Pausa</span></div>
     </div>
     <div class="opciones">
       <label>Gráficos <select id="calidad"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+      <label>Sonido <input type="range" id="volumen" min="0" max="100" step="5"></label>
       <label><input type="checkbox" id="efectos"> Efectos de cámara</label>
       <span id="grafica"></span>
       <span id="version"></span>

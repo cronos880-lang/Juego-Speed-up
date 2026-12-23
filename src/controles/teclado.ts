@@ -1,10 +1,10 @@
 import { acercar } from '../nucleo/util';
 import type { Entrada } from './entrada';
 
-export type Accion = 'camara' | 'recolocar' | 'pausa' | 'aceptar' | 'medidor';
+export type Accion = 'camara' | 'recolocar' | 'pausa' | 'aceptar' | 'medidor' | 'silencio';
 
 const ACCIONES: Record<string, Accion> = {
-  KeyC: 'camara', KeyR: 'recolocar', Escape: 'pausa', Enter: 'aceptar', NumpadEnter: 'aceptar', KeyF: 'medidor', KeyP: 'pausa',
+  KeyC: 'camara', KeyR: 'recolocar', Escape: 'pausa', Enter: 'aceptar', NumpadEnter: 'aceptar', KeyF: 'medidor', KeyP: 'pausa', KeyM: 'silencio',
 };
 const CONDUCCION = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',

@@ -17,5 +17,5 @@ export default defineConfig({
       this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ compilacion }) });
     },
   }],
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 6000 },
 });

@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { caja, carroceria, mancha, pintar, unir } from '../nucleo/geometria';
+import { orientacion } from '../fisica/mundo';
 import { mezclar } from '../nucleo/util';
 import type { Modelo, Trafico, Vehiculo } from './trafico';
 
 const MAXIMO = 40;
+const UNO = new THREE.Vector3(1, 1, 1);
 const COLORES = [0xd8dade, 0x9aa0a8, 0x2e323c, 0x24406e, 0x7d1f22, 0xe6e2d6, 0x3f5a4a, 0xb58a3a].map((c) => new THREE.Color(c));
 
 const NEGRO = 0x17181d;
@@ -86,6 +88,10 @@ export class VistaTrafico {
   private readonly faros: THREE.InstancedMesh;
   private readonly sombras: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
+  private readonly m2 = new THREE.Matrix4();
+  private readonly p = new THREE.Vector3();
+  private readonly q = new THREE.Quaternion();
+  private readonly q2 = new THREE.Quaternion();
 
   constructor() {
     const pintura = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.3 });
@@ -116,20 +122,31 @@ export class VistaTrafico {
     let faros = 0;
     let sombras = 0;
     for (const t of trafico.vehiculos) {
-      const z = -(mezclar(t.sPrevia, t.s, alfa) - s);
+      const f = t.fisico;
+      const z = -(mezclar(f ? f.posePrevia.s : t.sPrevia, t.s, alfa) - s);
       if (z > 60 || cuenta[t.modelo] >= MAXIMO) continue;
       const lote = this.lotes[t.modelo];
       const i = cuenta[t.modelo]++;
-      if (t.sentido === 1) this.m.makeTranslation(t.x, 0, z);
-      else this.m.makeRotationY(Math.PI).setPosition(t.x, 0, z);
+      let x = t.x;
+      let angulo = t.sentido === 1 ? 0 : Math.PI;
+      if (f) {
+        // Con cuerpo físico puede ir de lado, inclinado o por los aires.
+        const [a, b] = [f.posePrevia, f.pose];
+        this.q.set(a.qx, a.qy, a.qz, a.qw).slerp(this.q2.set(b.qx, b.qy, b.qz, b.qw), alfa);
+        x = mezclar(a.x, b.x, alfa);
+        angulo = -orientacion(b);
+        this.m.compose(this.p.set(x, mezclar(a.y, b.y, alfa), z), this.q, UNO);
+      } else {
+        this.m.makeRotationY(angulo).setPosition(x, 0, z);
+      }
       lote.cuerpo.setMatrixAt(i, this.m);
       lote.cuerpo.setColorAt(i, COLORES[t.color % COLORES.length]!);
       lote.luces.setMatrixAt(i, this.m);
       if (sombras < MAXIMO) {
-        this.m.makeScale(t.semiAncho * 2.7, 1, t.semiLargo * 2.45).setPosition(t.x, 0.018, z);
+        this.m.makeScale(t.semiAncho * 2.7, 1, t.semiLargo * 2.45).premultiply(this.m2.makeRotationY(angulo)).setPosition(x, 0.018, z);
         this.sombras.setMatrixAt(sombras++, this.m);
       }
-      if (t.sentido === -1) faros = this.ponerFaros(t, z, faros);
+      if (t.sentido === -1 && !f?.averiado) faros = this.ponerFaros(t, x, z, faros);
     }
     for (const modelo of Object.keys(cuenta) as Modelo[]) {
       const { cuerpo, luces: l } = this.lotes[modelo];
@@ -144,12 +161,12 @@ export class VistaTrafico {
   }
 
   /** Halo de los faros que vienen de frente: ayuda a verlos de lejos. */
-  private ponerFaros(t: Vehiculo, z: number, n: number): number {
+  private ponerFaros(t: Vehiculo, x: number, z: number, n: number): number {
     const lejos = Math.min(-z / 300, 1);
     const e = 1.1 + lejos * 2.4;
     for (const l of [-1, 1]) {
       if (n >= MAXIMO * 2) break;
-      this.m.makeScale(e, e, 1).setPosition(t.x + l * 0.66, 0.72, z + t.semiLargo + 0.12);
+      this.m.makeScale(e, e, 1).setPosition(x + l * 0.66, 0.72, z + t.semiLargo + 0.12);
       this.faros.setMatrixAt(n++, this.m);
     }
     return n;

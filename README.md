@@ -2,7 +2,7 @@
 
 Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tráfico, persecuciones policiales y eventos cinematográficos.
 
-**Estado:** fase 1, prototipo con teclado.
+**Estado:** fase 2, conducción: física, derrape, cámara y sonido. Falta el primer rival.
 
 ## Teclas
 
@@ -12,9 +12,10 @@ Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tr
 | S / ↓ | Frenar y marcha atrás |
 | A, D / ←, → | Girar |
 | Espacio | Nitro |
-| Mayús / X | Freno de mano; con giro, derrapa |
+| Mayús / X | Freno de mano; con giro, derrapa. Después basta con gas y giro para seguir de lado |
 | C | Cambiar de cámara |
 | R | Volver al carril |
+| M | Quitar o poner el sonido |
 | Esc / P | Pausa |
 | F | Mostrar imágenes por segundo |
 

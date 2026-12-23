@@ -14,3 +14,11 @@
 - **Cámara «Sin coche»,** pedida por el propietario: no se dibuja nada del coche, ni su sombra.
 - **Gráficos por programa:** cielo, asfalto, terreno y decorado se generan al cargar, sin descargar recursos de terceros.
 - **Versión visible y actualización sola:** el menú muestra la versión, que se sube en `package.json` con cada entrega. Al abrir, el juego consulta `version.json` y, si el navegador tenía guardada una copia antigua, abre la nueva.
+
+## Fase 2
+
+- **Física con Rapier y conducción arcade.** El coche es un cuerpo físico con cuatro muelles. El modelo arcade de la fase 1, que gustó, decide a qué velocidad quiere ir, y los neumáticos lo llevan hacia ella con una fuerza limitada: se conduce igual, pero tiene peso y los golpes lo desvían de verdad.
+- **Las reglas deciden qué es un choque; la física, cómo acaba.** Se mantienen los márgenes a favor del jugador: un roce lateral nunca es un choque. En un choque los coches salen despedidos con sus masas reales.
+- **El tráfico cercano tiene cuerpo físico.** Lo lleva su conductor hasta que recibe un golpe; después vuelve a su carril si no ha quedado averiado.
+- **Derrape:** se inicia con freno de mano y giro, y se mantiene con gas y giro. Contravolantear lo cierra; si se insiste con el freno de mano, cambia de lado. Solo da nitro con velocidad y ángulo.
+- **Sonido sintetizado:** el motor se genera al empezar, sin grabaciones, así que no hay licencias que gestionar.

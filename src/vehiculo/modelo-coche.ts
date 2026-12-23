@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
 import { caja, carroceria, mancha, pintar, unir, type Seccion } from '../nucleo/geometria';
-import { suavizar } from '../nucleo/util';
 import { COCHE } from '../datos/ajustes';
 
 /** Diseño propio, sin marcas: deportivo bajo y ancho. */
@@ -43,18 +42,13 @@ export function crearRueda(radio: number, ancho: number): THREE.BufferGeometry {
 
 export class ModeloCoche {
   readonly grupo = new THREE.Group();
-  /** Todo lo que se inclina con la suspensión. */
   private readonly cuerpo = new THREE.Group();
   private readonly ruedas: THREE.Mesh[] = [];
   private readonly ejes: THREE.Group[] = [];
   private readonly pilotos: THREE.MeshBasicMaterial;
   private readonly llamas: THREE.Mesh[] = [];
   private readonly brillo: THREE.Mesh;
-  private balanceo = 0;
-  private cabeceo = 0;
-  private vPrevia = 0;
-
-  /** Luz de los faros en el suelo. */
+  /** Luz de los faros en el suelo. Va aparte: no se inclina con el coche. */
   readonly haz: THREE.Mesh;
 
   constructor() {
@@ -117,8 +111,8 @@ export class ModeloCoche {
     this.haz = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 17).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
       map: mancha('rgba(255,236,205,.2)', 'rgba(255,220,180,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     }));
-    this.haz.position.set(0, 0.025, -10.5);
-    this.grupo.add(this.haz);
+    this.haz.geometry.translate(0, 0, -10.5);
+    this.haz.position.y = 0.025;
 
     const rueda = crearRueda(0.35, 0.29);
     for (const [x, z] of [[-0.885, -1.38], [0.885, -1.38], [-0.89, 1.36], [0.89, 1.36]] as const) {
@@ -133,20 +127,19 @@ export class ModeloCoche {
     }
   }
 
-  actualizar(e: { v: number; giro: number; derrape: number; freno: boolean; nitro: boolean; dt: number; tiempo: number }) {
+  actualizar(e: { v: number; giro: number; derrape: number; hundimiento: readonly number[]; bloqueadas: boolean; rpm: number; freno: boolean; nitro: boolean; dt: number; tiempo: number }) {
     const { v, dt } = e;
-    const aceleracion = dt > 0 ? (v - this.vPrevia) / dt : 0;
-    this.vPrevia = v;
     const rapidez = Math.min(Math.abs(v) / 40, 1);
-    this.balanceo = suavizar(this.balanceo, (e.giro * 0.055 + e.derrape * 0.09) * rapidez, 7, dt);
-    this.cabeceo = suavizar(this.cabeceo, Math.max(-0.03, Math.min(0.03, aceleracion * 0.0014)), 6, dt);
-    // Se inclina hacia fuera de la curva y levanta el morro al acelerar.
-    this.cuerpo.rotation.set(this.cabeceo, 0, this.balanceo);
-    this.cuerpo.position.y = Math.sin(e.tiempo * 31) * 0.004 * rapidez;
+    // El motor hace vibrar un poco la carrocería.
+    this.cuerpo.position.y = Math.sin(e.tiempo * (60 + e.rpm * 0.02)) * (0.0015 + (e.rpm / 7800) * 0.002);
     // En derrape las ruedas delanteras contravolantean.
-    const direccion = -e.giro * 0.38 * (1 - rapidez * 0.6) + e.derrape * 0.55;
-    for (const eje of this.ejes.slice(0, 2)) eje.rotation.y = direccion;
-    for (const r of this.ruedas) r.rotation.x -= (v / 0.35) * dt;
+    const direccion = -e.giro * 0.38 * (1 - rapidez * 0.6) + e.derrape * 0.75;
+    for (const [i, eje] of this.ejes.entries()) {
+      // Las ruedas siguen en el suelo aunque la carrocería suba, baje o se incline.
+      eje.position.y = 0.35 + e.hundimiento[i]!;
+      if (i < 2) eje.rotation.y = direccion;
+      if (i < 2 || !e.bloqueadas) this.ruedas[i]!.rotation.x -= (v / 0.35) * dt;
+    }
 
     this.pilotos.color.set(0xff2414).multiplyScalar(e.freno ? 3.4 : 0.9);
     this.brillo.visible = e.freno;

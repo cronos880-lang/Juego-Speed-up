@@ -10,6 +10,7 @@ class Lote {
   private readonly lista: Particula[];
   private siguiente = 0;
   private readonly m = new THREE.Matrix4();
+  private readonly v = new THREE.Vector3();
 
   constructor(n: number, material: THREE.Material, private readonly tipo: 'humo' | 'chispa') {
     this.malla = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, n);
@@ -27,7 +28,7 @@ class Lote {
     for (const p of this.lista) p.vida = 0;
   }
 
-  actualizar(s: number, dt: number) {
+  actualizar(s: number, dt: number, giro = 0) {
     let n = 0;
     for (const p of this.lista) {
       if (p.vida <= 0) continue;
@@ -40,7 +41,9 @@ class Lote {
       const edad = 1 - p.vida / p.total;
       // El humo crece deprisa y luego se deshace; la chispa se apaga encogiendo.
       const e = this.tipo === 'humo' ? p.talla * Math.sin(Math.min(edad * 1.6 + 0.25, 1.571)) * (edad > 0.6 ? (1 - edad) / 0.4 : 1) : p.talla * (1 - edad);
-      this.m.makeScale(this.tipo === 'humo' ? e : e * 0.5, this.tipo === 'humo' ? e * 0.75 : e, 1).setPosition(p.x, p.y, s - p.s);
+      if (this.tipo === 'humo') this.m.makeRotationY(giro).scale(this.v.set(e, e * 0.75, 1));
+      else this.m.makeScale(e * 0.5, e, 1);
+      this.m.setPosition(p.x, p.y, s - p.s);
       this.malla.setMatrixAt(n++, this.m);
     }
     this.malla.count = n;
@@ -60,7 +63,9 @@ export class Efectos {
   private readonly m = new THREE.Matrix4();
   private huella = 0;
   private baseHuellas = 0;
-  private ultimaHuella = -Infinity;
+  /** Dónde acabó la última huella de cada rueda trasera, si sigue patinando. */
+  private rastro: { x: number; s: number }[] | null = null;
+  private readonly v = new THREE.Vector3();
   private reserva = 0;
 
   constructor() {
@@ -83,7 +88,7 @@ export class Efectos {
     this.humo.vaciar();
     this.chispas.vaciar();
     this.baseHuellas = s;
-    this.ultimaHuella = -Infinity;
+    this.rastro = null;
     this.m.makeScale(0, 0, 0);
     for (let i = 0; i < HUELLAS; i++) this.huellas.setMatrixAt(i, this.m);
     this.huellas.instanceMatrix.needsUpdate = true;
@@ -104,33 +109,43 @@ export class Efectos {
     }
   }
 
-  actualizar(e: { x: number; s: number; v: number; angulo: number; derrapando: boolean; enTierra: boolean; dt: number }) {
+  actualizar(e: { x: number; s: number; v: number; angulo: number; camara: number; deslizamiento: number; enTierra: boolean; dt: number }) {
     const { x, s, v, dt } = e;
     if (Math.abs(s - this.baseHuellas) > 4000) this.reiniciar(s);
-    const soltando = e.derrapando || (e.enTierra && Math.abs(v) > 8);
+    const patina = e.deslizamiento > 0.25;
+    const soltando = patina || (e.enTierra && Math.abs(v) > 8);
     const cos = Math.cos(e.angulo);
     const sin = Math.sin(e.angulo);
     const rueda = (l: number) => ({ x: x + l * 0.85 * cos - 1.36 * sin, s: s - 1.36 * cos - l * 0.85 * sin });
     if (soltando) {
-      this.reserva += dt * 48;
+      this.reserva += dt * (e.enTierra ? 48 : 14 + 50 * e.deslizamiento);
       while (this.reserva > 1) {
         this.reserva--;
         const r = rueda(Math.random() < 0.5 ? -1 : 1);
         this.humo.emitir({ x: r.x, y: 0.3, s: r.s, vx: (Math.random() - 0.5) * 2, vy: 0.6 + Math.random(), vs: v * 0.35, vida: 0.5 + Math.random() * 0.5, talla: 1.3 + Math.random() * 1.6 });
       }
     }
-    if (e.derrapando && s - this.ultimaHuella > 1.2) {
-      this.ultimaHuella = s;
-      for (const l of [-1, 1]) {
-        const r = rueda(l);
-        this.m.makeRotationY(-e.angulo * 0.4).setPosition(r.x, 0.012, -(r.s - this.baseHuellas));
-        this.huellas.setMatrixAt(this.huella, this.m);
-        this.huella = (this.huella + 1) % HUELLAS;
+    if (!patina || e.enTierra) this.rastro = null;
+    else {
+      const ahora = [rueda(-1), rueda(1)];
+      const antes = this.rastro;
+      if (!antes) this.rastro = ahora;
+      else if (Math.hypot(ahora[0]!.x - antes[0]!.x, ahora[0]!.s - antes[0]!.s) > 1.2) {
+        // Cada trozo une la posición anterior de la rueda con la actual: la huella sale continua.
+        for (const [i, r] of ahora.entries()) {
+          const a = antes[i]!;
+          const [dx, ds] = [r.x - a.x, r.s - a.s];
+          this.m.makeRotationY(Math.atan2(-dx, ds)).scale(this.v.set(1, 1, (Math.hypot(dx, ds) / 1.35) * 1.03));
+          this.m.setPosition((r.x + a.x) / 2, 0.012, this.baseHuellas - (r.s + a.s) / 2);
+          this.huellas.setMatrixAt(this.huella, this.m);
+          this.huella = (this.huella + 1) % HUELLAS;
+        }
+        this.rastro = ahora;
+        this.huellas.instanceMatrix.needsUpdate = true;
       }
-      this.huellas.instanceMatrix.needsUpdate = true;
     }
     this.huellas.position.z = s - this.baseHuellas;
-    this.humo.actualizar(s, dt);
+    this.humo.actualizar(s, dt, e.camara);
     this.chispas.actualizar(s, dt);
 
     // Líneas de velocidad: aparecen a partir de 180 km/h.

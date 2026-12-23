@@ -30,6 +30,7 @@ html, body { height: 100%; overflow: hidden; background: #1a1430; color: var(--c
 .velocidad { position: absolute; inset: 57px 0 auto; text-align: center; }
 .velocidad b { display: block; font-size: 64px; }
 .velocidad small { margin: 0; }
+#marcha { position: absolute; right: 38px; top: 62px; min-width: 27px; font-style: normal; font-size: 21px; font-weight: 700; line-height: 27px; background: rgba(20, 12, 36, .6); }
 .nitro { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 #barra { flex: 1; height: 15px; background: rgba(20, 12, 36, .65); transform: skewX(-20deg); padding: 3px; }
 #nitro { display: block; height: 100%; background: var(--azul); transform-origin: left; }
@@ -61,11 +62,12 @@ kbd { min-width: 30px; padding: 3px 8px; text-align: center; font: inherit; font
 .opciones { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
 .opciones label { display: flex; align-items: center; gap: 8px; }
 select { font: inherit; padding: 5px 8px; background: #2a2140; color: var(--claro); border: 1px solid rgba(255, 246, 236, .4); }
+input[type=range] { width: 130px; accent-color: var(--naranja); }
 input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--naranja); }
 #grafica, #version { flex-basis: 100%; font-size: 16px; color: rgba(255, 246, 236, .8); }
 
 @keyframes latir { to { transform: scale(1.07); } }
 @keyframes aviso { 0% { opacity: 0; transform: translateY(16px) scale(.92); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-14px); } }
-@media (max-height: 760px) { .teclas { grid-template-columns: 1fr 1fr; margin: 18px 0; } .panel { width: min(640px, 100%); } h1 { font-size: 64px; } #texto { margin: 10px 0 16px; } }
+@media (max-height: 940px) { #menu { padding-block: 18px; } .teclas { grid-template-columns: 1fr 1fr; margin: 18px 0; } .panel { width: min(640px, 100%); } h1 { font-size: 64px; } #texto { margin: 10px 0 16px; } }
 @media (max-width: 700px) { .teclas { grid-template-columns: 1fr; } .arriba { padding: 14px 14px 30px; } .reloj { min-width: 110px; } .reloj b { font-size: 48px; } .dato b { font-size: 30px; } .cuadro { width: 180px; right: 14px; bottom: 14px; } .velocidad { top: 24px; } .velocidad b { font-size: 56px; } #aviso { font-size: 30px; } #menu { background: rgba(20, 12, 36, .86); } }
 @media (prefers-reduced-motion: reduce) { .reloj.poco b { animation: none; } }

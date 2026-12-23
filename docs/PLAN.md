@@ -22,7 +22,7 @@ Un juego completo, jugable y de acabado profesional, desarrollado a largo plazo.
 
 ## Fases
 
-**Situación:** fase 0 terminada. Fase 1 desarrollada; pendiente de que el propietario la pruebe y la apruebe.
+**Situación:** fase 0 terminada. Fase 1 aprobada. Fase 2 en curso: física, derrape, cámara y sonido entregados para probar; después, el rival y la carrera corta.
 
 Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguiente sin el visto bueno del propietario.
 
@@ -57,6 +57,7 @@ Desde que se añada el volante, cada versión se prueba con teclado y con volant
 | Mayús o X | Freno de mano, para derrapar |
 | C | Cambiar de cámara |
 | R | Volver a la carretera |
+| M | Quitar o poner el sonido |
 | Esc o P | Pausa |
 
 ## Controles

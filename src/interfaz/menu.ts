@@ -7,6 +7,7 @@ export interface OrdenesMenu {
   reiniciar(): void;
   calidad(c: Calidad): void;
   efectos(si: boolean): void;
+  volumen(v: number): void;
 }
 
 export class Menu {
@@ -19,7 +20,7 @@ export class Menu {
 
   private espera = 0;
 
-  constructor(ordenes: OrdenesMenu, opciones: { calidad: Calidad; efectos: boolean }) {
+  constructor(ordenes: OrdenesMenu, opciones: { calidad: Calidad; efectos: boolean; volumen: number }) {
     this.botonJugar.onclick = () => ordenes.jugar();
     this.botonReiniciar.onclick = () => ordenes.reiniciar();
     const calidad = buscar<HTMLSelectElement>('calidad');
@@ -28,6 +29,9 @@ export class Menu {
     const efectos = buscar<HTMLInputElement>('efectos');
     efectos.checked = opciones.efectos;
     efectos.onchange = () => ordenes.efectos(efectos.checked);
+    const volumen = buscar<HTMLInputElement>('volumen');
+    volumen.value = String(Math.round(opciones.volumen * 100));
+    volumen.oninput = () => ordenes.volumen(Number(volumen.value) / 100);
   }
 
   /** Falso durante un instante al acabar, para no saltarse el resultado sin querer. */

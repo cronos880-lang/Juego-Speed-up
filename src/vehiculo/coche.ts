@@ -1,103 +1,328 @@
 import type { Entrada } from '../controles/entrada';
-import { CARRETERA, COCHE, NITRO } from '../datos/ajustes';
+import { CARRETERA, COCHE, DERRAPE, NITRO, SUSPENSION } from '../datos/ajustes';
+import { diferencia, girado, GRUPOS, leerPose, orientacion, verticalidad, type Cuerpo, type Mundo, type Pose } from '../fisica/mundo';
 import { acercar, limitar, suavizar } from '../nucleo/util';
+import { Motor } from './motor';
 
-/** Coche del jugador. `s` es el avance por la carretera y `x` la posición lateral (derecha positiva). */
-export interface Coche {
-  s: number;
-  x: number;
+const RUEDAS = SUSPENSION.ruedas;
+const BAJO = 0.2;
+/** Conduciendo, la caja está centrada en el centro de gravedad: así la valla no vuelca el coche al apoyarse en ella. */
+const ALTO_CONDUCIENDO = 0.64;
+/** En un choque cuenta la carrocería entera: los otros coches no pasan por encima. */
+const ALTO_CHOQUE = 1.15;
+
+/**
+ * Coche del jugador. `s` es el avance por la carretera y `x` la posición lateral (derecha positiva).
+ * Es un cuerpo físico: el modelo arcade decide a qué velocidad quiere ir y las fuerzas de los
+ * neumáticos, que tienen límite, lo llevan hacia ella. Los golpes lo sacan de ahí de verdad.
+ */
+export class Coche {
+  readonly pose: Pose = { s: 0, x: 0, y: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   /** Posición del paso anterior, para interpolar el dibujo. */
-  sPrevia: number;
-  xPrevia: number;
-  v: number;
-  vx: number;
+  readonly posePrevia: Pose = { ...this.pose };
+  readonly motor = new Motor();
+  vx = 0;
   /** Ángulo de la trayectoria respecto a la carretera. */
-  rumbo: number;
-  /** Ángulo extra de la carrocería al derrapar. */
-  derrape: number;
-  derrapando: boolean;
-  nitro: number;
-  nitroActivo: boolean;
-  enTierra: boolean;
-  enArcen: boolean;
+  rumbo = 0;
+  /** Ángulo de la carrocería respecto a la trayectoria. */
+  derrape = 0;
+  derrapando = false;
+  nitro: number = NITRO.inicial;
+  nitroActivo = false;
+  enTierra = false;
+  enArcen = false;
   /** Fuerza del golpe contra la valla en este paso (0 si no hay). */
-  golpeValla: number;
-}
+  golpeValla = 0;
+  /** De 0 a 1: rozando la valla u otro coche. */
+  rozando = 0;
+  /** De 0 a 1: cuánto patinan los neumáticos. */
+  deslizamiento = 0;
+  /** Aceleración hacia delante, suavizada: la usa la cámara. */
+  aceleracion = 0;
+  /** Cuánto se hunde cada rueda en la carrocería. */
+  readonly hundimiento = [0, 0, 0, 0];
+  private velocidad = 0;
+  private vsPrevista = 0;
+  private vxPrevista = 0;
+  /** Tras un golpe, los neumáticos tardan en volver a agarrar. */
+  private aturdido = 0;
+  private ladoDerrape = 1;
+  private contravolante = 0;
+  private apoyo = 1;
+  private controlado = true;
+  private readonly cuerpo: Cuerpo;
+  private readonly forma: ReturnType<Mundo['crearCaja']>['forma'];
 
-export function crearCoche(s = 0, x: number = CARRETERA.carrilesPropios[1]): Coche {
-  return {
-    s, x, sPrevia: s, xPrevia: x, v: 0, vx: 0, rumbo: 0, derrape: 0, derrapando: false,
-    nitro: NITRO.inicial, nitroActivo: false, enTierra: false, enArcen: false, golpeValla: 0,
-  };
-}
-
-/** Avanza el coche un paso. Modelo arcade sencillo; la física completa llega en la fase 2. */
-export function moverCoche(c: Coche, e: Entrada, dt: number): void {
-  c.sPrevia = c.s;
-  c.xPrevia = c.x;
-  c.golpeValla = 0;
-  c.enTierra = Math.abs(c.x) > CARRETERA.bordeAsfalto;
-  c.enArcen = Math.abs(c.x) > CARRETERA.arcen;
-
-  // Nitro: necesita algo de carga para encenderse, pero luego se puede apurar.
-  c.nitroActivo = e.nitro && c.v > 5 && c.nitro > (c.nitroActivo ? 0 : 0.05);
-  if (c.nitroActivo) c.nitro = Math.max(0, c.nitro - dt / NITRO.duracion);
-
-  // Motor, freno y marcha atrás.
-  let maxima: number = c.nitroActivo ? COCHE.velocidadNitro : COCHE.velocidadMaxima;
-  if (c.enTierra) maxima = COCHE.velocidadTierra;
-  else if (c.enArcen) maxima = COCHE.velocidadArcen;
-  const gas = c.nitroActivo ? 1 : e.gas;
-  if (e.freno > 0 && c.v > 0.3) {
-    c.v = Math.max(0, c.v - COCHE.frenada * e.freno * dt);
-  } else if (e.freno > 0 && !c.nitroActivo) {
-    c.v = Math.max(-COCHE.marchaAtras, c.v - 7 * e.freno * dt);
-  } else if (c.v < 0) {
-    c.v = Math.min(0, c.v + (gas > 0 ? 20 : 4) * dt);
-  } else if (gas > 0 && c.v < maxima) {
-    const potencia = c.nitroActivo ? COCHE.aceleracionNitro : COCHE.aceleracion;
-    c.v = Math.min(maxima, c.v + potencia * gas * (1.04 - (c.v / maxima) ** 1.6) * dt);
-  } else {
-    c.v = Math.max(0, c.v - COCHE.rozamiento * dt);
+  constructor(private readonly mundo: Mundo, s = 0, x: number = CARRETERA.carrilesPropios[1]) {
+    ({ cuerpo: this.cuerpo, forma: this.forma } = mundo.crearCaja({
+      s, x, masa: COCHE.masa, semiAncho: COCHE.semiAncho * 0.92, semiLargo: COCHE.semiLargo * 0.95,
+      bajo: BAJO, alto: ALTO_CHOQUE, centro: SUSPENSION.centro, roce: 0.3, grupos: GRUPOS.jugador,
+    }));
+    this.colocar(s, x, 0);
   }
-  // Por encima del límite (fin del nitro, tierra) se pierde velocidad de forma progresiva.
-  if (c.v > maxima) c.v = Math.max(maxima, c.v - (c.enTierra ? 26 : c.enArcen ? 14 : 7) * dt);
 
-  // Derrape: empieza con freno de mano y giro, y se mantiene mientras se pulse.
-  const rapido = Math.abs(c.v);
-  c.derrapando = e.frenoMano && c.v > COCHE.velocidadMinimaDerrape
-    && (c.derrapando ? Math.abs(e.giro) > 0.05 : Math.abs(e.giro) > 0.35);
-  if (c.derrapando) c.v = Math.max(COCHE.velocidadMinimaDerrape, c.v - 5.5 * dt);
-  else if (e.frenoMano) c.v = acercar(c.v, 0, 9 * dt);
-  const anguloObjetivo = c.derrapando ? Math.sign(e.giro) * COCHE.anguloDerrape * (0.5 + 0.5 * Math.abs(e.giro)) : 0;
-  c.derrape = suavizar(c.derrape, anguloObjetivo, c.derrapando ? 5 : 4, dt);
+  get s() { return this.pose.s; }
+  set s(s: number) { this.mover(s, this.pose.x); }
+  get x() { return this.pose.x; }
+  set x(x: number) { this.mover(this.pose.s, x); }
+  get v() { return this.velocidad; }
+  set v(v: number) {
+    this.velocidad = v;
+    this.empujarA(v * Math.cos(this.rumbo), v * Math.sin(this.rumbo));
+    this.motor.reiniciar(Math.max(0, v));
+  }
+  get sPrevia() { return this.posePrevia.s; }
+  get xPrevia() { return this.posePrevia.x; }
 
-  // Dirección: cuanto más rápido, menos gira.
-  const agarre = COCHE.agarreGiro * (c.derrapando ? 1.6 : 1);
-  const giroMax = Math.min(COCHE.giroMaximo, agarre / Math.max(rapido, 1)) * limitar(rapido / 7, 0, 1);
-  c.rumbo += e.giro * giroMax * Math.sign(c.v) * dt;
-  // Al soltar el volante, el coche se alinea solo con la carretera.
-  c.rumbo = suavizar(c.rumbo, 0, 3.2 * (1 - Math.abs(e.giro)) * limitar(rapido / 12, 0, 1), dt);
-  const lateral = c.derrapando ? COCHE.lateralDerrape : COCHE.lateralMaxima;
-  const rumboMax = Math.asin(limitar(lateral / Math.max(rapido, 1), 0, 0.6));
-  // Límite progresivo: al terminar un derrape no hay un tirón.
-  if (Math.abs(c.rumbo) > rumboMax) c.rumbo = suavizar(c.rumbo, Math.sign(c.rumbo) * rumboMax, 9, dt);
+  /** Pone el coche recto y sobre las ruedas. Conserva el nitro. */
+  colocar(s: number, x: number, v: number) {
+    this.mundo.ajustarAltura(this.forma, BAJO, ALTO_CONDUCIENDO);
+    this.cuerpo.setRotation(girado(0), true);
+    this.cuerpo.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.mover(s, x);
+    this.rumbo = this.derrape = this.aturdido = this.golpeValla = this.rozando = this.deslizamiento = this.aceleracion = this.contravolante = 0;
+    this.derrapando = this.nitroActivo = false;
+    this.apoyo = 1;
+    this.hundimiento.fill(0);
+    this.v = v;
+  }
 
-  c.vx = suavizar(c.vx, c.v * Math.sin(c.rumbo), c.derrapando ? 3.5 : 10, dt);
-  c.s += c.v * Math.cos(c.rumbo) * dt;
-  c.x += c.vx * dt;
+  private mover(s: number, x: number) {
+    this.cuerpo.setTranslation({ x, y: 0, z: -s }, true);
+    this.mundo.centrar(s);
+    leerPose(this.cuerpo, this.pose);
+    Object.assign(this.posePrevia, this.pose);
+  }
 
-  // Quitamiedos.
-  const limite = CARRETERA.valla - COCHE.semiAncho;
-  if (Math.abs(c.x) > limite) {
-    const lado = Math.sign(c.x);
-    c.x = lado * limite;
-    if (c.vx * lado > 0) {
-      const impacto = c.vx * lado;
-      c.golpeValla = impacto;
-      c.vx = -c.vx * 0.35;
-      c.rumbo *= -0.25;
-      c.v *= 1 - limitar(impacto * 0.012, 0, 0.2);
+  private empujarA(vs: number, vx: number) {
+    this.cuerpo.setLinvel({ x: vx, y: this.cuerpo.linvel().y, z: -vs }, true);
+    this.vx = this.vxPrevista = vx;
+    this.vsPrevista = vs;
+  }
+
+  /** Cambio de velocidad por un golpe decidido por las reglas. El coche no pierde el control. */
+  empujar(dvs: number, dvx: number, giro = 0) {
+    this.empujarA(this.vsPrevista + dvs, this.vx + dvx);
+    this.velocidad = this.vsPrevista / Math.cos(limitar(this.rumbo, -1, 1));
+    if (giro) this.cuerpo.applyTorqueImpulse({ x: 0, y: -giro * COCHE.masa, z: 0 }, true);
+  }
+
+  /** Lanza el coche por los aires en un choque: la física hace el resto. */
+  volar(lado: number, fuerza: number) {
+    const m = COCHE.masa;
+    this.mundo.ajustarAltura(this.forma, BAJO, ALTO_CHOQUE);
+    this.cuerpo.applyImpulse({ x: lado * m * fuerza * 0.06, y: m * (1.2 + fuerza * 0.045), z: 0 }, true);
+    this.cuerpo.applyTorqueImpulse({ x: -m * fuerza * 0.028, y: -lado * m * (5 + fuerza * 0.4), z: -lado * m * fuerza * 0.022 }, true);
+    this.derrapando = this.nitroActivo = false;
+  }
+
+  /** Aplica motor, frenos, neumáticos y suspensión. Después hay que avanzar el mundo y llamar a `leer`. */
+  conducir(e: Entrada, dt: number) {
+    const r = Math.abs(this.v);
+    this.controlado = true;
+    this.enTierra = Math.abs(this.x) > CARRETERA.bordeAsfalto;
+    this.enArcen = Math.abs(this.x) > CARRETERA.arcen;
+    this.aturdido = Math.max(0, this.aturdido - dt);
+
+    // Nitro: necesita algo de carga para encenderse, pero luego se puede apurar.
+    this.nitroActivo = e.nitro && this.v > 5 && this.nitro > (this.nitroActivo ? 0 : 0.05);
+    if (this.nitroActivo) this.nitro = Math.max(0, this.nitro - dt / NITRO.duracion);
+    const gas = this.nitroActivo ? 1 : e.gas;
+    this.decidirDerrape(e, gas, dt);
+    const fuerza = this.motor.actualizar(this.v, e.freno > 0 && this.v > 0.3 ? 0 : gas, this.derrapando, dt);
+    const v = this.nuevaVelocidad(e, gas, fuerza, dt);
+
+    // Dirección: cuanto más rápido, menos gira.
+    const agarre = COCHE.agarreGiro * (this.derrapando ? 1.6 : 1);
+    const giroMax = Math.min(COCHE.giroMaximo, agarre / Math.max(r, 1)) * limitar(r / 7, 0, 1);
+    let rumbo = this.rumbo + e.giro * giroMax * Math.sign(v) * dt;
+    // Al soltar el volante, el coche se alinea solo con la carretera.
+    rumbo = suavizar(rumbo, 0, 3.2 * (1 - Math.abs(e.giro)) * limitar(r / 12, 0, 1), dt);
+    const lateral = this.derrapando ? COCHE.lateralDerrape : COCHE.lateralMaxima;
+    const rumboMax = Math.asin(limitar(lateral / Math.max(r, 1), 0, 0.6));
+    // Límite progresivo: al terminar un derrape no hay un tirón.
+    if (Math.abs(rumbo) > rumboMax) rumbo = suavizar(rumbo, Math.sign(rumbo) * rumboMax, 9, dt);
+    // Contra la valla no se sigue girando hacia ella: así se sale de ella al momento.
+    const lado = Math.sign(this.x);
+    if (rumbo * lado > 0.03 && this.juntoAValla()) rumbo = suavizar(rumbo, lado * 0.03, 14, dt);
+    this.rumbo = rumbo;
+
+    this.aplicar(v * Math.cos(rumbo), suavizar(this.vx, v * Math.sin(rumbo), this.derrapando ? 3.5 : 10, dt), dt);
+    this.deslizar(e, v, dt);
+  }
+
+  /** Alguna esquina toca o casi toca la valla. Cruzado, el coche ocupa más. */
+  private juntoAValla() {
+    const a = Math.abs(orientacion(this.pose));
+    return Math.abs(this.x) > CARRETERA.valla - COCHE.semiAncho * Math.abs(Math.cos(a)) - COCHE.semiLargo * Math.sin(a) - 0.12;
+  }
+
+  /** Sin control: rueda libre durante un choque. */
+  soltar(dt: number) {
+    this.controlado = this.nitroActivo = this.derrapando = false;
+    this.motor.actualizar(Math.max(0, this.v), 0, false, dt);
+    const f = Math.exp(-0.9 * dt);
+    const l = this.cuerpo.linvel();
+    this.cuerpo.setLinvel({ x: l.x * f, y: l.y, z: l.z * f }, true);
+    this.suspender(dt, 0, 0, false);
+    this.deslizamiento = suavizar(this.deslizamiento, limitar(Math.abs(this.v) / 12, 0, 1) * this.apoyo, 10, dt);
+  }
+
+  private nuevaVelocidad(e: Entrada, gas: number, fuerza: number, dt: number): number {
+    let v = this.v;
+    let maxima: number = this.nitroActivo ? COCHE.velocidadNitro : COCHE.velocidadMaxima;
+    if (this.enTierra) maxima = COCHE.velocidadTierra;
+    else if (this.enArcen) maxima = COCHE.velocidadArcen;
+    // Derrapando, parte de la fuerza se va en humo.
+    const empuje = fuerza * (this.derrapando ? (e.frenoMano ? 0 : 0.5) : 1);
+    if (e.freno > 0 && v > 0.3) {
+      v = Math.max(0, v - COCHE.frenada * e.freno * dt);
+    } else if (e.freno > 0 && !this.nitroActivo) {
+      v = Math.max(-COCHE.marchaAtras, v - 7 * e.freno * dt);
+    } else if (v < 0) {
+      v = Math.min(0, v + (gas > 0 ? 20 : 4) * dt);
+    } else if (gas > 0 && v < maxima) {
+      const potencia = this.nitroActivo ? COCHE.aceleracionNitro : COCHE.aceleracion;
+      v = Math.min(maxima, v + potencia * gas * empuje * (1.04 - (v / maxima) ** 1.6) * dt);
+    } else {
+      v = Math.max(0, v - COCHE.rozamiento * dt);
     }
+    // Por encima del límite (fin del nitro, tierra) se pierde velocidad de forma progresiva.
+    if (v > maxima) v = Math.max(maxima, v - (this.enTierra ? 26 : this.enArcen ? 14 : 7) * dt);
+    if (this.derrapando) v -= (e.frenoMano ? DERRAPE.frenoConMano : DERRAPE.frenoSinMano) * dt;
+    else if (e.frenoMano) v = acercar(v, 0, 9 * dt);
+    return v;
+  }
+
+  /**
+   * El derrape empieza con freno de mano y giro. Se mantiene con el freno de mano, o solo con gas
+   * mientras se siga girando hacia el mismo lado. Contravolantear lo cierra; insistir, cambia de lado.
+   */
+  private decidirDerrape(e: Entrada, gas: number, dt: number) {
+    const puede = this.v > COCHE.velocidadMinimaDerrape && this.apoyo > 0.5 && this.aturdido === 0
+      // Contra la valla no se puede seguir derrapando hacia ella: el coche se quedaría clavado.
+      && !((this.derrapando ? this.ladoDerrape : e.giro) * this.x > 0 && this.juntoAValla());
+    if (!this.derrapando) {
+      this.derrapando = puede && e.frenoMano && Math.abs(e.giro) > 0.25;
+      if (this.derrapando) this.ladoDerrape = Math.sign(e.giro);
+      this.contravolante = 0;
+    } else {
+      const hacia = e.giro * this.ladoDerrape;
+      this.derrapando = puede && e.freno < 0.5 && (e.frenoMano || (gas > 0 && hacia > 0.15));
+      this.contravolante = hacia < -0.7 ? this.contravolante + dt : 0;
+      if (this.contravolante > DERRAPE.tiempoCambioLado) {
+        this.ladoDerrape *= -1;
+        this.contravolante = 0;
+      }
+    }
+    let objetivo = 0;
+    if (this.derrapando) {
+      const [medio, extra] = e.frenoMano ? DERRAPE.anguloConMano : DERRAPE.anguloSinMano;
+      objetivo = this.ladoDerrape * (medio + extra * e.giro * this.ladoDerrape);
+    }
+    this.derrape = suavizar(this.derrape, objetivo, this.derrapando ? DERRAPE.entrada : DERRAPE.salida, dt);
+  }
+
+  /** Fuerzas que llevan el cuerpo hacia la velocidad y el ángulo pedidos. */
+  private aplicar(vs: number, vx: number, dt: number) {
+    const agarre = this.apoyo * (this.aturdido > 0 ? 0.22 : 1);
+    const tope = COCHE.fuerzaNeumatico * agarre * dt;
+    const dvs = limitar(vs - this.vsPrevista, -tope, tope);
+    const dvx = limitar(vx - this.vx, -tope, tope);
+    const m = COCHE.masa;
+    this.cuerpo.applyImpulse({ x: dvx * m, y: 0, z: -dvs * m }, true);
+
+    const angulo = orientacion(this.pose);
+    const w = this.cuerpo.angvel();
+    const deseado = limitar(diferencia(this.rumbo + this.derrape, angulo) * 13, -5, 5);
+    const alfa = COCHE.fuerzaGiro * agarre * dt;
+    const dw = limitar(deseado + w.y, -alfa, alfa);
+    this.cuerpo.setAngvel({ x: w.x, y: w.y - dw, z: w.z }, true);
+
+    this.aceleracion = suavizar(this.aceleracion, dvs / dt, 9, dt);
+    this.suspender(dt, dvs / dt, dvx / dt, true);
+    this.vsPrevista += dvs;
+    this.vxPrevista = this.vx + dvx;
+  }
+
+  /** Cuatro muelles contra el suelo y el peso que se va hacia delante, atrás o a los lados. */
+  private suspender(dt: number, al: number, ax: number, enderezar: boolean) {
+    const { pose: q, cuerpo } = this;
+    const m = COCHE.masa;
+    const l = cuerpo.linvel();
+    const w = cuerpo.angvel();
+    const derecho = verticalidad(q);
+    let apoyadas = 0;
+    for (let i = 0; i < 4; i++) {
+      const [rx, rz] = RUEDAS[i]!;
+      const px = (1 - 2 * (q.qy * q.qy + q.qz * q.qz)) * rx + 2 * (q.qx * q.qz + q.qw * q.qy) * rz;
+      const dy = 2 * (q.qx * q.qy + q.qw * q.qz) * rx + 2 * (q.qy * q.qz - q.qw * q.qx) * rz;
+      const pz = 2 * (q.qx * q.qz - q.qw * q.qy) * rx + (1 - 2 * (q.qx * q.qx + q.qy * q.qy)) * rz;
+      const h = q.y + dy;
+      this.hundimiento[i] = limitar(-h, -SUSPENSION.caida, SUSPENSION.tope);
+      if (derecho < 0.2 || h > SUSPENSION.caida) continue;
+      const vy = l.y + w.z * px - w.x * pz;
+      const f = Math.max(0, m * 9.81 * 0.25 - SUSPENSION.muelle * m * h - SUSPENSION.amortiguador * m * vy);
+      if (f === 0) continue;
+      apoyadas++;
+      cuerpo.applyImpulseAtPoint({ x: 0, y: f * dt, z: 0 }, { x: q.x + px, y: h, z: -q.s + pz }, true);
+    }
+    this.apoyo = apoyadas / 4;
+    // Transferencia de pesos, en ejes de la carretera y con límite para que nunca vuelque sola.
+    const alto = SUSPENSION.centro * m * dt * this.apoyo;
+    cuerpo.applyTorqueImpulse({ x: limitar(al, -20, 13) * alto * SUSPENSION.cabeceo, y: 0, z: limitar(ax, -13, 13) * alto * SUSPENSION.balanceo }, true);
+    if (enderezar && derecho < 0.9) {
+      // Fuera de un choque, el coche siempre cae sobre las ruedas.
+      const ux = 2 * (q.qx * q.qy - q.qw * q.qz);
+      const uz = 2 * (q.qy * q.qz + q.qw * q.qx);
+      const k = 40 * m * dt;
+      cuerpo.applyTorqueImpulse({ x: (-uz * k - w.x * 6 * m * dt), y: 0, z: (ux * k - w.z * 6 * m * dt) }, true);
+    }
+  }
+
+  private deslizar(e: Entrada, v: number, dt: number) {
+    let d = 0;
+    if (this.derrapando) d = limitar(Math.abs(this.derrape) * 2.1, 0.3, 1);
+    else if (e.freno > 0 && v > 8) d = 0.45 * limitar(v / 40, 0.4, 1);
+    else if (e.frenoMano && v > 4) d = 0.6;
+    else if (e.gas > 0 && v > 0.2 && v < 9) d = 0.5 * (1 - v / 9);
+    if (this.aturdido > 0) d = Math.max(d, 0.8);
+    this.deslizamiento = suavizar(this.deslizamiento, d * this.apoyo, 12, dt);
+  }
+
+  /** Recoge el resultado de la física y detecta los golpes que han desviado el coche. */
+  leer(dt: number) {
+    Object.assign(this.posePrevia, this.pose);
+    leerPose(this.cuerpo, this.pose);
+    this.mundo.centrar(this.s);
+    const l = this.cuerpo.linvel();
+    const vs = -l.z;
+    const dvx = l.x - this.vxPrevista;
+    const desvio = Math.hypot(dvx, vs - this.vsPrevista);
+    this.golpeValla = 0;
+    const enValla = Math.abs(this.x) > CARRETERA.valla - COCHE.semiLargo - 0.2;
+    if (desvio > 0.02 && enValla && dvx * this.x < 0) {
+      this.golpeValla = Math.abs(dvx);
+      this.rozando = 1;
+    }
+    this.rozando = suavizar(this.rozando, 0, 8, dt);
+    this.vx = this.vxPrevista = l.x;
+    this.vsPrevista = vs;
+    if (this.controlado) {
+      // Conduciendo, un golpe puede cruzar el coche, pero no ponerlo mirando hacia atrás.
+      const w = this.cuerpo.angvel();
+      const angulo = orientacion(this.pose);
+      const tope = desvio > 1.5 ? 2.5 : 5.5;
+      const giro = -w.y * angulo > 0 && Math.abs(angulo) > 1 ? 0 : limitar(w.y, -tope, tope);
+      if (giro !== w.y) this.cuerpo.setAngvel({ x: w.x, y: giro, z: w.z }, true);
+    }
+    if (desvio > 1.5) {
+      // Golpe de verdad: la trayectoria pasa a ser la que ha dejado el golpe.
+      this.aturdido = Math.max(this.aturdido, limitar((desvio - 3) / 22, 0, 0.7));
+      const r = Math.hypot(vs, l.x);
+      if (r > 2) this.rumbo = limitar(Math.atan2(l.x, Math.abs(vs)), -0.6, 0.6);
+      this.derrape = diferencia(orientacion(this.pose), this.rumbo);
+    }
+    this.velocidad = vs / Math.cos(limitar(this.rumbo, -1, 1));
   }
 }

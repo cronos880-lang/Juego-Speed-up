@@ -107,6 +107,23 @@ export const CARRERA = {
   velocidadReaparicion: 28,
 } as const;
 
+/** Carrera corta contra un rival. */
+export const DUELO = {
+  meta: 6000,
+  /** Segundos para llegar después de que gane el rival. */
+  margenFinal: 30,
+  /** Lo que el rival baja o sube el ritmo si va escapado o descolgado. */
+  ritmoNormal: 0.97,
+  ritmoEscapado: 0.78,
+  ritmoDescolgado: 1.1,
+  /** Diferencia, en metros, a partir de la que la ayuda es completa. */
+  distanciaAyuda: 220,
+  nitroPorSegundo: 0.045,
+  /** Cada cuánto se despista el rival y durante cuánto tiempo, en segundos. */
+  entreDespistes: [8, 20],
+  despiste: [0.7, 1.7],
+} as const;
+
 /** Tiempo extra al pasar el control número n (1, 2, 3…): cada vez un poco menos. */
 export function tiempoPorControl(n: number): number {
   return Math.max(12, 25 - 0.9 * (n - 1));

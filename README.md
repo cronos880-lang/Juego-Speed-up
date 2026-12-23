@@ -2,7 +2,14 @@
 
 Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tráfico, persecuciones policiales y eventos cinematográficos.
 
-**Estado:** fase 2, conducción: física, derrape, cámara, coches y sonido. Falta el primer rival.
+**Estado:** fase 2, conducción: física, derrape, cámara, coches, sonido, primer rival y carrera corta.
+
+## Modos
+
+- **Carrera:** 6 km contra un rival. Gana quien cruza antes la meta. Chocar hace perder tiempo, pero no elimina.
+- **Contra el tiempo:** llegar lo más lejos posible, pasando cada control antes de que se acabe el tiempo.
+
+En el menú se elige también el sonido del motor.
 
 ## Teclas
 
@@ -21,7 +28,7 @@ Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tr
 
 Si al pulsar varias veces Mayús Windows ofrece activar las «teclas especiales», usa X o desactiva ese atajo en Configuración → Accesibilidad → Teclado.
 
-Correr por el arcén o la tierra frena el coche. Pasar rozando el tráfico da nitro y algo de tiempo.
+Correr por el arcén o la tierra frena el coche. Pasar rozando el tráfico da nitro y, contra el tiempo, algunas décimas más.
 
 ## Documentos
 

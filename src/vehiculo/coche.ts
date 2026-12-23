@@ -12,7 +12,7 @@ const ALTO_CONDUCIENDO = 0.64;
 const ALTO_CHOQUE = 1.15;
 
 /**
- * Coche del jugador. `s` es el avance por la carretera y `x` la posición lateral (derecha positiva).
+ * Coche del jugador o de un rival. `s` es el avance por la carretera y `x` la posición lateral (derecha positiva).
  * Es un cuerpo físico: el modelo arcade decide a qué velocidad quiere ir y las fuerzas de los
  * neumáticos, que tienen límite, lo llevan hacia ella. Los golpes lo sacan de ahí de verdad.
  */
@@ -31,6 +31,10 @@ export class Coche {
   nitroActivo = false;
   enTierra = false;
   enArcen = false;
+  /** Parte de la velocidad máxima que puede alcanzar: iguala un poco las carreras. */
+  ritmo = 1;
+  /** Fuerza del golpe contra otro coche en este paso (0 si no hay). */
+  golpe = 0;
   /** Fuerza del golpe contra la valla en este paso (0 si no hay). */
   golpeValla = 0;
   /** De 0 a 1: rozando la valla u otro coche. */
@@ -53,7 +57,8 @@ export class Coche {
   private readonly cuerpo: Cuerpo;
   private readonly forma: ReturnType<Mundo['crearCaja']>['forma'];
 
-  constructor(private readonly mundo: Mundo, s = 0, x: number = CARRETERA.carrilesPropios[1]) {
+  /** Solo el coche principal lleva consigo el suelo y las vallas. */
+  constructor(private readonly mundo: Mundo, s = 0, x: number = CARRETERA.carrilesPropios[1], private readonly principal = true) {
     ({ cuerpo: this.cuerpo, forma: this.forma } = mundo.crearCaja({
       s, x, masa: COCHE.masa, semiAncho: COCHE.semiAncho * 0.92, semiLargo: COCHE.semiLargo * 0.95,
       bajo: BAJO, alto: ALTO_CHOQUE, centro: SUSPENSION.centro, roce: 0.3, grupos: GRUPOS.jugador,
@@ -79,17 +84,21 @@ export class Coche {
     this.mundo.ajustarAltura(this.forma, BAJO, ALTO_CONDUCIENDO);
     this.cuerpo.setRotation(girado(0), true);
     this.cuerpo.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.cuerpo.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.mover(s, x);
-    this.rumbo = this.derrape = this.aturdido = this.golpeValla = this.rozando = this.deslizamiento = this.aceleracion = this.contravolante = 0;
+    this.rumbo = this.derrape = this.aturdido = this.golpe = this.golpeValla = this.rozando = this.deslizamiento = this.aceleracion = this.contravolante = 0;
     this.derrapando = this.nitroActivo = false;
     this.apoyo = 1;
     this.hundimiento.fill(0);
     this.v = v;
   }
 
+  /** Si no es sólido, atraviesa a los demás coches. */
+  hacerSolido(si: boolean) { this.forma.setCollisionGroups(si ? GRUPOS.jugador : GRUPOS.fantasma); }
+
   private mover(s: number, x: number) {
     this.cuerpo.setTranslation({ x, y: 0, z: -s }, true);
-    this.mundo.centrar(s);
+    if (this.principal) this.mundo.centrar(s);
     leerPose(this.cuerpo, this.pose);
     Object.assign(this.posePrevia, this.pose);
   }
@@ -170,7 +179,7 @@ export class Coche {
 
   private nuevaVelocidad(e: Entrada, gas: number, fuerza: number, dt: number): number {
     let v = this.v;
-    let maxima: number = this.nitroActivo ? COCHE.velocidadNitro : COCHE.velocidadMaxima;
+    let maxima = (this.nitroActivo ? COCHE.velocidadNitro : COCHE.velocidadMaxima) * this.ritmo;
     if (this.enTierra) maxima = COCHE.velocidadTierra;
     else if (this.enArcen) maxima = COCHE.velocidadArcen;
     // Derrapando, parte de la fuerza se va en humo.
@@ -294,16 +303,18 @@ export class Coche {
   leer(dt: number) {
     Object.assign(this.posePrevia, this.pose);
     leerPose(this.cuerpo, this.pose);
-    this.mundo.centrar(this.s);
+    if (this.principal) this.mundo.centrar(this.s);
     const l = this.cuerpo.linvel();
     const vs = -l.z;
     const dvx = l.x - this.vxPrevista;
     const desvio = Math.hypot(dvx, vs - this.vsPrevista);
-    this.golpeValla = 0;
+    this.golpe = this.golpeValla = 0;
     const enValla = Math.abs(this.x) > CARRETERA.valla - COCHE.semiLargo - 0.2;
     if (desvio > 0.02 && enValla && dvx * this.x < 0) {
       this.golpeValla = Math.abs(dvx);
       this.rozando = 1;
+    } else if (desvio > 0.6) {
+      this.golpe = desvio;
     }
     this.rozando = suavizar(this.rozando, 0, 8, dt);
     this.vx = this.vxPrevista = l.x;

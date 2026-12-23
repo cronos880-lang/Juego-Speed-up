@@ -1,6 +1,8 @@
-import type { Partida } from '../carrera/partida';
+import { MOTORES, type NombreMotor } from '../audio/grabaciones';
+import type { Modo, Partida } from '../carrera/partida';
+import type { Guardado } from '../nucleo/memoria';
 import type { Calidad } from '../nucleo/pantalla';
-import { buscar, numero } from './marcadores';
+import { buscar, crono, numero } from './marcadores';
 
 export interface OrdenesMenu {
   jugar(): void;
@@ -8,6 +10,9 @@ export interface OrdenesMenu {
   calidad(c: Calidad): void;
   efectos(si: boolean): void;
   volumen(v: number): void;
+  modo(m: Modo): void;
+  motor(m: NombreMotor): void;
+  oir(): void;
 }
 
 export class Menu {
@@ -19,13 +24,25 @@ export class Menu {
   private readonly botonReiniciar = buscar<HTMLButtonElement>('reiniciar');
 
   private espera = 0;
+  private portada = false;
 
-  constructor(ordenes: OrdenesMenu, opciones: { calidad: Calidad; efectos: boolean; volumen: number }) {
+  constructor(ordenes: OrdenesMenu, private readonly opciones: Guardado) {
     this.botonJugar.onclick = () => ordenes.jugar();
     this.botonReiniciar.onclick = () => ordenes.reiniciar();
     const calidad = buscar<HTMLSelectElement>('calidad');
     calidad.value = opciones.calidad;
     calidad.onchange = () => ordenes.calidad(calidad.value as Calidad);
+    for (const r of document.querySelectorAll<HTMLInputElement>('#modos input')) {
+      r.checked = r.value === opciones.modo;
+      r.onchange = () => { ordenes.modo(r.value as Modo); this.explicar(); };
+    }
+    // Con el modo recién elegido, Intro también empieza.
+    buscar('modos').onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat) this.botonJugar.click(); };
+    const motor = buscar<HTMLSelectElement>('motor');
+    motor.replaceChildren(...Object.entries(MOTORES).map(([valor, nombre]) => new Option(nombre, valor)));
+    motor.value = opciones.motor;
+    motor.onchange = () => ordenes.motor(motor.value as NombreMotor);
+    buscar('oir').onclick = () => ordenes.oir();
     const efectos = buscar<HTMLInputElement>('efectos');
     efectos.checked = opciones.efectos;
     efectos.onchange = () => ordenes.efectos(efectos.checked);
@@ -51,19 +68,36 @@ export class Menu {
 
   private abrir(boton: string, texto: string, reiniciar: boolean) {
     this.raiz.hidden = false;
+    this.portada = false;
     this.texto.textContent = texto;
     this.botonJugar.textContent = boton;
     this.botonJugar.disabled = false;
     this.botonReiniciar.hidden = !reiniciar;
     this.resultado.hidden = true;
+    // En pausa no se cambia de modo a media partida.
+    buscar('modos').hidden = reiniciar;
     buscar('teclas').hidden = false;
     this.botonJugar.focus();
   }
 
-  inicio(record: number, grafica: string) {
+  /** Texto y mejor marca del modo elegido. Solo en la portada: al acabar se ve el resultado. */
+  private explicar() {
+    if (!this.portada) return;
+    const { modo, record, mejorTiempo } = this.opciones;
+    const nitro = 'Arriesgar carga el nitro: pasar rozando, derrapar, ir a rebufo o en sentido contrario.';
+    this.texto.textContent = (modo === 'carrera'
+      ? 'Llega a la meta antes que tu rival. '
+      : 'Esquiva el tráfico y pasa los controles antes de que se acabe el tiempo. ') + nitro;
+    this.resultado.hidden = true;
+    if (modo === 'carrera' && mejorTiempo > 0) this.filas([['Tu mejor victoria', crono(mejorTiempo)]]);
+    if (modo === 'tiempo' && record > 0) this.filas([['Tu récord', `${numero(record / 1000, 2)} km`]]);
+  }
+
+  inicio(grafica: string) {
     this.titulo.innerHTML = 'Speed<em>-up</em>';
-    this.abrir('Jugar', 'Esquiva el tráfico y pasa los controles antes de que se acabe el tiempo. Pasar rozando otros coches, derrapar e ir en sentido contrario carga el nitro.', false);
-    if (record > 0) this.filas([['Tu récord', `${numero(record / 1000, 2)} km`]]);
+    this.abrir('Jugar', '', false);
+    this.portada = true;
+    this.explicar();
     buscar('grafica').textContent = `Gráfica en uso: ${grafica}`;
   }
 
@@ -72,15 +106,31 @@ export class Menu {
     this.abrir('Continuar', 'La partida te espera.', true);
   }
 
-  fin(p: Partida, record: number, nuevo: boolean) {
-    this.titulo.textContent = nuevo ? '¡Récord!' : 'Fin';
-    this.abrir('Jugar otra vez', p.motivo === 'tiempo' ? 'Se acabó el tiempo.' : 'Has gastado todos los reintentos.', false);
+  fin(p: Partida, nuevo: boolean) {
+    const gana = p.motivo === 'meta' && p.puesto === 1;
+    const { record, mejorTiempo } = this.opciones;
+    this.titulo.textContent = p.modo === 'carrera' ? (gana ? '¡Has ganado!' : 'Segundo') : nuevo ? '¡Récord!' : 'Fin';
+    this.abrir('Jugar otra vez', {
+      tiempo: 'Se acabó el tiempo.', reintentos: 'Has gastado todos los reintentos.',
+      meta: gana ? (nuevo ? 'Y además es tu mejor tiempo.' : 'Has cruzado la meta antes que tu rival.') : 'Tu rival ha llegado antes. Guarda el nitro para el final y aprovecha el rebufo.',
+      perdida: 'Tu rival ganó y se ha cerrado la carrera.',
+    }[p.motivo!], false);
     buscar('teclas').hidden = true;
     this.botonJugar.disabled = true;
     this.espera = window.setTimeout(() => {
       this.botonJugar.disabled = false;
       this.botonJugar.focus();
     }, 700);
+    if (p.rival) {
+      this.filas([
+        ...(p.motivo === 'meta' ? [['Tu tiempo', crono(p.tiempoJugado)] as [string, string]] : []),
+        ...(!gana && p.motivo === 'meta' ? [['El rival llegó antes por', `${numero(p.final.retraso, 2)} s`] as [string, string]] : []),
+        ...(gana ? [['Ventaja en la meta', `${numero(p.final.ventaja)} m`] as [string, string]] : []),
+        ...(mejorTiempo > 0 ? [['Mejor victoria', crono(mejorTiempo)] as [string, string]] : []),
+        ['Velocidad punta', `${numero(p.velocidadPunta * 3.6)} km/h`], ['Pasadas al límite', numero(p.roces)],
+      ]);
+      return;
+    }
     this.filas([
       ['Distancia', `${numero(p.distancia / 1000, 2)} km`], ['Récord', `${numero(record / 1000, 2)} km`],
       ['Velocidad punta', `${numero(p.velocidadPunta * 3.6)} km/h`], ['Pasadas al límite', numero(p.roces)], ['Controles', numero(p.controles)],

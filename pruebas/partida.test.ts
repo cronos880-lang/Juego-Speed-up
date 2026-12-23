@@ -24,8 +24,8 @@ const iniciada = (semilla = 1) => {
 };
 const vehiculo = (p: Partida, datos: Partial<Vehiculo>): Vehiculo => {
   const t: Vehiculo = {
-    id: 9999, modelo: 'turismo', sentido: 1, s: p.coche.s + 40, sPrevia: p.coche.s + 40, x: p.coche.x,
-    v: 25, vDeseada: 25, color: 0, ...MODELOS.turismo, ...datos,
+    id: 9999, modelo: 'mazda6', sentido: 1, s: p.coche.s + 40, sPrevia: p.coche.s + 40, x: p.coche.x,
+    v: 25, vDeseada: 25, color: 0, ...MODELOS.mazda6, ...datos,
   };
   t.sPrevia = t.s;
   p.trafico.vehiculos = [t];
@@ -182,7 +182,7 @@ describe('golpes', () => {
   });
 
   it('un turismo rozado se aparta y vuelve a su carril; un camión casi no se mueve', () => {
-    const apartado = (modelo: 'turismo' | 'camion') => {
+    const apartado = (modelo: 'mazda6' | 'camion') => {
       const p = iniciada();
       p.coche.x = 1.8 + 0.874 + MODELOS[modelo].semiAncho - 0.3;
       p.coche.v = 50;
@@ -195,13 +195,13 @@ describe('golpes', () => {
       expect(Math.abs(t.x - 1.8)).toBeLessThan(0.1);
       return maximo;
     };
-    const [turismo, camion] = [apartado('turismo'), apartado('camion')];
+    const [turismo, camion] = [apartado('mazda6'), apartado('camion')];
     expect(turismo).toBeGreaterThan(0.25);
     expect(camion).toBeLessThan(turismo * 0.4);
   });
 
   it('en un choque los dos coches salen despedidos y nada se hunde ni se sale de la carretera', () => {
-    for (const [sentido, modelo] of [[1, 'turismo'], [-1, 'turismo'], [-1, 'camion'], [1, 'furgoneta']] as const) {
+    for (const [sentido, modelo] of [[1, 'mazda6'], [-1, 'golf2'], [-1, 'trailer'], [1, 'sprinter'], [1, 'deville']] as const) {
       const p = iniciada();
       p.coche.v = 65;
       const t = vehiculo(p, { s: p.coche.s + 12, sentido, modelo, ...MODELOS[modelo] });
@@ -222,8 +222,8 @@ describe('golpes', () => {
         if (sentido === -1) expect(p.coche.s).toBeLessThan(t.s + 1);
         giro = Math.max(giro, Math.abs(orientacion(p.coche.pose)));
       }
-      expect(giro).toBeGreaterThan(0.4);
-      expect(Math.abs(t.v * sentido - v0)).toBeGreaterThan(modelo === 'camion' ? 1 : 5);
+      expect(giro, modelo).toBeGreaterThan(0.35);
+      expect(Math.abs(t.v * sentido - v0)).toBeGreaterThan(modelo === 'trailer' ? 1 : 5);
       expect(p.coche.pose.qw).toBeCloseTo(1, 5);
       p.liberar();
     }

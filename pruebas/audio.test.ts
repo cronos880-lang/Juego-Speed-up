@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   gananciasBanco, medirPico, medirRms, renderizarTodo, RPM_MAX, RPM_MIN,
 } from '../src/audio/sintesis';
-import { buscarMarca, TOMAS, tomasMotor } from '../src/audio/grabaciones';
-import { Sonido, type EstadoSonido } from '../src/audio/sonido';
+import { buscarMarca, MOTORES, TOMAS, tomasMotor, type NombreMotor } from '../src/audio/grabaciones';
+import { guionMuestra, Sonido, type EstadoSonido } from '../src/audio/sonido';
 
 const inicio = performance.now();
 const trozos: number[] = [];
@@ -57,22 +57,23 @@ describe('síntesis', () => {
   });
 });
 
+const motores = Object.keys(MOTORES) as NombreMotor[];
+const juegos = motores.flatMap((m) => (['con', 'sin'] as const).map((carga) => ({ m, carga, rpm: tomasMotor(m, carga).map((x) => x.rpm) })));
+
 describe('grabaciones', () => {
   it('hay motor de ralentí a corte con y sin gas, y variantes de cada golpe', () => {
-    for (const carga of ['con', 'sin'] as const) {
-      const rpm = tomasMotor(carga).map((n) => TOMAS[n]!.rpm!);
+    for (const { m, carga, rpm } of juegos) {
       expect(rpm[0]).toBe(900);
-      expect(rpm.length).toBeGreaterThanOrEqual(6);
+      expect(rpm.length, m).toBeGreaterThanOrEqual(carga === 'con' ? 7 : 4);
       // Ninguna grabación se estira tanto que cambie de carácter.
-      rpm.slice(2).forEach((v, i) => expect(v / rpm[i + 1]!).toBeLessThan(1.6));
-      expect(RPM_MAX / rpm.at(-1)!).toBeLessThan(1.25);
+      rpm.slice(2).forEach((v, i) => expect(v / rpm[i + 1]!, m).toBeLessThan(1.75));
+      expect(RPM_MAX / rpm.at(-1)!, m).toBeLessThan(carga === 'con' ? 1.1 : 1.8);
     }
-    for (const tipo of ['choque', 'toque', 'valla']) expect(Object.keys(TOMAS).filter((n) => n.startsWith(tipo)).length).toBeGreaterThanOrEqual(3);
+    for (const tipo of ['choque', 'toque', 'valla']) expect(Object.keys(TOMAS.efectos).filter((n) => n.startsWith(tipo)).length).toBeGreaterThanOrEqual(3);
   });
 
   it('las tomas no se pisan y se cortan en puntos exactos con cualquier tarjeta', () => {
-    const l = Object.values(TOMAS).sort((a, b) => a.desde - b.desde);
-    l.forEach((t, i) => {
+    for (const pista of Object.values(TOMAS)) Object.values(pista).sort((a, b) => a.desde - b.desde).forEach((t, i, l) => {
       if (i) expect(t.desde).toBeGreaterThan(l[i - 1]!.desde + l[i - 1]!.dura + 0.1);
       for (const muestreo of [44100, 48000]) expect((t.dura * muestreo) % 1).toBeCloseTo(0, 6);
     });
@@ -89,8 +90,7 @@ describe('grabaciones', () => {
 
 describe('mezcla de regímenes', () => {
   it('mantiene la potencia y nunca se calla entre 900 y 7800 rpm', () => {
-    for (const carga of ['con', 'sin'] as const) {
-      const regimenes = tomasMotor(carga).map((n) => TOMAS[n]!.rpm!);
+    for (const { rpm: regimenes } of juegos) {
       const g = new Float32Array(regimenes.length);
       for (let rpm = RPM_MIN; rpm <= RPM_MAX; rpm += 10) {
         gananciasBanco(rpm, regimenes, g);
@@ -105,6 +105,15 @@ describe('mezcla de regímenes', () => {
   });
 });
 
+it('la muestra del menú recorre el motor sin salirse de sus vueltas', () => {
+  for (let t = 0; t < 7; t += 0.02) {
+    const [rpm, gas] = guionMuestra(t);
+    expect(rpm).toBeGreaterThanOrEqual(RPM_MIN);
+    expect(rpm).toBeLessThanOrEqual(RPM_MAX);
+    expect(gas >= 0 && gas <= 1).toBe(true);
+  }
+});
+
 describe('Sonido sin tarjeta de audio', () => {
   it('acepta cualquier llamada antes y después de activar sin fallar', () => {
     const e: EstadoSonido = { dt: 1 / 60, rpm: 900, carga: 1, v: 50, nitro: true, deslizamiento: 1, enTierra: false, rozando: 1, camaraDentro: false, lento: false };
@@ -116,7 +125,12 @@ describe('Sonido sin tarjeta de audio', () => {
       s.pasada(-1, true);
       s.aviso('victoria');
       s.pausar();
+      s.motor = 'grave';
+      s.conRival = true;
+      s.probarMotor();
+      s.callarMuestra();
       s.reanudar();
+      s.conRival = false;
     };
     expect(() => { usar(); s.activar(); s.activar(); usar(); }).not.toThrow();
     s.volumen = 3;

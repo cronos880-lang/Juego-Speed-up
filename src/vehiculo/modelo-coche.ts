@@ -4,14 +4,29 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mancha, pintar, unir } from '../nucleo/geometria';
 import { COCHE } from '../datos/ajustes';
 import deportivo from '../recursos/deportivo.glb?url';
+import rival from '../recursos/rival.glb?url';
 
-/** El modelo tiene los ejes algo adelantados respecto al centro del coche. */
-const CENTRO = -0.17;
-const RADIO = 0.36;
+/** Lo que cambia de un deportivo a otro. */
+interface Ficha {
+  color: number;
+  /** Cuánto hay que mover el modelo para que quede centrado: sus ejes no están a la misma distancia. */
+  centro: number;
+  radio: number;
+  /** Altura de los pilotos y salidas de escape. */
+  pilotos: number;
+  escapes: { x: number[]; y: number; z: number };
+}
+export const COCHES = {
+  jugador: { color: 0xd01212, centro: -0.17, radio: 0.36, pilotos: 0.84, escapes: { x: [-0.13, 0, 0.13], y: 0.31, z: 2.1 } },
+  rival: { color: 0x0a8fb8, centro: 0, radio: 0.33, pilotos: 0.72, escapes: { x: [-0.5, -0.4, 0.4, 0.5], y: 0.27, z: 2.12 } },
+} satisfies Record<string, Ficha>;
 
-export async function cargarModelo(): Promise<THREE.Group> {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(deportivo);
-  return scene;
+export interface Modelos { jugador: THREE.Group; rival: THREE.Group }
+
+export async function cargarModelos(): Promise<Modelos> {
+  const abrir = async (url: string) => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene;
+  const [a, b] = await Promise.all([abrir(deportivo), abrir(rival)]);
+  return { jugador: a, rival: b };
 }
 
 /** Piloto sencillo: casco, visera, torso y brazos hasta el volante. */
@@ -37,10 +52,10 @@ export class ModeloCoche {
   /** Luz de los faros en el suelo. Va aparte: no se inclina con el coche. */
   readonly haz: THREE.Mesh;
 
-  constructor(modelo: THREE.Group) {
+  constructor(modelo: THREE.Group, private readonly ficha: Ficha) {
     const liso = (color: number, roughness: number, metalness: number, lados: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: lados });
     const materiales: Record<string, THREE.Material> = {
-      pintura: new THREE.MeshPhysicalMaterial({ color: 0xd01212, roughness: 0.36, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04 }),
+      pintura: new THREE.MeshPhysicalMaterial({ color: ficha.color, roughness: 0.36, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04 }),
       cristal: new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.04, metalness: 0.4, transparent: true, opacity: 0.55 }),
       pilotos: this.luzTrasera,
       freno: this.luzFreno,
@@ -68,30 +83,30 @@ export class ModeloCoche {
       if (!rueda) throw new Error(`Al modelo le falta la pieza ${nombre}`);
       const eje = new THREE.Group();
       eje.position.copy(rueda.position);
-      eje.position.z += CENTRO;
+      eje.position.z += ficha.centro;
       rueda.position.set(0, 0, 0);
       eje.add(rueda);
       this.grupo.add(eje);
       this.ruedas[i] = rueda;
       this.ejes[i] = eje;
     }
-    modelo.position.z = CENTRO;
+    modelo.position.z = ficha.centro;
     this.cuerpo.add(modelo);
 
     const conductor = new THREE.Mesh(piloto(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }));
-    conductor.position.set(-0.35, 0, CENTRO);
+    conductor.position.set(-0.35, 0, ficha.centro);
     this.cuerpo.add(conductor);
 
     this.brillo = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({
       map: mancha('rgba(255,40,20,.45)', 'rgba(255,20,10,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
-    this.brillo.position.set(0, 0.84, 2.16);
+    this.brillo.position.set(0, ficha.pilotos, 2.24);
     this.cuerpo.add(this.brillo);
 
-    for (const x of [-0.13, 0, 0.13]) {
+    for (const x of ficha.escapes.x) {
       const g = new THREE.ConeGeometry(0.06, 1, 10, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
       const llama = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4aa8ff).multiplyScalar(2.4), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-      llama.position.set(x, 0.31, 2.1);
+      llama.position.set(x, ficha.escapes.y, ficha.escapes.z);
       this.cuerpo.add(llama);
       this.llamas.push(llama);
     }
@@ -114,9 +129,9 @@ export class ModeloCoche {
     const direccion = -e.giro * 0.38 * (1 - rapidez * 0.6) + e.derrape * 0.75;
     for (const [i, eje] of this.ejes.entries()) {
       // Las ruedas siguen en el suelo aunque la carrocería suba, baje o se incline.
-      eje.position.y = RADIO + e.hundimiento[i]!;
+      eje.position.y = this.ficha.radio + e.hundimiento[i]!;
       if (i < 2) eje.rotation.y = direccion;
-      if (i < 2 || !e.bloqueadas) this.ruedas[i]!.rotation.x -= (v / RADIO) * dt;
+      if (i < 2 || !e.bloqueadas) this.ruedas[i]!.rotation.x -= (v / this.ficha.radio) * dt;
     }
 
     this.luzTrasera.emissiveIntensity = e.freno ? 9 : 1.6;

@@ -1,4 +1,4 @@
-"""Prepara src/recursos/sonidos.mp3 y su índice a partir de grabaciones reales CC0 de Freesound.
+"""Prepara los sonidos del juego (golpes y un archivo por motor) y su índice a partir de grabaciones reales CC0 de Freesound.
 
 Uso: python3 herramientas/preparar-sonido.py CARPETA_CON_LOS_MP3 [CARPETA_DE_SALIDA]
 La carpeta contiene las grabaciones con su número como nombre (457560.mp3…); la lista está en docs/CREDITOS.md.
@@ -16,8 +16,6 @@ SR = 48000
 ORIGEN = Path(sys.argv[1])
 SALIDA = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent.parent / 'src/recursos'
 azar = np.random.default_rng(7)
-# Vueltas por cada Hz del tono principal: 7800 rpm son 325 Hz.
-RPM_POR_HZ = 24
 
 
 def cargar(n, a=0.0, b=999.0):
@@ -97,7 +95,7 @@ def envolvente(y):
     return centros, np.array([10 * np.log10(Y[(f > c / 1.42) & (f < c * 1.42)].sum() + 1e-9) for c in centros])
 
 
-def igualar(bucles, carga):
+def igualar(bucles, carga, pecho, aire, aspereza):
     """Quita las diferencias de color entre regímenes (ecos del sitio donde se grabó) y da cuerpo.
 
     Se trabaja sobre el espectro del bucle entero, así que sigue cerrando sin salto."""
@@ -106,12 +104,12 @@ def igualar(bucles, carga):
         Y = np.fft.rfft(y); f = np.fft.rfftfreq(len(y), 1 / SR).clip(1); centros, _ = envolvente(y)
         db = np.interp(np.log2(f), np.log2(centros), np.clip((media - e) * .6, -9, 9))
         # Pecho: las medias órdenes que quedan por debajo del tono principal.
-        db += 7 * (1 + np.tanh((np.log2(.72 * hz / f)) * 5)) / 2 + 3.5 * np.exp(-(np.log2(f / 105) / .8) ** 2)
-        # La toma con gas está algo lejos y apagada: se le devuelve el aire.
-        db += 6 * (1 + np.tanh(np.log2(f / 2600) * 2)) / 2 if carga else -2.5 * np.exp(-(np.log2(f / 2100) / .7) ** 2)
+        db += pecho * (1 + np.tanh((np.log2(.72 * hz / f)) * 5)) / 2 + 3.5 * np.exp(-(np.log2(f / 105) / .8) ** 2)
+        # A las tomas lejanas y apagadas se les devuelve el aire.
+        db += aire * (1 + np.tanh(np.log2(f / 2600) * 2)) / 2 if carga else -2.5 * np.exp(-(np.log2(f / 2100) / .7) ** 2)
         db -= 10 * np.log10(1 + (32 / f) ** 6) + 10 * np.log10(1 + (f / (8000 if carga else 4500)) ** 2)
         z = np.fft.irfft(Y * 10 ** (db / 20), len(y)); z /= nivel(z)
-        if carga: z = np.tanh(z * .6)  # un poco de aspereza, como un escape cargado
+        if carga: z = np.tanh(z * aspereza)  # un poco de aspereza, como un escape cargado
         salida.append(z / nivel(z))
     return salida
 
@@ -140,26 +138,64 @@ def anadir(nombre, x, bucle=False, **mas):
     clips.append((nombre, x, bucle, mas))
 
 
-# --- Motor -------------------------------------------------------------------
+# --- Motores -----------------------------------------------------------------
 ar10 = [(1, 1), (2, 1), (3, .6), (.6, .4), (.4, .4)]
 ar8 = [(1, 1), (2, .7), (3, .5), (4, .4)]
-gas = cargar('457560', .8, 3.6); cgas = fase(gas, 60, 345, ar10)
+arv = [(1, 1), (2, .6), (1.5, .5), (.5, .3), (3, .3)]
+CON = [1900, 2400, 3000, 3700, 4500, 5400, 6400, 7500]
+SIN = [1900, 3000, 3700, 4500, 5400, 6400]
+
+
+def sin_zumbido(x, f):
+    """Quita un pitido fijo del sitio donde se grabó."""
+    for k in (1, 2, 3): x = S.sosfiltfilt(S.butter(2, [f * k - 2.5, f * k + 2.5], 'bandstop', fs=SR, output='sos'), x)
+    return x
+
+
+# Cada motor: vueltas por Hz del tono principal, periodos de un ciclo completo y tramos (carga, toma, desde, hasta,
+# tono mínimo y máximo, armónicos, regímenes que salen de él). El color va en pecho, aire y aspereza.
+MOTORES = {
+    'deportivo': dict(por_hz=14, pecho=4, aire=2, aspereza=.55, ralenti=(.95, 75), tramos=[
+        ('con', '370278', 7.95, 9.0, 95, 320, arv, 8, CON[:3]),
+        ('con', '370278', 141.6, 147.15, 170, 600, arv, 8, CON[3:]),
+        ('sin', '370278', 140.05, 141.1, 130, 260, arv, 8, [1900, 3000]),
+        ('sin', '370278', 147.55, 150.1, 330, 560, arv, 8, [4500, 5400, 6400])]),
+    'grave': dict(por_hz=34, pecho=4, aire=3, aspereza=.7, ralenti=(.8, 60), tramos=[
+        ('con', '585215', 8.0, 9.75, 55, 235, arv, 4, CON),
+        ('sin', '505321', 3.95, 5.8, 95, 190, ar8, 4, SIN)]),
+    'agudo': dict(por_hz=24, pecho=7, aire=6, aspereza=.6, ralenti=(1, 85), tramos=[
+        ('con', '457560', .8, 3.6, 60, 345, ar10, 5, CON),
+        ('sin', '241083', 18.6, 25.8, 60, 110, ar8, 4, [1900]),
+        ('sin', '241083', 8.62, 9.95, 60, 310, ar8, 4, SIN[1:])]),
+}
 ral = cargar('857147', 6, 18)
-suelto = cargar('241083', 8.62, 9.95); csuelto = fase(suelto, 60, 310, ar8)
-quieto = cargar('241083', 18.6, 25.8); cquieto = fase(quieto, 60, 110, ar8)
-TOMAS = [('con', gas, cgas, 5, [(1900, .3), (2400, .2), (3000, .12), (3700, .12), (4500, .12), (5400, .12), (6400, .12), (7500, .12)]),
-         ('sin', quieto, cquieto, 4, [(1900, .1)]),
-         ('sin', suelto, csuelto, 4, [(3000, .2), (3700, .16), (4500, .16), (5400, .16), (6400, .16)])]
-for tipo in ('con', 'sin'):
-    hechos = []
-    for carga, x, c, ciclo, regimenes in TOMAS:
-        for rpm, margen in regimenes if carga == tipo else []:
-            y, real, d = tejer(x, c, ciclo, rpm / RPM_POR_HZ, 2.4 if carga == 'con' else 1.8, margen)
-            hechos.append((y, real, rpm)); print(f'{carga} {rpm}: {real:.1f} Hz, {d} ciclos distintos')
-    for z, (_, real, rpm) in zip(igualar([h[:2] for h in hechos], tipo == 'con'), hechos):
-        anadir(f'{tipo}{rpm}', z, True, rpm=round(real * RPM_POR_HZ, 2))
-r = bucle_ruido(realce(filtro(filtro(ral, 'high', 38), 'low', 3500, 1), 85, .8, 4)[:int(4.4 * SR)])
-anadir('ralenti', r / nivel(r), True, rpm=900)
+
+
+def hacer_motor(nombre):
+    m = MOTORES[nombre]; hechos = {'con': [], 'sin': []}
+    for carga, toma, a, b, f0, f1, armonicos, ciclo, regimenes in m['tramos']:
+        x = cargar(toma, a, b)
+        if toma == '585215': x = sin_zumbido(x, 84.6)
+        c = fase(x, f0, f1, armonicos); f = np.gradient(c) * SR
+        for rpm in regimenes:
+            hz = rpm / m['por_hz']
+            # Si la toma no llega a ese régimen, se usa el más cercano que tenga y se estira.
+            fuente = float(np.clip(hz, np.percentile(f, 4), np.percentile(f, 96))); margen = .1
+            while margen < .4 and np.ptp(c[np.abs(np.log(f / fuente)) < margen]) < ciclo * 14: margen += .02
+            # Dos regímenes no pueden salir del mismo sitio: sobraría uno.
+            if any(abs(np.log(fuente / q[1])) < .1 for q in hechos[carga]): continue
+            y, real, d = tejer(x, c, ciclo, fuente, 3 if carga == 'con' else 2.4, margen)
+            hechos[carga].append((y, real, real * m['por_hz'])); print(f'{nombre} {carga} {rpm} [{f.min():.0f}-{f.max():.0f}]: {real:.1f} Hz (pide {hz:.0f}), {d} ciclos, margen {margen:.2f}')
+    clips = []
+    for carga, h in hechos.items():
+        for i, (z, (_, _, rpm)) in enumerate(zip(igualar([q[:2] for q in h], carga == 'con', m['pecho'], m['aire'], m['aspereza']), h)):
+            clips.append((f'{carga}{i}', z, True, dict(rpm=round(rpm, 2))))
+    ritmo, tono = m['ralenti']; n = np.arange(int(len(ral) * ritmo)) / ritmo
+    y = np.interp(n, np.arange(len(ral)), ral)
+    r = bucle_ruido(realce(filtro(filtro(y, 'high', 38), 'low', 3500, 1), tono, .8, 4)[:int(4.4 * SR)])
+    clips.append(('ralenti', r / nivel(r), True, dict(rpm=900)))
+    return clips
+
 
 # --- Golpes ------------------------------------------------------------------
 for i, (n, a, b, baja) in enumerate([('675911', 2.835, 3.66, .5), ('675911', 3.685, 4.9, .8), ('426021', 1.385, 3.2, .8), ('675907', 6.84, 8.1, .7)]):
@@ -175,20 +211,28 @@ for i, (n, a, b) in enumerate([('385935', .19, .47), ('797835', .3, .62)]):
 r = bucle_ruido(filtro(filtro(cargar('385939', .3, 4.0), 'high', 90), 'low', 5000, 1))
 anadir('roce', r / nivel(r), True)
 
-# --- Una sola pista: chasquido de referencia, y cada bucle con sus vecinos para que el corte sea limpio -----
-G = int(.1 * SR); trozos = [np.zeros(SR // 10)]; trozos[0][SR // 20] = .9; pos = SR // 10; indice = {}
-for nombre, x, bucle, mas in clips:
-    if bucle:
-        x = x * .16 / nivel(x); tope = np.abs(x).max()
-        if tope > .95: x = np.tanh(x / .95) * .95
-        y = np.concatenate([x[-G:], x, x[:G]])
-    else:
-        L = int(np.ceil(len(x) / 480)) * 480; x = np.pad(x, (0, L - len(x))); y = np.concatenate([np.zeros(G), x, np.zeros(G)])
-    # Segundos desde el chasquido.
-    indice[nombre] = {'desde': round((pos + G - SR // 20) / SR, 5), 'dura': round(len(x) / SR, 5), **mas}
-    trozos.append(y); pos += len(y)
-pista = np.concatenate(trozos).astype(np.float32)
+# --- Cada pista: chasquido de referencia, y cada bucle con sus vecinos para que el corte sea limpio -----
+G = int(.1 * SR)
+
+
+def escribir(archivo, clips):
+    trozos = [np.zeros(SR // 10)]; trozos[0][SR // 20] = .9; pos = SR // 10; indice = {}
+    for nombre, x, bucle, mas in clips:
+        if bucle:
+            x = x * .16 / nivel(x); tope = np.abs(x).max()
+            if tope > .95: x = np.tanh(x / .95) * .95
+            y = np.concatenate([x[-G:], x, x[:G]])
+        else:
+            L = int(np.ceil(len(x) / 480)) * 480; x = np.pad(x, (0, L - len(x))); y = np.concatenate([np.zeros(G), x, np.zeros(G)])
+        # Segundos desde el chasquido.
+        indice[nombre] = {'desde': round((pos + G - SR // 20) / SR, 5), 'dura': round(len(x) / SR, 5), **mas}
+        trozos.append(y); pos += len(y)
+    pista = np.concatenate(trozos).astype(np.float32)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '96k', '-map_metadata', '-1', SALIDA / archivo], input=pista.tobytes(), check=True)
+    print(f'{archivo}: {len(pista) / SR:.1f} s, {(SALIDA / archivo).stat().st_size // 1024} KB, {len(indice)} sonidos')
+    return indice
+
+
 SALIDA.mkdir(parents=True, exist_ok=True)
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '96k', '-map_metadata', '-1', SALIDA / 'sonidos.mp3'], input=pista.tobytes(), check=True)
-(SALIDA / 'sonidos.json').write_text(json.dumps(indice, indent=1) + '\n')
-print(f'{len(pista) / SR:.1f} s, {(SALIDA / "sonidos.mp3").stat().st_size // 1024} KB, {len(indice)} sonidos')
+todo = {'efectos': escribir('sonidos.mp3', clips), **{m: escribir(f'motor-{m}.mp3', hacer_motor(m)) for m in MOTORES}}
+(SALIDA / 'sonidos.json').write_text(json.dumps(todo, indent=1) + '\n')

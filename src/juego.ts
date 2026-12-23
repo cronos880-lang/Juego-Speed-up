@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Sonido } from './audio/sonido';
+import { Sonido, type SonidoRival } from './audio/sonido';
 import { Atardecer } from './ambiente/atardecer';
 import { Camara } from './camara/camara';
 import { Carretera } from './carretera/carretera';
@@ -12,24 +12,25 @@ import { Marcadores } from './interfaz/marcadores';
 import { Menu } from './interfaz/menu';
 import { orientacion } from './fisica/mundo';
 import { Bucle } from './nucleo/bucle';
-import { cargar, guardar } from './nucleo/memoria';
+import { guardar, type Guardado } from './nucleo/memoria';
 import { Pantalla, type Calidad } from './nucleo/pantalla';
 import { limitar, mezclar } from './nucleo/util';
 import { materialSombra, VistaTrafico } from './trafico/modelos';
-import { ModeloCoche } from './vehiculo/modelo-coche';
+import { COCHES, ModeloCoche, type Modelos } from './vehiculo/modelo-coche';
+import type { Coche } from './vehiculo/coche';
+import { Oponente } from './rivales/modelo-rival';
 
 type Modo = 'inicio' | 'jugando' | 'pausa' | 'fin';
 
 /** Une la partida con lo que se ve y con el teclado. */
 export class Juego {
-  partida = new Partida(Date.now());
+  partida: Partida;
   modo: Modo = 'inicio';
   /** Permite que las pruebas en el navegador conduzcan por el jugador. */
   conductor: ((p: Partida) => Entrada) | null = null;
   readonly pantalla: Pantalla;
   readonly camara = new Camara();
   private readonly escena = new THREE.Scene();
-  private readonly datos = cargar();
   private readonly sonido = new Sonido();
   private readonly teclado = new Teclado((a) => this.accion(a));
   private readonly marcadores = new Marcadores();
@@ -37,6 +38,7 @@ export class Juego {
   private readonly bucle = new Bucle(PASO_FISICA);
   private readonly carretera = new Carretera();
   private readonly coche: ModeloCoche;
+  private readonly oponente: Oponente;
   private readonly sombra = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 6.6).rotateX(-Math.PI / 2), materialSombra());
   private readonly trafico: VistaTrafico;
   private readonly efectos = new Efectos();
@@ -54,14 +56,17 @@ export class Juego {
   private readonly giro = new THREE.Quaternion();
   private readonly giroPrevio = new THREE.Quaternion();
 
-  constructor(contenedor: HTMLElement, modelo: THREE.Group, trafico: THREE.Group) {
+  constructor(contenedor: HTMLElement, coches: Modelos, trafico: THREE.Group, private readonly datos: Guardado) {
+    this.partida = new Partida(Date.now(), datos.modo);
     this.trafico = new VistaTrafico(trafico);
-    this.coche = new ModeloCoche(modelo);
+    this.coche = new ModeloCoche(coches.jugador, COCHES.jugador);
+    this.oponente = new Oponente(coches.rival);
     const ambiente = new Atardecer(this.escena);
     this.sombra.position.y = 0.02;
-    this.escena.add(this.carretera.grupo, this.coche.grupo, this.coche.haz, this.sombra, this.trafico.grupo, this.efectos.grupo);
+    this.escena.add(this.carretera.grupo, this.coche.grupo, this.coche.haz, this.sombra, this.trafico.grupo, this.oponente.grupo, this.efectos.grupo);
     this.camara.efectos = this.datos.efectos;
     this.sonido.volumen = this.datos.volumen;
+    this.sonido.motor = this.datos.motor;
     this.pantalla = new Pantalla(contenedor, this.escena, this.camara.camara, ambiente.sol);
     this.menu = new Menu({
       jugar: () => { if (!this.listo) return; if (this.modo === 'pausa') this.continuar(); else this.empezar(); },
@@ -74,6 +79,9 @@ export class Juego {
         this.sonido.volumen = v;
         guardar(this.datos);
       },
+      modo: (m) => { this.datos.modo = m; guardar(this.datos); },
+      motor: (m) => { this.datos.motor = this.sonido.motor = m; guardar(this.datos); this.sonido.probarMotor(); },
+      oir: () => this.sonido.probarMotor(),
     }, this.datos);
     window.addEventListener('blur', () => this.pausar());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pausar(); });
@@ -86,7 +94,7 @@ export class Juego {
     this.pintar(0, 1);
     await this.pantalla.precargar();
     this.listo = true;
-    this.menu.inicio(this.datos.record, this.pantalla.grafica);
+    this.menu.inicio(this.pantalla.grafica);
     await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
   }
 
@@ -121,7 +129,8 @@ export class Juego {
 
   private empezar() {
     this.partida.liberar();
-    this.partida = new Partida((Math.random() * 2 ** 32) >>> 0);
+    this.partida = new Partida((Math.random() * 2 ** 32) >>> 0, this.datos.modo);
+    this.marcadores.preparar(this.partida);
     this.marcha = 1;
     this.cuenta = 0;
     this.camara.colocar(this.partida.coche.x);
@@ -137,6 +146,7 @@ export class Juego {
     this.teclado.centrar();
     this.teclado.jugando = true;
     this.menu.ocultar();
+    this.sonido.conRival = this.partida.rival !== null;
     this.sonido.activar();
     this.sonido.reanudar();
     this.marcadores.mostrar(true);
@@ -197,7 +207,7 @@ export class Juego {
   private atenderSucesos() {
     const c = this.partida.coche;
     for (const s of this.partida.recogerSucesos()) {
-      this.marcadores.suceso(s);
+      this.marcadores.suceso(s, this.partida);
       if (s.tipo === 'toque' || s.tipo === 'valla') {
         this.camara.sacudir(Math.min(0.25 + s.fuerza * 0.04, 0.8));
         // La cámara tarda en enterarse del golpe: se va hacia el lado del que viene.
@@ -217,15 +227,20 @@ export class Juego {
         this.sonido.pasada(s.lado, s.contrario);
       } else if (s.tipo === 'control' || s.tipo === 'adelante') {
         this.sonido.aviso(s.tipo);
+      } else if (s.tipo === 'rivalChoque') {
+        const r = this.partida.rival!.coche;
+        if (Math.abs(r.s - c.s) < 220) this.efectos.explosionHumo(r.x, r.s + 1.5);
+        if (Math.abs(r.s - c.s) < 60) this.sonido.golpe('toque', 25, Math.sign(r.x - c.x));
       } else if (s.tipo === 'fin') {
-        this.sonido.aviso('fin');
-        this.marcadores.anunciar(s.motivo === 'tiempo' ? '¡Tiempo!' : 'Sin reintentos', true);
+        const gana = s.motivo === 'meta' && this.partida.puesto === 1;
+        this.sonido.aviso(gana ? 'victoria' : 'fin');
+        this.marcadores.anunciar({ tiempo: '¡Tiempo!', reintentos: 'Sin reintentos', meta: gana ? '¡Has ganado!' : 'Segundo', perdida: 'Carrera perdida' }[s.motivo], !gana);
       }
     }
   }
 
   private guardarRecord() {
-    if (this.partida.distancia <= this.datos.record) return;
+    if (this.partida.modo !== 'tiempo' || this.partida.distancia <= this.datos.record) return;
     this.datos.record = this.partida.distancia;
     guardar(this.datos);
   }
@@ -236,9 +251,15 @@ export class Juego {
     this.teclado.jugando = false;
     this.teclado.centrar();
     this.guardarRecord();
-    const nuevo = this.partida.distancia > this.recordInicial;
+    const p = this.partida;
+    let nuevo = p.modo === 'tiempo' && p.distancia > this.recordInicial;
+    if (p.motivo === 'meta' && p.puesto === 1 && (!this.datos.mejorTiempo || p.tiempoJugado < this.datos.mejorTiempo)) {
+      nuevo = true;
+      this.datos.mejorTiempo = p.tiempoJugado;
+      guardar(this.datos);
+    }
     this.marcadores.mostrar(false);
-    this.menu.fin(this.partida, this.datos.record, nuevo);
+    this.menu.fin(p, nuevo);
   }
 
   private pintar(dt: number, alfa: number) {
@@ -254,8 +275,9 @@ export class Juego {
     const avanceChoque = chocando ? Math.max(0.001, 1 - p.espera / CARRERA.duracionChoque) : 0;
     const e = p.estado === 'corriendo' ? this.entrada : ENTRADA_NULA;
 
-    this.carretera.actualizar(s, p.siguienteControl, this.reloj);
+    this.carretera.actualizar(s, p.arco, p.modo === 'carrera', this.reloj);
     this.trafico.actualizar(p.trafico, s, alfa);
+    this.oponente.actualizar(p.rival, s, alfa, dt, this.reloj, p.estado === 'salida');
     const angulo = orientacion(b);
     const g = this.coche.grupo;
     g.position.set(x, y, 0);
@@ -281,6 +303,11 @@ export class Juego {
     });
   }
 
+  private oirRival(r: Coche, c: Coche): SonidoRival {
+    const ds = r.s - c.s;
+    return { rpm: r.motor.rpm, carga: r.motor.carga, ds, dx: r.x - c.x, acercamiento: -Math.sign(ds) * (r.v - c.v) * Math.min(Math.abs(ds) / 6, 1) };
+  }
+
   private sonar(dt: number) {
     const p = this.partida;
     const c = p.coche;
@@ -295,6 +322,7 @@ export class Juego {
     this.sonido.actualizar({
       dt, rpm, carga, v: c.v, nitro: c.nitroActivo, deslizamiento: c.enTierra ? 0 : c.deslizamiento, enTierra: c.enTierra,
       rozando: c.rozando * limitar(Math.abs(c.v) / 12, 0, 1), camaraDentro: this.camara.dentro, lento: p.estado === 'choque',
+      ...(p.rival ? { rival: this.oirRival(p.rival.coche, c) } : {}),
     });
   }
 }

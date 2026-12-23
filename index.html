@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Speed-up: conducción arcade en 3D. Esquiva el tráfico, arriesga y llega lo más lejos posible.">
+<meta name="description" content="Speed-up: conducción arcade en 3D. Gana la carrera a tu rival o llega lo más lejos posible contra el tiempo.">
 <meta name="theme-color" content="#1a1430">
 <title>Speed-up</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231a1430'/><path d='M6 23l6-14h4l-4 14zM15 23l6-14h5l-6 14z' fill='%23ff6a2b'/></svg>">
@@ -14,9 +14,9 @@
 
 <section id="marcadores" aria-label="Marcadores" hidden>
   <div class="arriba">
-    <div class="dato"><span class="rotulo">Distancia</span><b id="distancia">0,00</b><small>km</small></div>
+    <div class="dato"><span class="rotulo" id="rotuloDistancia">Distancia</span><b id="distancia">0,00</b><small>km</small></div>
     <div class="reloj"><b id="tiempo">0,0</b><div class="control"><i id="avance"></i></div><span id="falta" class="rotulo"></span></div>
-    <div class="dato derecha"><span class="rotulo">Reintentos</span><span id="reintentos" class="puntos"></span></div>
+    <div class="dato derecha"><span class="rotulo" id="rotuloDerecha">Reintentos</span><span id="reintentos" class="puntos"></span><b id="crono" hidden></b></div>
   </div>
   <div id="aviso" role="status"></div>
   <div id="cuenta"></div>
@@ -33,6 +33,11 @@
     <h1 id="titulo">Speed<em>-up</em></h1>
     <p id="texto" aria-live="polite">Cargando…</p>
     <dl id="resultado" hidden></dl>
+    <fieldset id="modos">
+      <legend class="oculto">Modo de juego</legend>
+      <label><input type="radio" name="modo" value="carrera"><b>Carrera</b><span>6 km contra un rival</span></label>
+      <label><input type="radio" name="modo" value="tiempo"><b>Contra el tiempo</b><span>Llega lo más lejos posible</span></label>
+    </fieldset>
     <div class="botones">
       <button id="jugar" class="principal" disabled>Jugar</button>
       <button id="reiniciar" hidden>Empezar de nuevo</button>
@@ -50,6 +55,7 @@
     </div>
     <div class="opciones">
       <label>Gráficos <select id="calidad"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+      <span class="grupo"><label>Motor <select id="motor"></select></label><button id="oir" type="button" class="pequeno">Oír</button></span>
       <label>Sonido <input type="range" id="volumen" min="0" max="100" step="5"></label>
       <label><input type="checkbox" id="efectos"> Efectos de cámara</label>
       <span id="grafica"></span>

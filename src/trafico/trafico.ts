@@ -3,18 +3,29 @@ import { CARRETERA, TRAFICO } from '../datos/ajustes';
 import { limitar, mezclar } from '../nucleo/util';
 import { diferencia, girado, GRUPOS, leerPose, orientacion, verticalidad, type Cuerpo, type Mundo, type Pose } from '../fisica/mundo';
 
-export type Modelo = 'turismo' | 'furgoneta' | 'camion';
+export type Modelo = 'mazda6' | 'claseE' | 'golf2' | 'm3' | 'z280' | 'dmc' | 'brougham' | 'deville' | 'sprinter' | 'camion' | 'trailer';
 
-export const MODELOS: Record<Modelo, { semiLargo: number; semiAncho: number }> = {
-  turismo: { semiLargo: 2.4, semiAncho: 0.92 },
-  furgoneta: { semiLargo: 2.92, semiAncho: 1.0 },
-  camion: { semiLargo: 6.9, semiAncho: 1.24 },
+interface Ficha { semiLargo: number; semiAncho: number; masa: number; alto: number; centro: number; /** De cada cien vehículos, cuántos son así. */ parte: number; pesado?: boolean }
+export const MODELOS: Readonly<Record<Modelo, Readonly<Ficha>>> = {
+  mazda6: { semiLargo: 2.4, semiAncho: 0.92, masa: 1250, alto: 1.4, centro: 0.45, parte: 13 },
+  claseE: { semiLargo: 2.43, semiAncho: 0.93, masa: 1500, alto: 1.4, centro: 0.45, parte: 12 },
+  golf2: { semiLargo: 2, semiAncho: 0.84, masa: 950, alto: 1.4, centro: 0.45, parte: 13 },
+  m3: { semiLargo: 2.25, semiAncho: 0.9, masa: 1400, alto: 1.35, centro: 0.43, parte: 11 },
+  z280: { semiLargo: 2.21, semiAncho: 0.86, masa: 1150, alto: 1.3, centro: 0.42, parte: 6 },
+  dmc: { semiLargo: 2.13, semiAncho: 0.95, masa: 1250, alto: 1.2, centro: 0.4, parte: 5 },
+  brougham: { semiLargo: 2.8, semiAncho: 0.97, masa: 1900, alto: 1.4, centro: 0.47, parte: 8 },
+  deville: { semiLargo: 2.85, semiAncho: 0.98, masa: 2050, alto: 1.4, centro: 0.47, parte: 4 },
+  sprinter: { semiLargo: 2.92, semiAncho: 1.0, masa: 2000, alto: 2.5, centro: 0.6, parte: 15 },
+  camion: { semiLargo: 6.9, semiAncho: 1.24, masa: 9000, alto: 4.0, centro: 0.9, parte: 7, pesado: true },
+  trailer: { semiLargo: 7.52, semiAncho: 1.27, masa: 11000, alto: 3.8, centro: 0.9, parte: 6, pesado: true },
 };
-const FISICO: Record<Modelo, { masa: number; alto: number; centro: number }> = {
-  turismo: { masa: 1250, alto: 1.4, centro: 0.45 },
-  furgoneta: { masa: 2000, alto: 2.5, centro: 0.6 },
-  camion: { masa: 9000, alto: 4.0, centro: 0.9 },
-};
+const NOMBRES = Object.keys(MODELOS) as Modelo[];
+
+/** Elige modelo según lo habitual que es cada uno. `a` va de 0 a 1. */
+export function elegirModelo(a: number): Modelo {
+  let resto = a * NOMBRES.reduce((s, n) => s + MODELOS[n].parte, 0);
+  return NOMBRES.find((n) => (resto -= MODELOS[n].parte) < 0) ?? 'mazda6';
+}
 /** Solo tienen cuerpo físico los vehículos que podrían tocar al jugador o ser alcanzados por otro. */
 const CERCA = 62;
 const LEJOS = 85;
@@ -75,13 +86,15 @@ export class Trafico {
   }
 
   /** Decide qué hace cada conductor. El movimiento de los que tienen cuerpo llega después, en `leer`. */
-  mover(jugador: Referencia, dt: number) {
-    for (const sentido of [1, -1] as const) this.moverSentido(sentido, jugador, dt);
+  mover(jugador: Referencia, dt: number, rivales: readonly Referencia[] = []) {
+    const corredores = [jugador, ...rivales];
+    for (const sentido of [1, -1] as const) this.moverSentido(sentido, corredores, dt);
     this.vehiculos = this.vehiculos.filter((t) => {
       const d = t.s - jugador.s;
       const queda = d > -TRAFICO.detras - 60 && d < TRAFICO.alcance + 150;
-      if (!queda || (t.fisico && Math.abs(d) > LEJOS)) this.soltarCuerpo(t);
-      if (queda && !t.fisico && Math.abs(d) < CERCA) this.darCuerpo(t);
+      const cerca = Math.min(...corredores.map((c) => Math.abs(t.s - c.s)));
+      if (!queda || (t.fisico && cerca > LEJOS)) this.soltarCuerpo(t);
+      if (queda && !t.fisico && cerca < CERCA) this.darCuerpo(t);
       if (t.fisico) this.gobernar(t, t.fisico, dt);
       return queda;
     });
@@ -128,7 +141,7 @@ export class Trafico {
     f.cuerpo.setGravityScale(1, true);
   }
 
-  masa(t: Vehiculo) { return FISICO[t.modelo].masa; }
+  masa(t: Vehiculo) { return MODELOS[t.modelo].masa; }
 
   /** Un vehículo sólido choca físicamente con el jugador. Si no, solo cuentan las reglas de roce. */
   hacerSolido(t: Vehiculo, si: boolean) {
@@ -138,7 +151,7 @@ export class Trafico {
   }
 
   private darCuerpo(t: Vehiculo) {
-    const m = FISICO[t.modelo];
+    const m = MODELOS[t.modelo];
     const { cuerpo, forma } = this.mundo.crearCaja({
       s: t.s, x: t.x, masa: m.masa, semiAncho: t.semiAncho * 0.98, semiLargo: t.semiLargo, bajo: 0.03, alto: m.alto, centro: m.centro, roce: 0.3, grupos: GRUPOS.libre,
     });
@@ -195,7 +208,7 @@ export class Trafico {
     f.vxPrevista = vx;
   }
 
-  private moverSentido(sentido: 1 | -1, jugador: Referencia, dt: number) {
+  private moverSentido(sentido: 1 | -1, corredores: readonly Referencia[], dt: number) {
     // Del primero al último según su marcha.
     const fila = this.vehiculos.filter((t) => t.sentido === sentido).sort((a, b) => (b.s - a.s) * sentido);
     let delante: Vehiculo | undefined;
@@ -205,10 +218,10 @@ export class Trafico {
         const libre = (delante.s - t.s) * sentido - delante.semiLargo - t.semiLargo;
         if (libre < 45) objetivo = Math.min(objetivo, delante.v + (libre - TRAFICO.huecoMinimo - 3) * 0.35);
       }
-      // Si tiene al jugador delante y en su carril, frena.
-      const hastaJugador = (jugador.s - t.s) * sentido - t.semiLargo - 2.2;
-      if (hastaJugador > -2 && hastaJugador < 60 && Math.abs(jugador.x - t.x) < 2.3) {
-        objetivo = Math.min(objetivo, jugador.v * sentido + (hastaJugador - 8) * 0.5);
+      // Si tiene a un corredor delante y en su carril, frena.
+      for (const c of corredores) {
+        const hasta = (c.s - t.s) * sentido - t.semiLargo - 2.2;
+        if (hasta > -2 && hasta < 60 && Math.abs(c.x - t.x) < 2.3) objetivo = Math.min(objetivo, c.v * sentido + (hasta - 8) * 0.5);
       }
       objetivo = Math.max(0, objetivo);
       if (t.fisico?.averiado) t.vDeseada = objetivo = 0;
@@ -242,19 +255,19 @@ export class Trafico {
     const densidad = mezclar(1.25, 0.72, limitar(s / 12000, 0, 1));
     const base = sentido === 1 ? mezclar(48, 125, this.azar()) : mezclar(65, 170, this.azar());
     // El mínimo cubre dos camiones seguidos.
-    return Math.max(base * densidad, TRAFICO.huecoMinimo + 13);
+    return Math.max(base * densidad, TRAFICO.huecoMinimo + 15);
   }
 
   private crear(sentido: 1 | -1, s: number): Vehiculo {
-    const a = this.azar();
-    const modelo: Modelo = a < 0.68 ? 'turismo' : a < 0.86 ? 'furgoneta' : 'camion';
+    const modelo = elegirModelo(this.azar());
+    const { pesado, semiLargo, semiAncho } = MODELOS[modelo];
     const carriles = sentido === 1 ? CARRETERA.carrilesPropios : CARRETERA.carrilesContrarios;
     // Los camiones van por el carril exterior.
-    const carril = modelo === 'camion' || this.azar() < 0.5 ? 1 : 0;
-    const vDeseada = (modelo === 'camion' ? mezclar(74, 86, this.azar()) : mezclar(84, 108, this.azar())) / 3.6;
+    const carril = pesado || this.azar() < 0.5 ? 1 : 0;
+    const vDeseada = (pesado ? mezclar(74, 86, this.azar()) : mezclar(84, 108, this.azar())) / 3.6;
     return {
       id: this.siguienteId++, modelo, sentido, s, sPrevia: s, x: carriles[carril]!,
-      v: vDeseada, vDeseada, color: Math.floor(this.azar() * 1024), ...MODELOS[modelo],
+      v: vDeseada, vDeseada, color: Math.floor(this.azar() * 1024), semiLargo, semiAncho,
     };
   }
 }

@@ -1,5 +1,5 @@
 import type { Partida, Suceso } from '../carrera/partida';
-import { CARRERA, COCHE } from '../datos/ajustes';
+import { CARRERA, COCHE, DUELO } from '../datos/ajustes';
 import { limitar } from '../nucleo/util';
 
 export function buscar<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -10,6 +10,13 @@ export function buscar<T extends HTMLElement = HTMLElement>(id: string): T {
 
 export const numero = (n: number, decimales = 0) =>
   n.toLocaleString('es-ES', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+
+/** Minutos, segundos y centésimas. */
+export function crono(s: number) {
+  const c = Math.floor(s * 100 + 1e-6);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${Math.floor(c / 6000)}:${dos(Math.floor(c / 100) % 60)},${dos(c % 100)}`;
+}
 
 export class Marcadores {
   private readonly raiz = buscar('marcadores');
@@ -35,13 +42,8 @@ export class Marcadores {
 
   actualizar(p: Partida) {
     const c = p.coche;
-    this.escribir('distancia', numero(Math.max(0, c.s) / 1000, 2));
-    // Se redondea hacia arriba: 0,0 solo aparece cuando de verdad se acaba.
-    this.escribir('tiempo', numero(Math.ceil(p.tiempo * 10 - 1e-6) / 10, 1));
-    this.reloj.classList.toggle('poco', p.tiempo < 8 && p.estado === 'corriendo');
-    const falta = p.siguienteControl - c.s;
-    this.escribir('falta', `Control a ${numero(Math.max(0, Math.ceil(falta / 10) * 10))} m`);
-    buscar('avance').style.transform = `scaleX(${limitar(1 - falta / CARRERA.distanciaControl, 0, 1)})`;
+    if (p.rival) this.duelo(p, p.rival.coche.s - c.s);
+    else this.contraTiempo(p);
     this.escribir('velocidad', numero(Math.abs(c.v) * 3.6));
     this.escribir('marcha', p.estado === 'corriendo' && c.v < -0.5 ? 'R' : p.estado === 'salida' ? 'N' : String(c.motor.marcha));
     buscar('aguja').style.strokeDasharray = `${limitar(Math.abs(c.v) / COCHE.velocidadNitro, 0, 1) * 100} 100`;
@@ -49,17 +51,51 @@ export class Marcadores {
     buscar('barra').classList.toggle('lleno', c.nitro > 0.98);
     this.cuadro.classList.toggle('nitrando', c.nitroActivo);
     this.velo.style.opacity = c.nitroActivo ? '1' : '0';
-    const quedan = `${p.reintentos}`;
-    if (this.escritos.get('reintentos') !== quedan) {
-      this.escritos.set('reintentos', quedan);
-      this.reintentos.replaceChildren(...Array.from({ length: CARRERA.reintentos }, (_, i) => {
-        const e = document.createElement('i');
-        if (i >= p.reintentos) e.className = 'gastado';
-        return e;
-      }));
-      this.reintentos.setAttribute('aria-label', quedan);
-    }
     this.escribir('cuenta', p.estado === 'salida' ? String(Math.max(1, Math.ceil(p.espera))) : '');
+  }
+
+  /** Deja los marcadores como pide cada modo. */
+  preparar(p: Partida) {
+    const duelo = p.rival !== null;
+    this.escribir('rotuloDistancia', duelo ? 'Hasta la meta' : 'Distancia');
+    this.escribir('rotuloDerecha', duelo ? 'Tiempo' : 'Reintentos');
+    this.reintentos.hidden = duelo;
+    buscar('crono').hidden = !duelo;
+    this.reloj.classList.remove('poco', 'segundo');
+  }
+
+  private contraTiempo(p: Partida) {
+    const { s } = p.coche;
+    this.escribir('distancia', numero(Math.max(0, s) / 1000, 2));
+    // Se redondea hacia arriba: 0,0 solo aparece cuando de verdad se acaba.
+    this.escribir('tiempo', numero(Math.ceil(p.tiempo * 10 - 1e-6) / 10, 1));
+    this.reloj.classList.toggle('poco', p.tiempo < 8 && p.estado === 'corriendo');
+    const falta = p.siguienteControl - s;
+    this.escribir('falta', `Control a ${numero(Math.max(0, Math.ceil(falta / 10) * 10))} m`);
+    buscar('avance').style.transform = `scaleX(${limitar(1 - falta / CARRERA.distanciaControl, 0, 1)})`;
+    const quedan = `${p.reintentos}`;
+    if (this.escritos.get('reintentos') === quedan) return;
+    this.escritos.set('reintentos', quedan);
+    this.reintentos.replaceChildren(...Array.from({ length: CARRERA.reintentos }, (_, i) => {
+      const e = document.createElement('i');
+      if (i >= p.reintentos) e.className = 'gastado';
+      return e;
+    }));
+    this.reintentos.setAttribute('aria-label', quedan);
+  }
+
+  /** `d`: metros que lleva de ventaja el rival; negativo si va detrás. */
+  private duelo(p: Partida, d: number) {
+    const { s } = p.coche;
+    this.escribir('distancia', numero(Math.max(0, DUELO.meta - s) / 1000, 2));
+    this.escribir('tiempo', `${p.puesto}.º`);
+    this.reloj.classList.toggle('segundo', p.puesto === 2);
+    const { margen } = p;
+    const metros = numero(Math.round(Math.abs(d)));
+    this.escribir('falta', margen !== null ? `El rival ha llegado: te quedan ${numero(Math.ceil(margen))} s`
+      : Math.abs(d) < 5 ? 'Vais a la par' : d > 0 ? `Rival a ${metros} m` : `Le sacas ${metros} m`);
+    buscar('avance').style.transform = `scaleX(${limitar(s / DUELO.meta, 0, 1)})`;
+    this.escribir('crono', crono(p.tiempoJugado));
   }
 
   medir(dt: number, tamano: string) {
@@ -78,13 +114,17 @@ export class Marcadores {
     this.aviso.classList.add('ver');
   }
 
-  suceso(s: Suceso) {
+  suceso(s: Suceso, p: Partida) {
     switch (s.tipo) {
       case 'adelante': this.anunciar('¡Adelante!'); break;
       case 'control': this.anunciar(`Control ${s.numero}: +${numero(s.tiempo, s.tiempo % 1 ? 1 : 0)} s`); break;
-      case 'roce': this.anunciar(`${s.contrario ? '¡Por los pelos!' : 'Pasada al límite:'} +${numero(s.tiempo, 1)} s y nitro`); break;
+      case 'roce': this.anunciar(s.tiempo ? `${s.contrario ? '¡Por los pelos!' : 'Pasada al límite:'} +${numero(s.tiempo, 1)} s y nitro`
+        : s.contrario ? '¡Por los pelos! Más nitro' : 'Pasada al límite: más nitro'); break;
       case 'choque': this.anunciar('Choque', true); break;
-      case 'reaparicion': this.anunciar('Vuelves al último control', true); break;
+      case 'reaparicion': this.anunciar(!p.rival ? 'Vuelves al último control' : p.puesto === 1 ? '¡Sigues primero!' : '¡A por él!', !p.rival); break;
+      case 'puesto': this.anunciar(s.puesto === 1 ? '¡Vas primero!' : 'Te ha adelantado', s.puesto !== 1); break;
+      case 'rivalChoque': this.anunciar('¡El rival se ha estrellado!'); break;
+      case 'rivalMeta': this.anunciar('El rival ha llegado a la meta', true); break;
       default: break;
     }
   }

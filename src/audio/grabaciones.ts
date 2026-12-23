@@ -1,20 +1,32 @@
 import indice from '../recursos/sonidos.json';
-import pistaUrl from '../recursos/sonidos.mp3?url';
+import efectosUrl from '../recursos/sonidos.mp3?url';
+import deportivoUrl from '../recursos/motor-deportivo.mp3?url';
+import graveUrl from '../recursos/motor-grave.mp3?url';
+import agudoUrl from '../recursos/motor-agudo.mp3?url';
 
 /** Un sonido dentro de la pista: segundos desde el chasquido de referencia. Los del motor llevan sus vueltas. */
 export interface Toma { desde: number; dura: number; rpm?: number }
 
-export const TOMAS: Readonly<Record<string, Toma>> = indice;
-export const RALENTI = 'ralenti';
+type Tomas = Readonly<Record<string, Toma>>;
+const PISTAS = { efectos: efectosUrl, deportivo: deportivoUrl, grave: graveUrl, agudo: agudoUrl };
+export type Pista = keyof typeof PISTAS;
+export const TOMAS: Readonly<Record<Pista, Tomas>> = indice;
+
+/** Motores que se pueden elegir en el menú. */
+export const MOTORES = { deportivo: 'V8 deportivo', grave: 'V8 grave', agudo: 'V10 agudo' } as const;
+export type NombreMotor = keyof typeof MOTORES;
+export const esMotor = (x: unknown): x is NombreMotor => typeof x === 'string' && Object.hasOwn(MOTORES, x);
 
 /** Bucles de motor de menos a más vueltas; el ralentí sirve para los dos juegos. */
-export const tomasMotor = (carga: 'con' | 'sin') => Object.keys(TOMAS)
-  .filter((n) => n === RALENTI || (n.startsWith(carga) && TOMAS[n]!.rpm))
-  .sort((a, b) => TOMAS[a]!.rpm! - TOMAS[b]!.rpm!);
+export const tomasMotor = (motor: NombreMotor, carga: 'con' | 'sin') => Object.entries(TOMAS[motor])
+  .filter(([n]) => n === 'ralenti' || n.startsWith(carga))
+  .map(([nombre, t]) => ({ nombre, rpm: t.rpm! }))
+  .sort((a, b) => a.rpm - b.rpm);
+
+export interface Bucle { bufer: AudioBuffer; rpm: number }
+export interface Motor { con: Bucle[]; sin: Bucle[] }
 
 export interface Grabaciones {
-  conCarga: { bufer: AudioBuffer; rpm: number }[];
-  sinCarga: { bufer: AudioBuffer; rpm: number }[];
   choques: AudioBuffer[];
   toques: AudioBuffer[];
   vallas: AudioBuffer[];
@@ -23,19 +35,21 @@ export interface Grabaciones {
   roce: AudioBuffer;
 }
 
-let pedida: Promise<ArrayBuffer> | undefined;
+const pedidas = new Map<Pista, Promise<ArrayBuffer>>();
 
-async function descargar() {
-  const r = await fetch(pistaUrl);
-  if (!r.ok) throw new Error(`sonidos: ${r.status}`);
+async function descargar(p: Pista) {
+  const r = await fetch(PISTAS[p]);
+  if (!r.ok) throw new Error(`${p}: ${r.status}`);
   return r.arrayBuffer();
 }
 
-/** Baja la pista una sola vez; si falla, la siguiente llamada lo vuelve a intentar. */
-export function pedirPista() {
+/** Baja cada pista una sola vez; si falla, la siguiente llamada lo vuelve a intentar. */
+export function pedirPista(p: Pista) {
+  let pedida = pedidas.get(p);
   if (!pedida) {
-    pedida = descargar();
-    pedida.catch(() => { pedida = undefined; });
+    pedida = descargar(p);
+    pedidas.set(p, pedida);
+    pedida.catch(() => pedidas.delete(p));
   }
   return pedida;
 }
@@ -51,22 +65,31 @@ export function buscarMarca(x: Float32Array, muestreo: number) {
   return mejor;
 }
 
-export async function cargarGrabaciones(ctx: BaseAudioContext): Promise<Grabaciones> {
+async function abrir(ctx: BaseAudioContext, p: Pista) {
   // La copia es necesaria: al descomprimir, el navegador se queda con los datos.
-  const pista = await ctx.decodeAudioData((await pedirPista()).slice(0));
+  const pista = await ctx.decodeAudioData((await pedirPista(p)).slice(0));
   const x = pista.getChannelData(0);
   const marca = buscarMarca(x, pista.sampleRate);
-  const cortar = (nombre: string) => {
-    const { desde, dura } = TOMAS[nombre]!;
+  return (nombre: string) => {
+    const { desde, dura } = TOMAS[p][nombre]!;
     const a = marca + Math.round(desde * pista.sampleRate);
     const b = ctx.createBuffer(1, Math.round(dura * pista.sampleRate), pista.sampleRate);
     b.copyToChannel(x.subarray(a, a + b.length), 0);
     return b;
   };
-  const variantes = (tipo: string) => Object.keys(TOMAS).filter((n) => new RegExp(`^${tipo}\\d$`).test(n)).map(cortar);
-  const motor = (carga: 'con' | 'sin') => tomasMotor(carga).map((n) => ({ bufer: cortar(n), rpm: TOMAS[n]!.rpm! }));
+}
+
+export async function cargarMotor(ctx: BaseAudioContext, motor: NombreMotor): Promise<Motor> {
+  const cortar = await abrir(ctx, motor);
+  const ralenti = cortar('ralenti');
+  const juego = (carga: 'con' | 'sin') => tomasMotor(motor, carga).map(({ nombre, rpm }) => ({ bufer: nombre === 'ralenti' ? ralenti : cortar(nombre), rpm }));
+  return { con: juego('con'), sin: juego('sin') };
+}
+
+export async function cargarGrabaciones(ctx: BaseAudioContext): Promise<Grabaciones> {
+  const cortar = await abrir(ctx, 'efectos');
+  const variantes = (tipo: string) => Object.keys(TOMAS.efectos).filter((n) => new RegExp(`^${tipo}\\d$`).test(n)).map(cortar);
   return {
-    conCarga: motor('con'), sinCarga: motor('sin'),
     choques: variantes('choque'), toques: variantes('toque'), vallas: variantes('valla'),
     cristales: variantes('cristal'), petardeos: variantes('petardeo'), roce: cortar('roce'),
   };

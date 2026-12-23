@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CARRERA, CARRETERA } from '../datos/ajustes';
+import { CARRETERA } from '../datos/ajustes';
 import { caja, lienzo, mancha, pintar, textura, unir } from '../nucleo/geometria';
 import type { Calidad } from '../nucleo/pantalla';
 import { crearAzar, crearRuido, limitar, modulo } from '../nucleo/util';
@@ -316,6 +316,28 @@ class Fila {
   }
 }
 
+/** Rótulos del arco: naranja para los controles y a cuadros para la meta. */
+function crearCarteles() {
+  const pintarCartel = (fondo: string, tinta: string, texto: string, cuadros: boolean) => {
+    const ctx = lienzo(1024, 64);
+    ctx.fillStyle = fondo;
+    ctx.fillRect(0, 0, 1024, 64);
+    if (cuadros) {
+      ctx.fillStyle = '#14141a';
+      for (let x = 0; x < 64; x++) for (let y = 0; y < 4; y++) if ((x + y) % 2) ctx.fillRect(x * 16, y * 16, 16, 16);
+      ctx.fillRect(400, 0, 224, 64);
+    }
+    ctx.fillStyle = tinta;
+    ctx.font = 'italic 700 50px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const x of cuadros ? [512] : [205, 512, 819]) ctx.fillText(texto, x, 34);
+    return textura(ctx);
+  };
+  const control = pintarCartel('#ff5a1f', '#fff', 'CONTROL', false);
+  return { control, meta: pintarCartel('#f4f4f4', '#fff', 'META', true), material: new THREE.MeshBasicMaterial({ map: control }) };
+}
+
 export class Carretera {
   readonly grupo = new THREE.Group();
   private readonly asfalto: THREE.Mesh;
@@ -324,6 +346,7 @@ export class Carretera {
   private readonly arcenes: THREE.Texture;
   private readonly filas: Fila[] = [];
   private readonly arco: THREE.Group;
+  private readonly cartel: { control: THREE.Texture; meta: THREE.Texture; material: THREE.MeshBasicMaterial };
   /** Decorado que solo se dibuja en Media y Alta, o solo en Alta. */
   private readonly extras: { fila: Fila; desde: Calidad }[] = [];
 
@@ -363,6 +386,7 @@ export class Carretera {
     this.grupo.add(this.mar);
     this.crearFilas();
     this.crearExtras();
+    this.cartel = crearCarteles();
     this.arco = this.crearArco();
     this.grupo.add(this.arco);
   }
@@ -518,15 +542,7 @@ export class Carretera {
       pintar(caja(0.5, 7.4, 0.5, -v, 3.7, 0), 0x2b2d38), pintar(caja(0.5, 7.4, 0.5, v, 3.7, 0), 0x2b2d38),
       pintar(caja(v * 2, 1.5, 0.4, 0, 6.9, 0), 0x1d1f29),
     ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4 })));
-    const ctx = lienzo(1024, 64);
-    ctx.fillStyle = '#ff5a1f';
-    ctx.fillRect(0, 0, 1024, 64);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'italic 700 50px "Barlow Condensed", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const x of [205, 512, 819]) ctx.fillText('CONTROL', x, 34);
-    const cartel = new THREE.Mesh(new THREE.PlaneGeometry(v * 2 - 1, 1.3), new THREE.MeshBasicMaterial({ map: textura(ctx) }));
+    const cartel = new THREE.Mesh(new THREE.PlaneGeometry(v * 2 - 1, 1.3), this.cartel.material);
     cartel.position.set(0, 6.9, 0.22);
     const linea = new THREE.Mesh(new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a35 }));
     linea.position.y = 0.015;
@@ -534,7 +550,8 @@ export class Carretera {
     return g;
   }
 
-  actualizar(s: number, siguienteControl: number, tiempo: number) {
+  /** `arco`: dónde está el control o la meta que se ve. */
+  actualizar(s: number, arco: number, meta: boolean, tiempo: number) {
     this.asfalto.position.z = -(DELANTE - DETRAS) / 2 + modulo(s, TRAMO);
     this.terreno.position.z = modulo(s, TRAMO_TERRENO);
     const normal = (this.mar.material as THREE.MeshStandardMaterial).normalMap!;
@@ -542,10 +559,9 @@ export class Carretera {
     this.arcenes.offset.y = modulo(s / 4, 1);
     for (const f of this.filas) f.actualizar(s);
     for (const { fila } of this.extras) if (fila.malla.visible) fila.actualizar(s);
-    // Si aún se ve el control recién pasado o el siguiente, se dibuja el más cercano por delante.
-    const d = siguienteControl - s;
-    const anterior = d - CARRERA.distanciaControl;
-    this.arco.position.z = anterior > -14 && siguienteControl > CARRERA.distanciaControl ? -anterior : -d;
-    this.arco.visible = d < DELANTE || anterior > -14;
+    const d = arco - s;
+    this.arco.position.z = -d;
+    this.arco.visible = d < DELANTE && d > -60;
+    this.cartel.material.map = meta ? this.cartel.meta : this.cartel.control;
   }
 }

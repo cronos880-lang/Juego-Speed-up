@@ -9,19 +9,21 @@ import { buscar } from './interfaz/marcadores';
 import { Juego } from './juego';
 import { actualizar, VERSION } from './nucleo/version';
 import { cargarTrafico } from './trafico/modelos';
-import { cargarModelo } from './vehiculo/modelo-coche';
+import { cargarModelos } from './vehiculo/modelo-coche';
+import { cargar } from './nucleo/memoria';
 
 const AVISO = 'No se han podido iniciar los gráficos 3D. Usa Chrome o Edge actualizado y comprueba que la aceleración por hardware está activada en los ajustes del navegador.';
 
 async function arrancar() {
   buscar('version').textContent = `Versión ${VERSION}`;
   if (await actualizar()) return;
+  const datos = cargar();
   // Se va bajando mientras tanto; si falla, el juego funciona igual y lo reintenta al jugar.
-  pedirPista().catch(() => undefined);
+  for (const p of ['efectos', datos.motor] as const) pedirPista(p).catch(() => undefined);
   // El cartel de los controles se dibuja con esta letra: hay que esperar a que cargue.
   await document.fonts.load('italic 700 50px "Barlow Condensed"').catch(() => undefined);
-  const [modelo, trafico] = await Promise.all([cargarModelo(), cargarTrafico(), prepararFisica()]);
-  const juego = new Juego(buscar('escena'), modelo, trafico);
+  const [coches, trafico] = await Promise.all([cargarModelos(), cargarTrafico(), prepararFisica()]);
+  const juego = new Juego(buscar('escena'), coches, trafico, datos);
   if (new URLSearchParams(location.search).has('prueba')) Object.assign(window, { juego });
   await juego.iniciar();
 }

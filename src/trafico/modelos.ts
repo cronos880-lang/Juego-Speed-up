@@ -5,16 +5,21 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { caja, mancha, pintar, unir } from '../nucleo/geometria';
 import { orientacion } from '../fisica/mundo';
 import { mezclar } from '../nucleo/util';
-import { MODELOS, type Trafico, type Vehiculo } from './trafico';
+import { MODELOS, type Modelo, type Trafico, type Vehiculo } from './trafico';
 import trafico from '../recursos/trafico.glb?url';
 
 const MAXIMO = 40;
 const UNO = new THREE.Vector3(1, 1, 1);
-const COLORES = [0xd8dade, 0x9aa0a8, 0x2e323c, 0x24406e, 0x7d1f22, 0xe6e2d6, 0x3f5a4a, 0xb58a3a].map((c) => new THREE.Color(c));
-
-/** Los dos turismos se reparten a partes iguales; no cambia nada en cómo se mueven. */
-type Aspecto = 'mazda6' | 'claseE' | 'sprinter' | 'camion';
-const ASPECTOS: Aspecto[] = ['mazda6', 'claseE', 'sprinter', 'camion'];
+const paleta = (...c: number[]) => c.map((x) => new THREE.Color(x));
+const COLORES = paleta(0xd8dade, 0x9aa0a8, 0x2e323c, 0x24406e, 0x7d1f22, 0xe6e2d6, 0x3f5a4a, 0xb58a3a, 0x5c6f86, 0x4a2430, 0xc9c2b0);
+const VIVOS = paleta(0xd9480f, 0xe0a010, 0x1d5fa8, 0xa81c1c, 0xe8e8ea, 0x2f7a4f, 0x23262e);
+/** Los modelos con personalidad llevan los colores que les pegan. */
+const PALETAS: Partial<Record<Modelo, THREE.Color[]>> = {
+  golf2: VIVOS, m3: VIVOS, z280: VIVOS,
+  brougham: paleta(0x4a1218, 0x1c1f28, 0xc9bfa5, 0x24364f, 0x8d8f94), deville: paleta(0x7fa9b0, 0xd9cdb0, 0x5a1a20, 0x2c3a52, 0xb9c4a4),
+  trailer: paleta(0x9c1c1c, 0x1d4f94, 0xe3e3e5, 0xd9760f, 0x1f5a3c, 0x23262e),
+};
+const ASPECTOS = Object.keys(MODELOS) as Modelo[];
 /** A partir de esta distancia basta con la versión ligera del modelo. */
 const DETALLE = { entra: 40, sale: 47 };
 
@@ -53,7 +58,7 @@ interface Lote { cerca: THREE.InstancedMesh; lejos: THREE.InstancedMesh }
 
 export class VistaTrafico {
   readonly grupo = new THREE.Group();
-  private readonly lotes: Record<Aspecto, Lote>;
+  private readonly lotes: Record<Modelo, Lote>;
   private readonly luces: THREE.InstancedMesh;
   private readonly faros: THREE.InstancedMesh;
   private readonly sombras: THREE.InstancedMesh;
@@ -73,7 +78,7 @@ export class VistaTrafico {
       this.grupo.add(x);
       return x;
     };
-    const lote = (aspecto: Aspecto): Lote => {
+    const lote = (aspecto: Modelo): Lote => {
       const pieza = (nivel: string) => {
         const o = modelos.getObjectByName(`${aspecto}-${nivel}`);
         if (!(o instanceof THREE.Mesh)) throw new Error(`Falta el modelo ${aspecto}-${nivel}`);
@@ -89,7 +94,7 @@ export class VistaTrafico {
       for (const x of [r.cerca, r.lejos]) x.setColorAt(0, COLORES[0]!);
       return r;
     };
-    this.lotes = Object.fromEntries(ASPECTOS.map((a) => [a, lote(a)])) as Record<Aspecto, Lote>;
+    this.lotes = Object.fromEntries(ASPECTOS.map((a) => [a, lote(a)])) as Record<Modelo, Lote>;
     this.luces = instancias(lucesCamion(), new THREE.MeshBasicMaterial({ vertexColors: true }));
     this.sombras = instancias(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), materialSombra());
     this.faros = instancias(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
@@ -109,7 +114,7 @@ export class VistaTrafico {
       const cerca = Math.abs(z) < (this.detallados.has(t) ? DETALLE.sale : DETALLE.entra);
       if (cerca) this.detallados.add(t);
       else this.detallados.delete(t);
-      const lote = this.lotes[aspecto(t)][cerca ? 'cerca' : 'lejos'];
+      const lote = this.lotes[t.modelo][cerca ? 'cerca' : 'lejos'];
       if (lote.count >= MAXIMO) continue;
       const i = lote.count++;
       let x = t.x;
@@ -125,7 +130,8 @@ export class VistaTrafico {
         this.m.makeRotationY(angulo).setPosition(x, 0, z);
       }
       lote.setMatrixAt(i, this.m);
-      lote.setColorAt(i, COLORES[t.color % COLORES.length]!);
+      const colores = PALETAS[t.modelo] ?? COLORES;
+      lote.setColorAt(i, colores[t.color % colores.length]!);
       if (t.modelo === 'camion') this.luces.setMatrixAt(this.luces.count++, this.m);
       if (sombras < MAXIMO) {
         this.m.makeScale(t.semiAncho * 2.7, 1, t.semiLargo * 2.45).premultiply(this.m2.makeRotationY(angulo)).setPosition(x, 0.018, z);
@@ -134,6 +140,9 @@ export class VistaTrafico {
       if (t.sentido === -1 && !f?.averiado) faros = this.ponerFaros(t, x, z, faros);
     }
     for (const a of ASPECTOS) for (const x of [this.lotes[a].cerca, this.lotes[a].lejos]) {
+      // Con tantos modelos, los que no están en pantalla no deben costar nada.
+      x.visible = x.count > 0;
+      if (!x.visible) continue;
       x.instanceMatrix.needsUpdate = true;
       if (x.instanceColor) x.instanceColor.needsUpdate = true;
     }
@@ -155,12 +164,6 @@ export class VistaTrafico {
     }
     return n;
   }
-}
-
-function aspecto(t: Vehiculo): Aspecto {
-  if (t.modelo === 'camion') return 'camion';
-  if (t.modelo === 'furgoneta') return 'sprinter';
-  return t.id % 2 ? 'mazda6' : 'claseE';
 }
 
 function enMetros(g: THREE.BufferGeometry, matriz: THREE.Matrix4): THREE.BufferGeometry {

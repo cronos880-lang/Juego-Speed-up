@@ -18,6 +18,7 @@ const dentro = (u, v, cajas) => cajas.some(([a, b, c, d]) => u > a && u < c && v
 
 /**
  * Cada pieza: parte de triángulos que se queda de cerca y de lejos, tamaño de su textura y cómo se pinta.
+ * Con `otras: null` se descartan las piezas que no estén en la lista.
  * `pixel` devuelve [r, g, b, tinte, rugosidad, luz]: tinte es cuánto toma del color de cada coche.
  */
 const VEHICULOS = {
@@ -74,6 +75,145 @@ const VEHICULOS = {
       return [r, g, b, 0, clara(r, g, b) > 0.4 ? 0.55 : 0.7, 0];
     } } },
   },
+  golf2: {
+    archivo: 'golf2.glb', eje: 'z', largo: 3.99, lado: 1024,
+    piezas: {
+      interior: { cerca: 0.3, lejos: 0.05, color: [22, 22, 25, 0, 0.8, 0] },
+      seats: { cerca: 0.12, lejos: 0.01, color: [24, 24, 27, 0, 0.85, 0] },
+      lights: { cerca: 1, lejos: 0.7, lado: 512, pixel: (r, g, b) => [r, g, b, 0, 0.2, rojo(r, g, b) ? 1 : gris(r, g, b) ? clara(r, g, b) * 0.4 : 0] },
+      metal: { cerca: 0.7, lejos: 0.2, color: [120, 122, 126, 0, 0.35, 0] },
+      mirror: { cerca: 1, lejos: 0, color: [150, 152, 156, 0, 0.1, 0] },
+      paint: { cerca: 0.95, lejos: 0.3, color: [205, 205, 205, 1, 0.36, 0] },
+      plastic: { cerca: 0.6, lejos: 0.09, color: [30, 30, 32, 0, 0.6, 0] },
+      window: { cerca: 1, lejos: 0.6, color: [12, 14, 17, 0, 0.06, 0] },
+      hoodcap: { cerca: 0.6, lejos: 0.12, color: [140, 142, 146, 0, 0.4, 0] },
+      tire: { cerca: 0.55, lejos: 0.12, color: [13, 13, 14, 0, 0.9, 0] },
+    },
+  },
+  m3: {
+    archivo: 'm3.glb', eje: 'z', largo: 4.49, lado: 256, otras: null,
+    piezas: {
+      'Car_Paint_-_All_Colors': { cerca: 0.36, lejos: 0.07, color: [205, 205, 205, 1, 0.32, 0] },
+      'Glass_ext-tinted': { cerca: 0.7, lejos: 0.3, color: [11, 13, 16, 0, 0.06, 0] },
+      Window_Border: { cerca: 0.4, lejos: 0.05, color: [12, 12, 13, 0, 0.4, 0] },
+      Plastic_ext_gloss: { cerca: 0.03, lejos: 0.004, color: [14, 14, 15, 0, 0.4, 0] },
+      Plastic_ext_matt: { cerca: 0.3, lejos: 0.03, color: [16, 16, 17, 0, 0.7, 0] },
+      Metal_ext_rough: { cerca: 0.12, lejos: 0.02, color: [140, 142, 146, 0, 0.3, 0] },
+      Black_Diffuse: { cerca: 1, lejos: 0.6, color: [10, 10, 11, 0, 0.9, 0] },
+      Internals: { cerca: 0.6, lejos: 0.1, color: [10, 10, 11, 0, 0.9, 0] },
+      Headlight_Metal: { cerca: 0.12, lejos: 0.02, color: [175, 178, 184, 0, 0.2, 0.1] },
+      Headlamp_bulb: { cerca: 0.5, lejos: 0.3, color: [255, 246, 225, 0, 0.2, 0.7] },
+      'Glass_-_Clear_-_Ridged_-_UV': { cerca: 0.25, lejos: 0.1, color: [190, 190, 196, 0, 0.15, 0.08] },
+      'Metal_-_Chrome_-_Rough_0.003': { cerca: 0.08, lejos: 0.01, color: [165, 168, 174, 0, 0.15, 0] },
+      'Metal_-_Chrome_-_Rough_0.2': { cerca: 0.15, lejos: 0.02, color: [40, 40, 43, 0, 0.3, 0] },
+      Alu_ext: { cerca: 0.055, lejos: 0.012, color: [150, 153, 158, 0, 0.3, 0] },
+      'Glass_-_Red_-_Bump': { cerca: 0.12, lejos: 0.05, color: [190, 14, 8, 0, 0.2, 1] },
+      'Glass_ext-red': { cerca: 0.5, lejos: 0.2, color: [150, 10, 6, 0, 0.12, 0.8] },
+      'Glass_-_Red_-_Rough_0.4': { cerca: 0.5, lejos: 0.2, color: [190, 14, 8, 0, 0.2, 1] },
+      Leather_BK_glossy: { cerca: 0.12, lejos: 0.01, color: [22, 20, 20, 0, 0.7, 0] },
+      Brake_Disc: { cerca: 0.04, lejos: 0, color: [80, 80, 84, 0, 0.4, 0] },
+      'tire-low': { cerca: 0.14, lejos: 0.04, color: [13, 13, 14, 0, 0.9, 0] },
+    },
+  },
+  z280: {
+    archivo: 'z280.glb', eje: 'z', largo: 4.42, lado: 256, otras: null,
+    piezas: {
+      '280z_Brake_lamp': { cerca: 0.8, lejos: 0.3, color: [170, 12, 8, 0, 0.2, 1] },
+      '280z_CarPaint': { cerca: 0.7, lejos: 0.13, color: [205, 205, 205, 1, 0.32, 0] },
+      '280z_Reverse_lamp': { cerca: 1, lejos: 0.4, color: [170, 170, 176, 0, 0.2, 0] },
+      '280z_Carbon': { cerca: 0.5, lejos: 0.1, color: [16, 16, 18, 0, 0.35, 0] },
+      '280z_Windows': { cerca: 1, lejos: 0.4, color: [9, 11, 14, 0, 0.06, 0] },
+      '280z_Plastic': { cerca: 0.3, lejos: 0.03, color: [14, 14, 15, 0, 0.5, 0] },
+      '280z_Chrome': { cerca: 0.12, lejos: 0.02, color: [160, 162, 168, 0, 0.18, 0] },
+      '280z_Headlight_lamp': { cerca: 0.12, lejos: 0.05, color: [255, 244, 220, 0, 0.2, 0.7] },
+      '280z_Turnsignal_lamp': { cerca: 0.2, lejos: 0.05, color: [190, 100, 30, 0, 0.2, 0.1] },
+      '280z_Blackout': { cerca: 1, lejos: 0.3, color: [8, 8, 9, 0, 0.9, 0] },
+      SSR_Rim: { cerca: 0.07, lejos: 0.012, color: [46, 47, 50, 0, 0.35, 0] },
+      SSR_Tire: { cerca: 0.4, lejos: 0.1, color: [13, 13, 14, 0, 0.9, 0] },
+    },
+  },
+  dmc: {
+    archivo: 'dmc.glb', eje: 'z', largo: 4.27, lado: 256, otras: null,
+    // Acero sin pintar: no cambia de color.
+    piezas: {
+      Material: { cerca: 0.16, lejos: 0.03, color: [128, 130, 134, 0, 0.3, 0] },
+      'Material.006': { cerca: 0.3, lejos: 0.06, color: [18, 18, 20, 0, 0.7, 0] },
+      'Material.001': { cerca: 0.08, lejos: 0.015, color: [16, 16, 18, 0, 0.6, 0] },
+      'Material.002': { cerca: 0.15, lejos: 0.02, color: [48, 48, 51, 0, 0.5, 0] },
+      'Material.003': { cerca: 0.25, lejos: 0.04, color: [30, 27, 26, 0, 0.8, 0] },
+      'Material.011': { cerca: 0.3, lejos: 0.05, color: [180, 14, 8, 0, 0.2, 1] },
+      'Material.012': { cerca: 0.3, lejos: 0.05, color: [180, 14, 8, 0, 0.2, 1] },
+      'Material.013': { cerca: 0.1, lejos: 0.02, color: [150, 150, 156, 0, 0.2, 0] },
+      'Material.007': { cerca: 0.1, lejos: 0.02, color: [180, 14, 8, 0, 0.2, 1] },
+      Glass: { cerca: 0.6, lejos: 0.2, color: [9, 11, 14, 0, 0.06, 0] },
+      Light1: { cerca: 1, lejos: 1, color: [255, 244, 220, 0, 0.2, 0.7] },
+      'Material.015': { cerca: 1, lejos: 1, color: [220, 130, 40, 0, 0.2, 0.3] },
+      'Material.009': { cerca: 0.1, lejos: 0.015, color: [135, 137, 142, 0, 0.35, 0] },
+      'Material.010': { cerca: 0.15, lejos: 0.04, color: [13, 13, 14, 0, 0.9, 0] },
+    },
+  },
+  brougham: {
+    archivo: 'brougham.glb', eje: 'z', largo: 5.61, lado: 256, otras: null,
+    piezas: {
+      Paint: { cerca: 1, lejos: 0.4, color: [205, 205, 205, 1, 0.3, 0] },
+      Chrome: { cerca: 0.16, lejos: 0.022, color: [150, 152, 158, 0, 0.18, 0] },
+      Window: { cerca: 1, lejos: 0.6, color: [10, 12, 15, 0, 0.06, 0] },
+      Interior: { cerca: 0.14, lejos: 0.02, color: [46, 14, 14, 0, 0.8, 0] },
+      Black: { cerca: 0.1, lejos: 0, color: [14, 14, 15, 0, 0.8, 0] },
+      Front: { cerca: 0.6, lejos: 0.2, color: [58, 58, 62, 0, 0.35, 0] },
+      'Material.001': { cerca: 0.3, lejos: 0.05, color: [14, 14, 15, 0, 0.7, 0] },
+      Headlight_light: { cerca: 1, lejos: 0.5, color: [255, 244, 220, 0, 0.2, 0.7] },
+      Blink: { cerca: 1, lejos: 0.4, color: [210, 110, 25, 0, 0.2, 0.2] },
+      Brake: { cerca: 0.05, lejos: 0.02, color: [185, 12, 8, 0, 0.2, 1] },
+      'Plate.001': { cerca: 0.3, lejos: 0.1, color: [190, 190, 190, 0, 0.5, 0] },
+      EmblemWhite: { cerca: 0.5, lejos: 0.2, color: [205, 205, 200, 0, 0.6, 0] },
+      EmblemBlack: { cerca: 0.05, lejos: 0.008, color: [13, 13, 14, 0, 0.9, 0] },
+    },
+  },
+  deville: {
+    archivo: 'deville.glb', eje: 'z', largo: 5.7, lado: 256, otras: null,
+    piezas: {
+      car_colour: { cerca: 0.7, lejos: 0.12, color: [205, 205, 205, 1, 0.3, 0] },
+      silver: { cerca: 0.13, lejos: 0.02, color: [160, 162, 168, 0, 0.18, 0] },
+      tyre: { cerca: 0.08, lejos: 0.012, color: [13, 13, 14, 0, 0.8, 0] },
+      cloth: { cerca: 1, lejos: 0.4, color: [205, 200, 188, 0, 0.8, 0] },
+      TAILIGHT: { cerca: 1, lejos: 0.4, color: [185, 12, 8, 0, 0.2, 1] },
+      head_light: { cerca: 0.3, lejos: 0.08, color: [255, 244, 220, 0, 0.2, 0.6] },
+      glass: { cerca: 1, lejos: 0.4, color: [10, 12, 15, 0, 0.06, 0] },
+      plate: { cerca: 1, lejos: 0.4, color: [14, 14, 15, 0, 0.6, 0] },
+      material_0: { cerca: 0.1, lejos: 0.03, color: [255, 244, 220, 0, 0.2, 0.6] },
+      TYRE_SDE: { cerca: 1, lejos: 0.4, color: [205, 205, 200, 0, 0.6, 0] },
+    },
+  },
+  trailer: {
+    archivo: 'trailer/scene.gltf', eje: 'z', ancho: 2.55, lado: 512, holgura: 0.1,
+    piezas: {
+      // El remolque naranja con rótulos pasa a blanco liso; la cabina, a gris para poder pintarla.
+      semiside_sub: { cerca: 1, lejos: 1, lado: 256, pixel: (r, g, b, u) => { const l = (u * 26) % 1 < 0.14 ? 158 : 205; return [l, l, l + 3, 0, 0.5, 0]; } },
+      semifront_sub: { cerca: 1, lejos: 1, color: [196, 197, 200, 0, 0.5, 0] },
+      semiback_sub: { cerca: 1, lejos: 1, lado: 128, pixel: (r, g, b, u) => { const l = Math.abs(u - 0.5) < 0.012 || Math.abs(u - 0.26) < 0.01 || Math.abs(u - 0.74) < 0.01 ? 95 : 196; return [l, l, l + 3, 0, 0.5, 0]; } },
+      semitrrf_sub: { cerca: 1, lejos: 1, color: [200, 201, 204, 0, 0.55, 0] },
+      semigrill_sub: { cerca: 1, lejos: 1, lado: 64, pixel: (r, g, b, u, v) => { const l = v < 0.84 && v > 0.1 && u > 0.05 && u < 0.95 && Math.floor(v * 44) % 2 ? 40 : 165; return [l, l, l + 4, 0, 0.2, 0]; } },
+      semibump_sub: { cerca: 1, lejos: 1, color: [46, 47, 50, 0, 0.35, 0] },
+      semiltr_sub: { cerca: 1, lejos: 1, lado: 64, pixel: (r, g, b) => [r, g, b, 0, 0.2, clara(r, g, b) * 0.9] },
+      semiltf_sub: { cerca: 1, lejos: 1, lado: 64, pixel: (r, g, b) => [r, g, b, 0, 0.2, clara(r, g, b) * 0.9] },
+      semiwin_sub: { cerca: 1, lejos: 1, lado: 64, pixel: (r) => (r > 100 ? [205, 205, 205, 1, 0.34, 0] : [10, 12, 15, 0, 0.06, 0]) },
+      semisideb_sub: { cerca: 1, lejos: 1, color: [205, 205, 205, 1, 0.34, 0] },
+      semisidecb_sub: { cerca: 1, lejos: 1, lado: 64, pixel: (r, g, b, u, v) => (v > 0.62 && r < 100 ? [10, 12, 15, 0, 0.06, 0] : [205, 205, 205, 1, 0.34, 0]) },
+      semisidec2_sub: { cerca: 1, lejos: 1, lado: 64, pixel: (r, g, b, u, v) => (v > 0.62 && r < 100 ? [10, 12, 15, 0, 0.06, 0] : [205, 205, 205, 1, 0.34, 0]) },
+      semicabb2_sub: { cerca: 1, lejos: 1, color: [205, 205, 205, 1, 0.34, 0] },
+      semiblack_sub: { cerca: 1, lejos: 0.4, color: [17, 17, 19, 0, 0.7, 0] },
+      semiplate_sub: { cerca: 1, lejos: 0.5, color: [170, 170, 172, 0, 0.5, 0] },
+      semitaillt_sub: { cerca: 1, lejos: 1, color: [190, 12, 8, 0, 0.2, 1] },
+      semitrb_sub: { cerca: 0.6, lejos: 0.09, lado: 256, pixel: (r, g, b) => [r, g, b, 0, 0.7, 0] },
+      semitrf_sub: { cerca: 0.7, lejos: 0.2, lado: 128, pixel: (r, g, b) => [r, g, b, 0, 0.7, 0] },
+      semisilv_sub: { cerca: 0.6, lejos: 0.1, color: [150, 152, 157, 0, 0.22, 0] },
+      semisilbmp_sub: { cerca: 1, lejos: 0.5, color: [130, 132, 137, 0, 0.25, 0] },
+      semisilv2_sub: { cerca: 1, lejos: 0.5, color: [150, 152, 157, 0, 0.22, 0] },
+      semired_sub: { cerca: 1, lejos: 0.5, color: [230, 130, 40, 0, 0.3, 0.7] },
+      semiorg_sub: { cerca: 0.6, lejos: 0.12, color: [205, 205, 205, 1, 0.34, 0] },
+    },
+  },
 };
 
 /** Lee una pieza ya colocada en su sitio, como lista de triángulos sueltos. */
@@ -87,7 +227,7 @@ function leer(doc, v) {
     for (const p of malla.listPrimitives()) {
       const nombre = p.getMaterial()?.getName() ?? '';
       if (v.omitir?.test(nombre)) continue;
-      if (!(nombre in v.piezas)) throw new Error(`Pieza sin configurar: ${nombre}`);
+      if (!(nombre in v.piezas) && !('otras' in v)) throw new Error(`Pieza sin configurar: ${nombre}`);
       if (!v.piezas[nombre]) continue;
       const e = piezas.get(nombre) ?? { pos: [], nor: [], uv: [], material: p.getMaterial() };
       piezas.set(nombre, e);
@@ -153,7 +293,7 @@ async function atlas(piezas, v) {
     if (y + l > L) throw new Error('No cabe todo en la textura');
     let img = null;
     if (p.pixel) {
-      const t = e.material.getBaseColorTexture();
+      const t = e.material.getBaseColorTexture() ?? e.material.getExtension('KHR_materials_pbrSpecularGlossiness')?.getDiffuseTexture();
       const f = e.material.getBaseColorFactor();
       img = await sharp(t.getImage()).removeAlpha().resize(l, l, { kernel: 'lanczos3', fit: 'fill' }).raw().toBuffer();
       for (let i = 0; i < img.length; i++) img[i] = Math.min(255, img[i] * Math.min(1, f[i % 3] ** 0.45));
@@ -171,7 +311,7 @@ async function atlas(piezas, v) {
   for (const [nombre, e] of piezas) {
     const [hx, hy, l] = e.hueco;
     for (let t = 0; t < e.uv.length; t += 6) for (const c of [0, 1]) {
-      const base = Math.floor(Math.min(e.uv[t + c], e.uv[t + 2 + c], e.uv[t + 4 + c]) + 1e-4);
+      const base = Math.floor(Math.min(e.uv[t + c], e.uv[t + 2 + c], e.uv[t + 4 + c]) + (v.holgura ?? 1e-4));
       for (const k of [0, 2, 4]) {
         const u = v.piezas[nombre].color ? 0.5 : Math.min(1, Math.max(0, e.uv[t + k + c] - base));
         e.uv[t + k + c] = ((c ? hy : hx) + m + u * (l - 2 * m)) / L;
@@ -220,6 +360,7 @@ for (const [nombre, v] of Object.entries(VEHICULOS)) {
   for (const [nivel, error] of [['cerca', 0.03], ['lejos', 0.2]]) {
     const [pos, nor, uv, ind] = [[], [], [], []];
     for (const [pieza, e] of piezas) {
+      if (!v.piezas[pieza][nivel]) continue;
       const s = simplificar(e, v.piezas[pieza][nivel], error);
       const base = pos.length / 3;
       for (const x of s.pos) pos.push(x);

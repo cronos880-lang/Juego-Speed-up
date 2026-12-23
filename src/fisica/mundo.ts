@@ -13,13 +13,17 @@ const SOLIDO = 4;
 const LIBRE = 8;
 const grupo = (es: number, con: number) => (es << 16) | con;
 export const GRUPOS = {
-  jugador: grupo(JUGADOR, SUELO | SOLIDO),
+  /** El jugador y sus rivales: chocan de verdad entre ellos. */
+  jugador: grupo(JUGADOR, SUELO | SOLIDO | JUGADOR),
   solido: grupo(SOLIDO, SUELO | JUGADOR | SOLIDO | LIBRE),
   libre: grupo(LIBRE, SUELO | SOLIDO | LIBRE),
+  /** Un coche que acaba de volver a la carretera: atraviesa a los demás. */
+  fantasma: grupo(JUGADOR, SUELO),
 };
 
 const GROSOR = 10;
-const SEMILARGO = 320;
+/** Tiene que quedar suelo debajo de un rival escapado: ver `FUERA` en rival.ts. */
+const SEMILARGO = 620;
 
 let listo: Promise<void> | null = null;
 /** Hay que esperarla una vez antes de crear una partida. */

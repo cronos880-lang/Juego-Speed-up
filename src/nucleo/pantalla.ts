@@ -25,7 +25,8 @@ export class Pantalla {
     private readonly camara: THREE.PerspectiveCamera, private readonly ambiente: Atardecer,
   ) {
     this.renderer = new THREE.WebGPURenderer({
-      antialias: true, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl'),
+      // Lienzo opaco: los bordes de las hojas no deben dejar ver el fondo de la página.
+      antialias: true, alpha: false, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl'),
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;

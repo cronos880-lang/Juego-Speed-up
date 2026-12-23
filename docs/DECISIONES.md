@@ -43,3 +43,12 @@
 - **La ladera se encoge en los puertos:** en una curva cerrada, el paisaje lejano del lado de dentro se cruzaría con la carretera, así que allí se acerca. Lo hacen igual la tarjeta gráfica y la cámara.
 - **El rival corrige si se abre en una curva** y frena si no puede con ella. Con las curvas, un conductor automático impecable gana 11 de 16 carreras en Normal, 9 en Difícil y 4 en Experto.
 - **Mando y volante** (0.5.0). Los mandos que el navegador reconoce funcionan sin configurar. Los demás se aprenden con un asistente y se guardan por nombre. El teclado no se desactiva nunca. Si el mando se desconecta mientras se usa, el juego se pausa.
+
+## Decorados (0.6)
+
+- **Una carrera, tres ambientes:** costa, ciudad al anochecer y bosque de montaña, y vuelta a la costa hasta la meta. Se cambia de uno a otro dentro de los túneles, donde no se ve; del bosque a la costa, poco a poco. Las curvas del puerto quedan en el bosque.
+- **`pesos(s)`** dice cuánto hay de cada ambiente en cada metro. De ahí salen la luz, la niebla, el terreno y qué se coloca. Añadir un ambiente es añadir una zona, su aire y su decorado.
+- **Terreno fijo por trozos:** antes se repetía cada 280 m; ahora cubre toda la vuelta y solo se dibuja lo cercano.
+- **Ventanas que se encienden al azar** en la tarjeta gráfica: con cuatro fachadas dibujadas, cada edificio es distinto. De lejos se usa la media, para que no parpadeen.
+- **Árboles:** ramas de verdad cerca y láminas cruzadas lejos. La luz se calcula para la copa entera, no para cada lámina.
+- **Todo se genera por programa.** Las fotos de ambientCG y Poly Haven (CC0) quedan como mejora posible para el acabado gráfico.

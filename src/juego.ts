@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Sonido, type SonidoRival } from './audio/sonido';
 import { Atardecer } from './ambiente/atardecer';
+import { pesos } from './ambiente/zonas';
 import { Camara } from './camara/camara';
 import { Carretera } from './carretera/carretera';
 import { Partida } from './carrera/partida';
@@ -309,6 +310,7 @@ export class Juego {
     const e = p.estado === 'corriendo' ? this.entrada : ENTRADA_NULA;
 
     actualizarTrazado(p.trazado, s);
+    this.ambiente.ambientar(pesos(s));
     this.ambiente.orientar(p.trazado.rumbo(s));
     this.carretera.actualizar(s, p.arco, p.modo === 'carrera', this.reloj, p.trazado);
     this.trafico.actualizar(p.trafico, s, alfa);

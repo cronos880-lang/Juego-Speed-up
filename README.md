@@ -2,7 +2,7 @@
 
 Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tráfico, persecuciones policiales y eventos cinematográficos.
 
-**Estado:** fase 3, tramo de muestra: curvas, cuestas, túneles, mando y volante. Siguen los decorados.
+**Estado:** fase 3, tramo de muestra: curvas, cuestas, túneles, mando, volante y tres ambientes: costa, ciudad y bosque. Siguen los rivales.
 
 ## Modos
 

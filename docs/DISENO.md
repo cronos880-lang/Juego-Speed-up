@@ -118,7 +118,8 @@ src/
   nucleo/        bucle del juego, estados y configuración
   controles/     teclado, mando y volante
   vehiculo/      física, derrape y nitro
-  carretera/     trazado, terreno y decorado
+  carretera/     asfalto, señales, vallas y túneles
+  decorado/      terreno, bosque y ciudad
   ambiente/      luz, cielo y clima
   trafico/       vehículos civiles
   rivales/       oponentes

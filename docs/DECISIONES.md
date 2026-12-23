@@ -13,3 +13,4 @@
 - **Choque fuerte:** se vuelve al último control con un reintento menos. El reloj se detiene durante la escena del choque.
 - **Cámara «Sin coche»,** pedida por el propietario: no se dibuja nada del coche, ni su sombra.
 - **Gráficos por programa:** cielo, asfalto, terreno y decorado se generan al cargar, sin descargar recursos de terceros.
+- **Versión visible y actualización sola:** el menú muestra la versión, que se sube en `package.json` con cada entrega. Al abrir, el juego consulta `version.json` y, si el navegador tenía guardada una copia antigua, abre la nueva.

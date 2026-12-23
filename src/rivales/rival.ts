@@ -1,6 +1,6 @@
 import { clasificar, separar, solape } from '../carrera/contacto';
 import { ENTRADA_NULA, type Entrada } from '../controles/entrada';
-import { CARRERA, CARRETERA, COCHE, DUELO, NITRO } from '../datos/ajustes';
+import { CARRERA, CARRETERA, COCHE, DUELO, NITRO, type Nivel } from '../datos/ajustes';
 import type { Mundo } from '../fisica/mundo';
 import { limitar, mezclar } from '../nucleo/util';
 import type { Trafico, Vehiculo } from '../trafico/trafico';
@@ -13,7 +13,7 @@ const DENTRO = 470;
 
 /**
  * Oponente con el mismo coche y las mismas reglas físicas que el jugador. Lo lleva un piloto automático que
- * esquiva, adelanta, gasta nitro, cierra el paso y de vez en cuando se despista.
+ * esquiva, adelanta, gasta nitro, embiste, cierra el paso y de vez en cuando se despista.
  */
 export class Rival {
   readonly coche: Coche;
@@ -33,6 +33,10 @@ export class Rival {
   private hastaDespiste: number;
   private hastaTapar = 0;
   private tapando = 0;
+  private embistiendo = 0;
+  private hastaEmbestir = 4;
+  /** Segundos que lleva esperando a que el jugador se ponga a su lado. */
+  private cazando = 0;
   private quemando = false;
   private sinToque = 0;
   /** Segundos que lleva atascado sin poder avanzar. */
@@ -42,11 +46,13 @@ export class Rival {
   private readonly rozados = new Set<number>();
   private readonly yo: Obstaculo = { s: 0, x: 0, v: 0, sentido: 1, semiLargo: COCHE.semiLargo, semiAncho: COCHE.semiAncho };
 
-  constructor(mundo: Mundo, private readonly azar: () => number, x: number) {
+  constructor(mundo: Mundo, private readonly azar: () => number, x: number, private readonly nivel: Nivel) {
     this.coche = new Coche(mundo, 0, x, false);
-    this.hastaDespiste = this.entre(DUELO.entreDespistes) * 0.7;
+    this.hastaDespiste = this.entre(nivel.entreDespistes) * 0.7;
     this.apuntar();
   }
+
+  private get sprint() { return this.coche.s > DUELO.meta - DUELO.sprint; }
 
   private entre([a, b]: readonly [number, number]) { return mezclar(a, b, this.azar()); }
 
@@ -100,11 +106,12 @@ export class Rival {
     c.conducir(this.entrada, dt);
   }
 
-  /** Ayuda moderada: escapado levanta un poco el pie, descolgado aprieta. */
+  /** Escapado se conforma con menos, para que haya pelea, salvo en la recta final. Descolgado aprieta. */
   private ajustarRitmo(ventaja: number) {
+    const { ritmo, ritmoEscapado, ritmoDescolgado } = this.nivel;
     this.coche.ritmo = ventaja > 0
-      ? mezclar(DUELO.ritmoNormal, DUELO.ritmoEscapado, limitar((ventaja - 10) / DUELO.distanciaAyuda, 0, 1))
-      : mezclar(DUELO.ritmoNormal, DUELO.ritmoDescolgado, limitar((-ventaja - 15) / DUELO.distanciaAyuda, 0, 1));
+      ? mezclar(ritmo, ritmoEscapado, limitar((ventaja - 5) / 50, 0, 1) * (this.sprint ? 0.35 : 1))
+      : mezclar(ritmo, ritmoDescolgado, limitar(-ventaja / 120, 0, 1));
   }
 
   private decidir(jugador: Coche, ventaja: number, trafico: readonly Vehiculo[], dt: number): Entrada {
@@ -115,15 +122,18 @@ export class Rival {
       return { ...ENTRADA_NULA, giro, freno: c.v > 0.5 ? 0.35 : 0 };
     }
     this.ajustarRitmo(ventaja);
-    const rebufo = trafico.some((t) => t.sentido === 1 && t.s > c.s + 6 && t.s < c.s + 32 && Math.abs(t.x - c.x) < 1.2);
-    if (!c.nitroActivo) c.nitro = Math.min(1, c.nitro + (DUELO.nitroPorSegundo + (rebufo ? NITRO.rebufoPorSegundo * 0.5 : 0)) * dt);
-    // Guarda el nitro si va sobrado y lo gasta entero cuando lo enciende.
-    if (this.quemando ? c.nitro < 0.03 : c.nitro > (ventaja < -10 ? 0.35 : 0.75) && ventaja < 90) this.quemando = !this.quemando;
+    const { agresividad } = this.nivel;
+    const delante = (t: { s: number; x: number }) => t.s > c.s + 6 && t.s < c.s + 32 && Math.abs(t.x - c.x) < 1.2;
+    const rebufo = delante(jugador) || trafico.some((t) => t.sentido === 1 && delante(t));
+    if (!c.nitroActivo) c.nitro = Math.min(1, c.nitro + (this.nivel.nitroPorSegundo + (rebufo ? NITRO.rebufoPorSegundo * 0.5 : 0)) * dt);
+    // Lo enciende antes si va por detrás o si el jugador usa el suyo, y entonces lo gasta entero.
+    const reserva = ventaja < -10 || jugador.nitroActivo ? 0.2 : mezclar(0.7, 0.35, agresividad);
+    if (this.quemando ? c.nitro < 0.03 : c.nitro > reserva && ventaja < (this.sprint ? 120 : 15)) this.quemando = !this.quemando;
 
     this.hastaDespiste -= dt;
-    if (this.hastaDespiste <= 0) {
-      this.despiste = this.entre(DUELO.despiste);
-      this.hastaDespiste = this.entre(DUELO.entreDespistes);
+    if (this.hastaDespiste <= 0 && !this.sprint) {
+      this.despiste = this.entre(this.nivel.despiste);
+      this.hastaDespiste = this.entre(this.nivel.entreDespistes);
       const a = this.azar();
       this.error = a < 0.45 ? 'recto' : a < 0.75 ? 'abierto' : 'gas';
       this.ladoError = this.azar() < 0.5 ? -1 : 1;
@@ -135,18 +145,60 @@ export class Rival {
       return { ...ENTRADA_NULA, gas: this.error === 'gas' ? 0 : 1, giro };
     }
 
-    // De vez en cuando cierra el paso si lo tiene justo detrás.
+    const embestida = this.embestir(jugador, ventaja, trafico, dt);
+    if (embestida) return embestida;
+
+    // Cierra el paso si lo tiene justo detrás.
     this.hastaTapar -= dt;
     if (this.hastaTapar <= 0) {
-      this.hastaTapar = mezclar(2.5, 6, this.azar());
-      this.tapando = this.azar() < 0.55 ? 1.6 : 0;
+      this.hastaTapar = mezclar(2, 4.5, this.azar());
+      this.tapando = this.azar() < 0.3 + 0.65 * agresividad ? mezclar(1.4, 3, agresividad) : 0;
     }
     this.tapando -= dt;
-    const tapar = this.tapando > 0 && ventaja > 7 && ventaja < 38 && jugador.v > c.v - 4 ? jugador.x : undefined;
+    // Con ganas de embestir y el jugador cerca, deja libre su carril y levanta el pie para ponerse a su lado.
+    // Solo si va por los carriles propios, donde lo alcanza, y sin esperarlo mucho rato.
+    const cazar = this.solido && !this.sprint && this.hastaEmbestir === 0 && ventaja > -4 && ventaja < 8 + 16 * agresividad
+      && jugador.v > 30 && jugador.x > 0.4 && jugador.x < 6.8;
+    this.cazando = cazar ? this.cazando + dt : 0;
+    if (this.cazando > 5) this.hastaEmbestir = 5;
+    const [interior, exterior] = CARRETERA.carrilesPropios;
+    const tapar = cazar ? (jugador.x > (interior + exterior) / 2 ? interior : exterior) : this.tapando > 0 && ventaja > 6 && ventaja < 45 && jugador.v > c.v - 4 ? jugador.x : undefined;
     this.yo.s = jugador.s;
     this.yo.x = jugador.x;
     this.yo.v = Math.max(0, jugador.v);
-    return pilotar(c, [...trafico, this.yo], { nitro: this.quemando, contrario: ventaja < -30, ...(tapar === undefined ? {} : { tapar }) });
+    const entrada = pilotar(c, [...trafico, this.yo], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad), ...(tapar === undefined ? {} : { tapar }) });
+    if (cazar && ventaja > 1.5 && Math.abs(jugador.x - c.x) > 2.2) {
+      entrada.gas = 0;
+      entrada.nitro = false;
+    }
+    return entrada;
+  }
+
+  /** Si van en paralelo, le da un volantazo para sacarlo de su sitio. Nunca si hay tráfico que pueda llevarse por delante. */
+  private embestir(jugador: Coche, ventaja: number, trafico: readonly Vehiculo[], dt: number): Entrada | null {
+    const c = this.coche;
+    const lado = Math.sign(jugador.x - c.x) || 1;
+    const hueco = Math.abs(jugador.x - c.x);
+    const alLado = this.solido && Math.abs(ventaja) < 4 && hueco < 5.2 && Math.abs(jugador.x) < CARRETERA.bordeAsfalto && c.v > 20;
+    this.embistiendo = Math.max(0, this.embistiendo - dt);
+    this.hastaEmbestir = Math.max(0, this.hastaEmbestir - dt);
+    if (!alLado) return null;
+    if (this.hastaEmbestir === 0) {
+      this.embistiendo = 0.9;
+      this.hastaEmbestir = mezclar(12, 5, this.nivel.agresividad) * mezclar(0.8, 1.4, this.azar());
+    }
+    if (this.embistiendo === 0) return null;
+    // Despejado para los dos durante el próximo segundo y medio, y algo más el carril hacia el que lo empuja.
+    const libre = !trafico.some((t) => {
+      const d = t.s - c.s;
+      const cierre = Math.max(c.v - t.v * t.sentido, 0);
+      const alla = (t.x - jugador.x) * lado;
+      if (d < -10) return false;
+      return (d < 14 + cierre * 1.5 && Math.abs(t.x - (c.x + jugador.x) / 2) < hueco / 2 + 2.4)
+        || (d < 14 + cierre * 2.5 && alla > 0 && alla < 4.6);
+    });
+    if (!libre) return null;
+    return { ...ENTRADA_NULA, gas: 1, nitro: this.quemando, giro: limitar((lado * 8.5 - c.vx) * 0.16, -1, 1) };
   }
 
   /** Después de avanzar el mundo. Devuelve verdadero si acaba de estrellarse. */

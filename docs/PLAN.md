@@ -22,7 +22,7 @@ Un juego completo, jugable y de acabado profesional, desarrollado a largo plazo.
 
 ## Fases
 
-**Situación:** fase 0 terminada. Fase 1 aprobada. Fase 2 en curso: física, derrape y cámara entregados y valorados; golpes, derrape y coches aprobados. En la 0.3.0, para probar: primer rival, carrera corta, motores a elegir y más variedad de tráfico.
+**Situación:** fase 0 terminada. Fase 1 aprobada. Fase 2 en curso: física, derrape y cámara entregados y valorados; golpes, derrape y coches aprobados. Primer rival y carrera corta gustan. En la 0.4.0, para probar: rival más rápido y agresivo con tres dificultades, y siete motores.
 
 Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguiente sin el visto bueno del propietario.
 

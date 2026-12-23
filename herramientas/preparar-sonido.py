@@ -142,6 +142,10 @@ def anadir(nombre, x, bucle=False, **mas):
 ar10 = [(1, 1), (2, 1), (3, .6), (.6, .4), (.4, .4)]
 ar8 = [(1, 1), (2, .7), (3, .5), (4, .4)]
 arv = [(1, 1), (2, .6), (1.5, .5), (.5, .3), (3, .3)]
+ar6 = [(1, 1), (2, .7), (3, .4), (1.5, .3), (.5, .3)]
+ar1 = [(1, 1), (2, .5)]
+ar4 = [(1, 1), (.5, .5), (2, .5), (1.5, .3)]
+arv2 = [(1, 1), (.4, .8), (.6, .6), (1.4, .6)]
 CON = [1900, 2400, 3000, 3700, 4500, 5400, 6400, 7500]
 SIN = [1900, 3000, 3700, 4500, 5400, 6400]
 
@@ -153,7 +157,7 @@ def sin_zumbido(x, f):
 
 
 # Cada motor: vueltas por Hz del tono principal, periodos de un ciclo completo y tramos (carga, toma, desde, hasta,
-# tono mínimo y máximo, armónicos, regímenes que salen de él). El color va en pecho, aire y aspereza.
+# tono mínimo y máximo, armónicos, regímenes que salen de él y, si es otro coche, sus vueltas por Hz). El color va en pecho, aire y aspereza.
 MOTORES = {
     'deportivo': dict(por_hz=14, pecho=4, aire=2, aspereza=.55, ralenti=(.95, 75), tramos=[
         ('con', '370278', 7.95, 9.0, 95, 320, arv, 8, CON[:3]),
@@ -167,31 +171,48 @@ MOTORES = {
         ('con', '457560', .8, 3.6, 60, 345, ar10, 5, CON),
         ('sin', '241083', 18.6, 25.8, 60, 110, ar8, 4, [1900]),
         ('sin', '241083', 8.62, 9.95, 60, 310, ar8, 4, SIN[1:])]),
+    'turbo': dict(por_hz=18, pecho=5, aire=3, aspereza=.6, ralenti=(1.05, 80), tramos=[
+        ('con', '496171', 2.2, 4.1, 95, 235, ar6, 6, CON[:3]),
+        ('con', '496171', 19.0, 25.5, 170, 450, ar6, 6, CON[3:]),
+        ('sin', '496171', 25.75, 28.9, 90, 425, ar1, 6, SIN)]),
+    'moto': dict(por_hz=17.5, pecho=4, aire=3, aspereza=.5, ralenti=(1.35, 110), tramos=[
+        ('con', '181161', 13.2, 14.95, 170, 465, ar4, 4, CON),
+        ('sin', '181161', 8.4, 9.5, 50, 175, ar1, 4, [1900, 2800]),
+        ('sin', '181161', 83.2, 88, 235, 445, ar4, 4, SIN[3:])]),
+    'rally': dict(por_hz=32, pecho=5, aire=2, aspereza=.8, ralenti=(.95, 70), tramos=[
+        ('con', '814880', 35.0, 36.0, 50, 250, ar1, 4, [2400, 3000, 3700, 4500]),
+        ('con', '814880', 19.1, 20.15, 55, 260, ar4, 4, CON[5:]),
+        # Otro coche de la misma toma, con más vueltas por el mismo tono.
+        ('sin', '814880', 4.1, 5.75, 175, 335, ar4, 4, SIN, 24)]),
+    'custom': dict(por_hz=47, pecho=3, aire=4, aspereza=.8, ralenti=(1, 55, '869327', 8, 18.5), tramos=[
+        ('con', '869327', 23.9, 26.2, 65, 180, arv2, 5, CON),
+        ('sin', '869327', 26.3, 27.3, 65, 170, arv2, 5, SIN)]),
 }
 ral = cargar('857147', 6, 18)
 
 
 def hacer_motor(nombre):
     m = MOTORES[nombre]; hechos = {'con': [], 'sin': []}
-    for carga, toma, a, b, f0, f1, armonicos, ciclo, regimenes in m['tramos']:
+    for carga, toma, a, b, f0, f1, armonicos, ciclo, regimenes, *otro in m['tramos']:
+        por_hz = otro[0] if otro else m['por_hz']
         x = cargar(toma, a, b)
         if toma == '585215': x = sin_zumbido(x, 84.6)
         c = fase(x, f0, f1, armonicos); f = np.gradient(c) * SR
         for rpm in regimenes:
-            hz = rpm / m['por_hz']
+            hz = rpm / por_hz
             # Si la toma no llega a ese régimen, se usa el más cercano que tenga y se estira.
             fuente = float(np.clip(hz, np.percentile(f, 4), np.percentile(f, 96))); margen = .1
             while margen < .4 and np.ptp(c[np.abs(np.log(f / fuente)) < margen]) < ciclo * 14: margen += .02
             # Dos regímenes no pueden salir del mismo sitio: sobraría uno.
-            if any(abs(np.log(fuente / q[1])) < .1 for q in hechos[carga]): continue
+            if any(abs(np.log(fuente * por_hz / q[2])) < .1 for q in hechos[carga]): continue
             y, real, d = tejer(x, c, ciclo, fuente, 3 if carga == 'con' else 2.4, margen)
-            hechos[carga].append((y, real, real * m['por_hz'])); print(f'{nombre} {carga} {rpm} [{f.min():.0f}-{f.max():.0f}]: {real:.1f} Hz (pide {hz:.0f}), {d} ciclos, margen {margen:.2f}')
+            hechos[carga].append((y, real, real * por_hz)); print(f'{nombre} {carga} {rpm} [{f.min():.0f}-{f.max():.0f}]: {real:.1f} Hz (pide {hz:.0f}), {d} ciclos, margen {margen:.2f}')
     clips = []
     for carga, h in hechos.items():
         for i, (z, (_, _, rpm)) in enumerate(zip(igualar([q[:2] for q in h], carga == 'con', m['pecho'], m['aire'], m['aspereza']), h)):
             clips.append((f'{carga}{i}', z, True, dict(rpm=round(rpm, 2))))
-    ritmo, tono = m['ralenti']; n = np.arange(int(len(ral) * ritmo)) / ritmo
-    y = np.interp(n, np.arange(len(ral)), ral)
+    ritmo, tono, *propio = m['ralenti']; base = cargar(*propio) if propio else ral
+    n = np.arange(int(len(base) * ritmo)) / ritmo; y = np.interp(n, np.arange(len(base)), base)
     r = bucle_ruido(realce(filtro(filtro(y, 'high', 38), 'low', 3500, 1), tono, .8, 4)[:int(4.4 * SR)])
     clips.append(('ralenti', r / nivel(r), True, dict(rpm=900)))
     return clips
@@ -234,5 +255,6 @@ def escribir(archivo, clips):
 
 
 SALIDA.mkdir(parents=True, exist_ok=True)
+# Los motores nuevos van al final: el azar es común y así los anteriores salen siempre iguales.
 todo = {'efectos': escribir('sonidos.mp3', clips), **{m: escribir(f'motor-{m}.mp3', hacer_motor(m)) for m in MOTORES}}
 (SALIDA / 'sonidos.json').write_text(json.dumps(todo, indent=1) + '\n')

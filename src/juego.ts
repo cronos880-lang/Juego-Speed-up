@@ -57,7 +57,7 @@ export class Juego {
   private readonly giroPrevio = new THREE.Quaternion();
 
   constructor(contenedor: HTMLElement, coches: Modelos, trafico: THREE.Group, private readonly datos: Guardado) {
-    this.partida = new Partida(Date.now(), datos.modo);
+    this.partida = new Partida(Date.now(), datos.modo, datos.nivel);
     this.trafico = new VistaTrafico(trafico);
     this.coche = new ModeloCoche(coches.jugador, COCHES.jugador);
     this.oponente = new Oponente(coches.rival);
@@ -80,6 +80,7 @@ export class Juego {
         guardar(this.datos);
       },
       modo: (m) => { this.datos.modo = m; guardar(this.datos); },
+      nivel: (n) => { this.datos.nivel = n; guardar(this.datos); },
       motor: (m) => { this.datos.motor = this.sonido.motor = m; guardar(this.datos); this.sonido.probarMotor(); },
       oir: () => this.sonido.probarMotor(),
     }, this.datos);
@@ -129,7 +130,7 @@ export class Juego {
 
   private empezar() {
     this.partida.liberar();
-    this.partida = new Partida((Math.random() * 2 ** 32) >>> 0, this.datos.modo);
+    this.partida = new Partida((Math.random() * 2 ** 32) >>> 0, this.datos.modo, this.datos.nivel);
     this.marcadores.preparar(this.partida);
     this.marcha = 1;
     this.cuenta = 0;

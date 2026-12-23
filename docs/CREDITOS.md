@@ -40,6 +40,10 @@ De [Freesound](https://freesound.org), localizadas con su filtro de licencia [CC
 | [505321](https://freesound.org/s/505321/) | Motor «V8 grave», sin gas | — |
 | [457560](https://freesound.org/s/457560/) | Motor «V10 agudo», con gas | — |
 | [241083](https://freesound.org/s/241083/) | Motor «V10 agudo», sin gas | — |
+| [496171](https://freesound.org/s/496171/) | Motor «6 cilindros turbo» | — |
+| [814880](https://freesound.org/s/814880/) | Motor «4 cilindros de rally» | — |
+| [181161](https://freesound.org/s/181161/) | Motor «Moto deportiva» | — |
+| [869327](https://freesound.org/s/869327/) | Motor «V2 americano» | — |
 | [857147](https://freesound.org/s/857147/) | Ralentí | — |
 | [675911](https://freesound.org/s/675911/) | Choques y toques | craigsmith |
 | [675907](https://freesound.org/s/675907/) | Choques y valla | craigsmith |

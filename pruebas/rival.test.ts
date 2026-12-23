@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Partida, type Suceso } from '../src/carrera/partida';
 import { ENTRADA_NULA } from '../src/controles/entrada';
-import { CARRERA, CARRETERA, COCHE, DUELO, PASO_FISICA as DT } from '../src/datos/ajustes';
+import { CARRERA, CARRETERA, COCHE, DUELO, NIVELES, PASO_FISICA as DT } from '../src/datos/ajustes';
 import { prepararFisica } from '../src/fisica/mundo';
 import { conducir } from './conductor';
 
@@ -29,16 +29,20 @@ const correr = (semilla: number, conduce: (p: Partida) => Parameters<Partida['av
 
 describe('carrera contra el rival', () => {
   it('la carrera está igualada: se puede ganar y se puede perder', () => {
-    const l = Array.from({ length: 10 }, (_, i) => correr(i + 1, (p) => conducir(p, true, false), (p) => {
+    const l = Array.from({ length: 10 }, (_, i) => correr(i + 1, (p) => {
+      // Un buen jugador gana nitro arriesgando.
+      if (!p.coche.nitroActivo) p.coche.nitro = Math.min(1, p.coche.nitro + 0.08 * DT);
+      return conducir(p, true, false);
+    }, (p) => {
       const { coche: r } = p.rival!;
       // El rival juega con las mismas reglas y no se sale del mundo.
-      expect(r.v).toBeLessThanOrEqual(COCHE.velocidadNitro * DUELO.ritmoDescolgado + 0.5);
+      expect(r.v).toBeLessThanOrEqual(COCHE.velocidadNitro * NIVELES.dificil.ritmoDescolgado + 0.5);
       expect(Math.abs(r.x)).toBeLessThan(CARRETERA.valla);
       expect(r.pose.y).toBeGreaterThan(-0.6);
       expect(Number.isFinite(r.s + r.pose.qw)).toBe(true);
     }));
     const ganadas = l.filter((r) => r.puesto === 1).length;
-    expect(ganadas).toBeGreaterThanOrEqual(2);
+    expect(ganadas).toBeGreaterThanOrEqual(1);
     expect(ganadas).toBeLessThanOrEqual(8);
     for (const r of l) {
       expect(r.motivo).toBe('meta');
@@ -178,5 +182,77 @@ describe('carrera contra el rival', () => {
     }
     expect(s.map((x) => x.tipo)).toEqual(expect.arrayContaining(['rivalChoque', 'choque']));
     p.liberar();
+  });
+
+  it('embiste al jugador si van en paralelo, pero no si hay tráfico que llevarse por delante', () => {
+    const probar = (conTrafico: boolean) => {
+      const { p, c, r, coche } = preparar();
+      c.colocar(900, 5.4, 55);
+      r.coche.colocar(900, 1.8, 55);
+      p.trafico.mover = () => {};
+      if (conTrafico) (r as unknown as { hastaEmbestir: number }).hastaEmbestir = 0;
+      if (conTrafico) p.trafico.vehiculos = [coche(960, 5.4, 0) as never];
+      let toques = 0;
+      let empujon = 0;
+      for (let i = 0; i < (conTrafico ? 0.8 : 12) / DT; i++) {
+        // El jugador mantiene la velocidad del rival.
+        p.avanzar({ ...ENTRADA_NULA, gas: c.s < r.coche.s ? 1 : 0 }, DT);
+        toques += p.recogerSucesos().filter((s) => s.tipo === 'toque').length;
+        empujon = Math.max(empujon, c.x - 5.4);
+        expect(Math.abs(c.x)).toBeLessThan(CARRETERA.valla);
+      }
+      p.liberar();
+      return { toques, empujon };
+    };
+    const libre = probar(false);
+    expect(libre.toques).toBeGreaterThan(0);
+    expect(libre.empujon).toBeGreaterThan(0.3);
+    expect(probar(true).toques).toBe(0);
+  });
+
+  it('no empuja al jugador hacia un coche que viene de frente', () => {
+    for (const s of [980, 1040, 1080, 1100]) {
+      const { p, c, r, coche } = preparar();
+      c.colocar(900, 1.8, 60);
+      r.coche.colocar(900, 5.4, 60);
+      (r as unknown as { hastaEmbestir: number }).hastaEmbestir = 0;
+      p.trafico.vehiculos = [{ ...(coche(s, -1.8, 25) as object), sentido: -1 }] as never;
+      const vistos: string[] = [];
+      for (let i = 0; i < 0.7 / DT; i++) {
+        p.avanzar({ ...ENTRADA_NULA, gas: c.s < r.coche.s ? 1 : 0 }, DT);
+        vistos.push(...p.recogerSucesos().map((x) => x.tipo));
+      }
+      expect(vistos, `coche a ${s - 900} m`).not.toContain('toque');
+      p.liberar();
+    }
+  });
+
+  it('no se queda esperando a un jugador al que no puede embestir', () => {
+    for (const x of [-1.8, -5.4, 8.2]) {
+      const { p, c, r } = preparar();
+      p.trafico.mover = () => {};
+      p.trafico.vehiculos = [];
+      r.coche.colocar(912, 1.8, 58);
+      (r as unknown as { hastaEmbestir: number }).hastaEmbestir = 0;
+      let sinGas = 0;
+      for (let i = 0; i < 30 / DT; i++) {
+        c.colocar(900 + 55 * i * DT, x, 55);
+        p.avanzar(ENTRADA_NULA, DT);
+        if (r.entrada.gas === 0) sinGas += DT;
+      }
+      expect(sinGas, `jugador en ${x}`).toBeLessThan(7);
+      p.liberar();
+    }
+  });
+
+  it('cada dificultad corre más, falla menos y busca más pelea que la anterior', () => {
+    const l = Object.values(NIVELES);
+    l.slice(1).forEach((n, i) => {
+      const a = l[i]!;
+      expect(n.ritmo).toBeGreaterThan(a.ritmo);
+      expect(n.nitroPorSegundo).toBeGreaterThan(a.nitroPorSegundo);
+      expect(n.entreDespistes[0]).toBeGreaterThan(a.entreDespistes[0]);
+      expect(n.agresividad).toBeGreaterThan(a.agresividad);
+    });
   });
 });

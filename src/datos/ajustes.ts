@@ -112,17 +112,30 @@ export const DUELO = {
   meta: 6000,
   /** Segundos para llegar después de que gane el rival. */
   margenFinal: 30,
-  /** Lo que el rival baja o sube el ritmo si va escapado o descolgado. */
-  ritmoNormal: 0.97,
-  ritmoEscapado: 0.78,
-  ritmoDescolgado: 1.1,
-  /** Diferencia, en metros, a partir de la que la ayuda es completa. */
-  distanciaAyuda: 220,
-  nitroPorSegundo: 0.045,
-  /** Cada cuánto se despista el rival y durante cuánto tiempo, en segundos. */
-  entreDespistes: [8, 20],
-  despiste: [0.7, 1.7],
+  /** Últimos metros, en los que el rival ya no se reserva. */
+  sprint: 1200,
 } as const;
+
+/** Cómo corre el rival en cada dificultad. */
+export interface Nivel {
+  nombre: string;
+  /** Parte de la velocidad máxima: igualado, escapado y descolgado. */
+  ritmo: number;
+  ritmoEscapado: number;
+  ritmoDescolgado: number;
+  nitroPorSegundo: number;
+  /** Cada cuánto se despista y durante cuánto tiempo, en segundos. */
+  entreDespistes: readonly [number, number];
+  despiste: readonly [number, number];
+  /** De 0 a 1: ganas de embestir y de cerrar el paso. */
+  agresividad: number;
+}
+export const NIVELES = {
+  normal: { nombre: 'Normal', ritmo: 1, ritmoEscapado: 0.78, ritmoDescolgado: 1.1, nitroPorSegundo: 0.06, entreDespistes: [9, 20], despiste: [0.6, 1.4], agresividad: 0.45 },
+  dificil: { nombre: 'Difícil', ritmo: 1.03, ritmoEscapado: 0.8, ritmoDescolgado: 1.14, nitroPorSegundo: 0.08, entreDespistes: [12, 26], despiste: [0.5, 1.1], agresividad: 0.8 },
+  experto: { nombre: 'Experto', ritmo: 1.06, ritmoEscapado: 0.83, ritmoDescolgado: 1.17, nitroPorSegundo: 0.1, entreDespistes: [18, 36], despiste: [0.4, 0.8], agresividad: 1 },
+} as const satisfies Record<string, Nivel>;
+export type NombreNivel = keyof typeof NIVELES;
 
 /** Tiempo extra al pasar el control número n (1, 2, 3…): cada vez un poco menos. */
 export function tiempoPorControl(n: number): number {

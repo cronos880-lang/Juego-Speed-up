@@ -1,6 +1,6 @@
 import type { Entrada } from '../controles/entrada';
 import { ENTRADA_NULA } from '../controles/entrada';
-import { CARRERA, CARRETERA, COCHE, DUELO, NITRO, tiempoPorControl } from '../datos/ajustes';
+import { CARRERA, CARRETERA, COCHE, DUELO, NITRO, NIVELES, tiempoPorControl, type NombreNivel } from '../datos/ajustes';
 import { crearAzar, limitar } from '../nucleo/util';
 import { Trafico, type Vehiculo } from '../trafico/trafico';
 import { Mundo } from '../fisica/mundo';
@@ -64,9 +64,9 @@ export class Partida {
   private sinValla = 0;
   private esperaRecolocar = 0;
 
-  constructor(semilla: number, readonly modo: Modo = 'tiempo') {
+  constructor(semilla: number, readonly modo: Modo = 'tiempo', nivel: NombreNivel = 'dificil') {
     this.trafico = new Trafico(crearAzar(semilla), this.mundo);
-    if (modo === 'carrera') this.rival = new Rival(this.mundo, crearAzar(semilla ^ 0x5bd1e995), CARRETERA.carrilesPropios[0]);
+    if (modo === 'carrera') this.rival = new Rival(this.mundo, crearAzar(semilla ^ 0x5bd1e995), CARRETERA.carrilesPropios[0], NIVELES[nivel]);
     this.trafico.reiniciar(0);
   }
 

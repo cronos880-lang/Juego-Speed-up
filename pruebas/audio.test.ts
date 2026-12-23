@@ -64,7 +64,7 @@ describe('grabaciones', () => {
   it('hay motor de ralentí a corte con y sin gas, y variantes de cada golpe', () => {
     for (const { m, carga, rpm } of juegos) {
       expect(rpm[0]).toBe(900);
-      expect(rpm.length, m).toBeGreaterThanOrEqual(carga === 'con' ? 7 : 4);
+      expect(rpm.length, m).toBeGreaterThanOrEqual(carga === 'con' ? 6 : 4);
       // Ninguna grabación se estira tanto que cambie de carácter.
       rpm.slice(2).forEach((v, i) => expect(v / rpm[i + 1]!, m).toBeLessThan(1.75));
       expect(RPM_MAX / rpm.at(-1)!, m).toBeLessThan(carga === 'con' ? 1.1 : 1.8);

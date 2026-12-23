@@ -9,7 +9,7 @@ const con = (d: unknown) => {
 afterEach(() => vi.unstubAllGlobals());
 
 test('las opciones de la primera versión pasan a Media y conservan el récord', () => {
-  expect(con({ record: 500, calidad: 'baja', efectos: false })).toEqual({ record: 500, calidad: 'media', efectos: false, volumen: 0.7, modo: 'carrera', motor: 'deportivo', mejorTiempo: 0, version: 2 });
+  expect(con({ record: 500, calidad: 'baja', efectos: false })).toEqual({ record: 500, calidad: 'media', efectos: false, volumen: 0.7, modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0, version: 2 });
 });
 
 test('se respeta la calidad elegida ahora', () => {
@@ -19,6 +19,6 @@ test('se respeta la calidad elegida ahora', () => {
 });
 
 test('modo, motor y mejor tiempo se recuerdan, y un valor raro no estorba', () => {
-  expect(con({ version: 2, modo: 'tiempo', motor: 'grave', mejorTiempo: 81.5 })).toMatchObject({ modo: 'tiempo', motor: 'grave', mejorTiempo: 81.5 });
-  expect(con({ version: 2, modo: 'x', motor: 'toString', mejorTiempo: 'a' })).toMatchObject({ modo: 'carrera', motor: 'deportivo', mejorTiempo: 0 });
+  expect(con({ version: 2, modo: 'tiempo', motor: 'moto', nivel: 'experto', mejorTiempo: 81.5 })).toMatchObject({ modo: 'tiempo', motor: 'moto', nivel: 'experto', mejorTiempo: 81.5 });
+  expect(con({ version: 2, modo: 'x', motor: 'toString', nivel: 'toString', mejorTiempo: 'a' })).toMatchObject({ modo: 'carrera', motor: 'deportivo', nivel: 'dificil', mejorTiempo: 0 });
 });

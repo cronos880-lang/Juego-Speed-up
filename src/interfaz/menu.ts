@@ -1,5 +1,6 @@
 import { MOTORES, type NombreMotor } from '../audio/grabaciones';
 import type { Modo, Partida } from '../carrera/partida';
+import { NIVELES, type NombreNivel } from '../datos/ajustes';
 import type { Guardado } from '../nucleo/memoria';
 import type { Calidad } from '../nucleo/pantalla';
 import { buscar, crono, numero } from './marcadores';
@@ -11,6 +12,7 @@ export interface OrdenesMenu {
   efectos(si: boolean): void;
   volumen(v: number): void;
   modo(m: Modo): void;
+  nivel(n: NombreNivel): void;
   motor(m: NombreMotor): void;
   oir(): void;
 }
@@ -34,10 +36,14 @@ export class Menu {
     calidad.onchange = () => ordenes.calidad(calidad.value as Calidad);
     for (const r of document.querySelectorAll<HTMLInputElement>('#modos input')) {
       r.checked = r.value === opciones.modo;
-      r.onchange = () => { ordenes.modo(r.value as Modo); this.explicar(); };
+      r.onchange = () => { ordenes.modo(r.value as Modo); this.explicar(); this.mostrarNivel(); };
     }
     // Con el modo recién elegido, Intro también empieza.
     buscar('modos').onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat) this.botonJugar.click(); };
+    const nivel = buscar<HTMLSelectElement>('nivel');
+    nivel.replaceChildren(...Object.entries(NIVELES).map(([valor, n]) => new Option(n.nombre, valor)));
+    nivel.value = opciones.nivel;
+    nivel.onchange = () => ordenes.nivel(nivel.value as NombreNivel);
     const motor = buscar<HTMLSelectElement>('motor');
     motor.replaceChildren(...Object.entries(MOTORES).map(([valor, nombre]) => new Option(nombre, valor)));
     motor.value = opciones.motor;
@@ -76,8 +82,14 @@ export class Menu {
     this.resultado.hidden = true;
     // En pausa no se cambia de modo a media partida.
     buscar('modos').hidden = reiniciar;
+    this.mostrarNivel();
     buscar('teclas').hidden = false;
     this.botonJugar.focus();
+  }
+
+  /** La dificultad solo cuenta en carrera y se elige antes de empezar. */
+  private mostrarNivel() {
+    buscar('grupoNivel').hidden = buscar('modos').hidden || this.opciones.modo !== 'carrera';
   }
 
   /** Texto y mejor marca del modo elegido. Solo en la portada: al acabar se ve el resultado. */

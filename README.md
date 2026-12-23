@@ -6,7 +6,7 @@ Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tr
 
 ## Modos
 
-- **Carrera:** 6 km contra un rival. Gana quien cruza antes la meta. Chocar hace perder tiempo, pero no elimina.
+- **Carrera:** 6 km contra un rival, con tres dificultades. Gana quien cruza antes la meta. Chocar hace perder tiempo, pero no elimina.
 - **Contra el tiempo:** llegar lo más lejos posible, pasando cada control antes de que se acabe el tiempo.
 
 En el menú se elige también el sonido del motor.

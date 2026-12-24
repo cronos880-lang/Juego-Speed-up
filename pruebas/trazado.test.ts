@@ -185,14 +185,17 @@ describe('conducir en curva', () => {
     }
   });
 
-  it('en el puerto hay que frenar: a fondo se acaba en la valla y se tarda más', () => {
+  it('en el puerto conviene frenar: a fondo se va derrapando hasta el arcén y se tarda más', () => {
     const bien = teclear(3850, 5150, 65, frenando());
+    const apurado = teclear(3850, 5150, 65, frenando(1.2));
     const fondo = teclear(3850, 5150, 65, () => ({}));
     expect(bien.vallas).toBe(0);
     expect(bien.lento).toBeLessThan(150);
     expect(bien.patinazo).toBeLessThan(0.3);
-    expect(fondo.vallas).toBeGreaterThan(2);
-    expect(fondo.t).toBeGreaterThan(bien.t);
+    expect(apurado.vallas).toBe(0);
+    expect(fondo.fuera).toBeGreaterThan(1);
+    expect(fondo.lento).toBeLessThan(apurado.lento - 20);
+    expect(fondo.t).toBeGreaterThan(apurado.t);
   }, 20000);
 
   it('entrar algo pasado se salva levantando el pie: el coche se cruza y chirría, pero no se estrella', () => {
@@ -202,8 +205,6 @@ describe('conducir en curva', () => {
     expect(salvado.vallas).toBe(0);
     expect(salvado.angulo).toBeGreaterThan(0.1);
     expect(salvado.chirrido).toBeGreaterThan(0.4);
-    expect(entrar(1.2, 1).vallas).toBeGreaterThan(0);
-    expect(entrar(1.8, 0).vallas).toBeGreaterThan(0);
   });
 
   it('frenar girando en una curva cerrada cruza el coche y lo mete en ella, sin freno de mano', () => {
@@ -214,6 +215,7 @@ describe('conducir en curva', () => {
       const e = { ...ENTRADA_NULA };
       let vallas = 0;
       let cruzado = 0;
+      let abierto = 0;
       for (let t = 0; t < 4; t += DT) {
         const dentro = COSTA.empuje(c.s + 6) > 0.003;
         if (dentro && t0 < 0) t0 = t;
@@ -224,16 +226,44 @@ describe('conducir en curva', () => {
         vallas += p.recogerSucesos().filter((q) => q.tipo === 'valla').length;
         if (c.derrapando) cruzado += DT;
         maximo = Math.max(maximo, c.derrape);
+        abierto = Math.max(abierto, -c.x);
       }
       p.liberar();
-      return { vallas, cruzado, maximo };
+      return { vallas, cruzado, maximo, abierto };
     };
     const [bien, sin] = [entrar(0.9), entrar(0)];
     expect(bien.vallas).toBe(0);
     expect(bien.cruzado).toBeGreaterThan(0.6);
     expect(bien.maximo).toBeGreaterThan(0.3);
-    // Sin tocar el freno, a esa velocidad se sale.
-    expect(sin.vallas).toBeGreaterThan(0);
+    // Sin tocar el freno también derrapa, pero se abre mucho más.
+    expect(sin.cruzado).toBeGreaterThan(0.6);
+    expect(sin.abierto).toBeGreaterThan(bien.abierto + 2);
+  });
+
+  it('a 250 en las curvas cerradas el coche derrapa hacia dentro al levantar o con freno de mano, y nunca sigue recto', () => {
+    const entrar = (s: number, v: number, pedales: Partial<typeof ENTRADA_NULA>) => {
+      const lado = Math.sign(COSTA.empuje(s + 45));
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, s - 5, 1.8, v, 0.01, { gas: 1 });
+      let [giro, vallas, maximo] = [0, 0, 0];
+      while (c.s < s + 100 && c.v > 5) {
+        giro = giroProgresivo(giro, c.x * lado > 4 ? 0 : lado, DT);
+        p.tiempo = 60;
+        p.avanzar({ ...ENTRADA_NULA, ...pedales, giro }, DT);
+        vallas += p.recogerSucesos().filter((q) => q.tipo === 'valla').length;
+        maximo = Math.max(maximo, c.derrape * lado);
+      }
+      p.liberar();
+      return { vallas, maximo };
+    };
+    for (const s of [2330, 2526, 4048, 4284, 4492, 4620, 4848]) {
+      for (const [v, pedales] of [[69, {}], [69, { gas: 1, frenoMano: true }], [55, { gas: 1 }]] as const) {
+        const r = entrar(s, v, pedales);
+        expect(r.vallas, `${s} a ${v}`).toBe(0);
+        expect(r.maximo, `${s} a ${v}`).toBeGreaterThan(0.3);
+      }
+      expect(entrar(s, 69, { gas: 1 }).maximo, `${s} a fondo`).toBeGreaterThan(0.3);
+    }
   });
 
   it.each([1, 2, 3])('el rival termina la carrera con curvas sin destrozarse contra la valla (%i)', (semilla) => {

@@ -5,7 +5,11 @@
 export class Bucle {
   private pendiente = 0;
 
-  constructor(private readonly paso: number, private readonly maximo = 0.1) {}
+  /**
+   * Con imágenes más lentas que `maximo`, el juego va a cámara lenta. Recuperar todo el tiempo perdido sale peor: más pasos
+   * retrasan aún más la imagen siguiente, que pide todavía más pasos.
+   */
+  constructor(private readonly paso: number, private readonly maximo = 0.05) {}
 
   avanzar(dt: number, simular: (paso: number) => void): number {
     this.pendiente += Math.min(Math.max(dt, 0), this.maximo);

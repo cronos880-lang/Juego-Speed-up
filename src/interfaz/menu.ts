@@ -12,6 +12,7 @@ export interface OrdenesMenu {
   reiniciar(): void;
   calidad(c: Calidad): void;
   efectos(si: boolean): void;
+  fresco(si: boolean): void;
   volumen(v: number): void;
   modo(m: Modo): void;
   nivel(n: NombreNivel): void;
@@ -67,6 +68,9 @@ export class Menu {
     const efectos = buscar<HTMLInputElement>('efectos');
     efectos.checked = opciones.efectos;
     efectos.onchange = () => ordenes.efectos(efectos.checked);
+    const fresco = buscar<HTMLInputElement>('fresco');
+    fresco.checked = opciones.fresco;
+    fresco.onchange = () => ordenes.fresco(fresco.checked);
     const volumen = buscar<HTMLInputElement>('volumen');
     volumen.value = String(Math.round(opciones.volumen * 100));
     volumen.oninput = () => ordenes.volumen(Number(volumen.value) / 100);

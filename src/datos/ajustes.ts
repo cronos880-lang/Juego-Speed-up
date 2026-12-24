@@ -76,6 +76,10 @@ export const DERRAPE = {
   frenadaCruzado: 0.75,
   /** Frenando, las ruedas de delante muerden: cuánto más gira y con qué rapidez le sigue el coche. Al dar gas queda una parte. */
   agarre: [1.6, 2.15], seguimiento: [3.5, 10], mordidaConGas: 0.55,
+  /** Pasado de velocidad en una curva, girar suelta la zaga a partir de este patinazo. A fondo, las ruedas muerden poco y no empujan. */
+  sueltaPasado: 0.4, mordidaPasado: 0.25, empujePasado: 0,
+  /** Lo que frenan entonces las ruedas de lado (m/s²): con gas, sin él y con freno de mano. Muy pasado, hasta `topePasado` veces más. */
+  rocePasado: [12, 22, 26], topePasado: 3,
   /** Segundos de contravolante para pasar el derrape al otro lado. */
   tiempoCambioLado: 0.3,
 } as const;

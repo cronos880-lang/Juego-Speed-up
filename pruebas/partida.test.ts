@@ -284,4 +284,10 @@ describe('bucle', () => {
       expect(Math.abs(pasos - 600)).toBeLessThanOrEqual(1);
     }
   });
+
+  it('si el ordenador se atasca, no se carga de pasos para recuperar el tiempo', () => {
+    let pasos = 0;
+    new Bucle(DT).avanzar(0.2, () => pasos++);
+    expect(pasos).toBeLessThanOrEqual(6);
+  });
 });

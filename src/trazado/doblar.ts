@@ -85,7 +85,7 @@ const sombreado = Fn(() => {
     .mul(smoothstep(CARRETERA.valla + 1.6, CARRETERA.valla + 2.2, recto.x.abs()).oneMinus())
     .mul(smoothstep(8.6, 9.2, recto.y).oneMinus());
   const onda = d.add(fase).mul((Math.PI * 2) / LAMPARAS).cos().mul(0.5).add(0.5);
-  const luz = mix(vec3(0.3, 0.24, 0.2), vec3(0.82, 0.62, 0.42), onda.mul(onda));
+  const luz = mix(vec3(0.42, 0.34, 0.28), vec3(1, 0.77, 0.54), onda.mul(onda));
   const propia = vec3(emissive);
   // La niebla ya está aplicada: la luz propia no puede superar lo que se ve a través de ella.
   const oscuro = output.rgb.sub(propia).max(0).mul(luz).add(propia.min(output.rgb));
@@ -104,7 +104,7 @@ export function seguirCarretera(o: THREE.Object3D) {
       if (x.userData.propio) continue;
       n.positionNode = (h as THREE.Sprite).isSprite ? dobladoCartel : doblado;
       // Las luces y los reflejos pintados se dejan como están.
-      if ('roughness' in x) n.outputNode = sombreado;
+      if ('roughness' in x || x.userData.tunel) n.outputNode = sombreado;
     }
   });
 }

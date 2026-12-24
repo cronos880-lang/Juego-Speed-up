@@ -224,8 +224,8 @@ def cielos():
 
 
 def suelos():
-    for nombre, f in (('suelo-bosque', 'forest_leaves_02'), ('acera', 'concrete_pavement'), ('roca', 'mossy_rock')):
-        guardar(Image.open(O / f'suelo/{f}.jpg').convert('RGB').resize((512, 512) if nombre == 'roca' else (1024, 1024), Image.LANCZOS), nombre, 80)
+    for nombre, f in (('suelo-bosque', 'forest_leaves_02'), ('acera', 'concrete_pavement')):
+        guardar(Image.open(O / f'suelo/{f}.jpg').convert('RGB').resize((1024, 1024), Image.LANCZOS), nombre, 80)
 
 
 def horizontes():

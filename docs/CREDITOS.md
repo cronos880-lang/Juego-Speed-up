@@ -51,8 +51,24 @@ Todo con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.e
 | fir_tree_01, fir_sapling_medium, tree_small_02 | Árboles, fotografiados de lado | [Poly Haven](https://polyhaven.com/models) |
 | grass_medium_01, fern_02 | Hierba y helechos | [Poly Haven](https://polyhaven.com/models) |
 | golden_bay, blaubeuren_church_square, modern_buildings_night, schadowplatz, leadenhall_market, evening_museum_courtyard, cobblestone_street_night, winter_evening, warm_restaurant_night, warm_bar, comfy_cafe, witsand_woolshop | Comercios iluminados (recortes y montajes, sin nombres de negocios) | [Poly Haven](https://polyhaven.com/hdris) |
+| aerial_asphalt_01, asphalt_01, gravel_floor_02 | Calzada y arcén, con roderas, grietas, parches y líneas añadidos por `herramientas/preparar-asfalto.py` | [Poly Haven](https://polyhaven.com/textures) |
 | kloppenheim_06_puresky, industrial_sunset_02_puresky | Cielos del bosque y de la ciudad | [Poly Haven](https://polyhaven.com/hdris) |
-| forest_leaves_02, concrete_pavement, mossy_rock | Suelo del bosque, aceras y rocas | [Poly Haven](https://polyhaven.com/textures) |
+| fir_tree_01, fir_sapling_medium | Techo de copas de las laderas, compuesto con `herramientas/preparar-copas.py` | [Poly Haven](https://polyhaven.com/models) |
+| forest_leaves_02, concrete_pavement | Suelo del bosque y aceras | [Poly Haven](https://polyhaven.com/textures) |
+
+## Decorado de la costa
+
+Todo con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público) y preparado con `herramientas/fotografiar-costa.cjs` y `herramientas/preparar-costa.py`.
+
+| Recurso | Uso | Origen |
+|---|---|---|
+| umhlanga_sunrise | Cielo sobre el mar y sus reflejos | [Poly Haven](https://polyhaven.com/hdris) |
+| kiara_8_sunset | Sierras del horizonte | [Poly Haven](https://polyhaven.com/hdris) |
+| withered_grass, dry_ground_rocks, cliff_side | Hierba seca, tierra y roca del suelo y del acantilado | [Poly Haven](https://polyhaven.com/textures) |
+| searsia_burchellii, searsia_lucida, wild_rooibos_bush, grass_medium_02, shrub_03 | Matorral y hierba alta, fotografiados de lado | [Poly Haven](https://polyhaven.com/models) |
+| palm_bark, palm_tree_bark | Corteza de las palmeras | [Poly Haven](https://polyhaven.com/textures) |
+
+Las palmeras son modelos propios, hechos hoja a hoja con `herramientas/fotografiar-costa.html` y fotografiados igual que las demás plantas.
 
 ## Grabaciones
 

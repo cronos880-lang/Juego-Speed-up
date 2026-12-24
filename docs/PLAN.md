@@ -43,8 +43,8 @@ Cada versión se prueba con teclado y con mando simulado; el volante real lo pru
 
 1. **0.5:** curvas, subidas, bajadas y túneles; mando y volante. *Entregada; la 0.5.2 añade dos tramos revirados donde hay que frenar, y el patinazo si se entra pasado. Aprobada.*
 2. **0.6:** decorados: bosque y ciudad. *La 0.6.0 se veía falsa y bajaba de 60 imágenes por segundo; la 0.6.1 usa fotografías reales y pesa menos. El bosque gusta; la 0.6.2 rehace la ciudad y aligera la calidad Alta. En el portátil, Alta no baja de 54 imágenes por segundo.*
-3. **0.7:** varios rivales y más deportivos: uno, tres o cinco rivales y ocho coches. *Pendiente de valorar.*
-4. **0.8:** acabado gráfico, con una calidad superior para ordenadores con más tarjeta gráfica.
+3. **0.7:** varios rivales y más deportivos: uno, tres o cinco rivales y ocho coches. Con la 0.7.1, más giro a alta velocidad y derrape al frenar en curva. *Aprobado.*
+4. **0.8:** acabado gráfico, con una calidad superior para ordenadores con más tarjeta gráfica. *Pendiente de valorar.*
 
 Más escenarios (desierto, nieve, ciudad de día, puerto) llegan en la fase 4, con las nuevas rutas.
 

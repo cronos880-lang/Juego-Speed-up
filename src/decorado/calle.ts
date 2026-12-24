@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, floor, Fn, fract, If, mod, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, float, floor, Fn, fract, If, mod, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pisado } from '../ambiente/entorno';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { CARRETERA } from '../datos/ajustes';
 import { foto } from '../nucleo/fotos';
@@ -89,7 +90,7 @@ export const reflejosCalle = (humedad: THREE.Node<'float'>, liso: THREE.Node<'fl
     const y = d.y.negate().mul(t).toVar();
     const s = p.z.add(d.z.mul(t)).negate().add(recorrido).toVar();
     const tienda = texture(fotoComercios(), vec2(s.div(28), y.div(3.6).clamp(0.05, 0.95).div(LAMINA[1]))).level(float(5.2)).rgb.mul(smoothstep(3.4, 4.4, y).oneMinus()).mul(1.5);
-    const ventanas = texture(foto(ventanasUrl, { repetir: true }), vec2(s.div(31), y.div(31))).level(float(3)).rgb.mul(smoothstep(4.4, 6, y)).mul(smoothstep(40, 90, y).oneMinus()).mul(1.3);
+    const ventanas = texture(foto(ventanasUrl, { repetir: true }), vec2(s.div(31), y.div(31))).level(float(4.4)).rgb.mul(smoothstep(4.4, 6, y)).mul(smoothstep(40, 90, y).oneMinus()).mul(1.3);
     const rasante = d.y.abs().oneMinus().pow(5).mul(0.34).add(0.02);
     luz.assign(tienda.add(ventanas).mul(rasante).mul(liso).mul(t.div(-90).exp()).mul(humedad));
   });
@@ -183,7 +184,7 @@ export function escaleraIncendios(w: number, alto: number, piso: number, z: numb
 /** Tiras de asfalto con las mismas fotos que la calzada. `a` y `b`: extremos; cada tira copia un carril sin líneas pintadas. */
 function asfaltar(tiras: readonly { x0: number; x1: number; s0: number; s1: number; alLado?: boolean }[], y: number, largoFirme: number): THREE.BufferGeometry {
   const [p, n, t, indices]: number[][] = [[], [], [], []];
-  const u = (m: number) => (m + CARRETERA.bordeAsfalto) / (CARRETERA.bordeAsfalto * 2);
+  const u = (m: number) => (m + CARRETERA.valla) / (CARRETERA.valla * 2);
   tiras.forEach(({ x0, x1, s0, s1, alLado }) => {
     const cortes = 4;
     for (let i = 0; i <= cortes; i++) {
@@ -221,7 +222,7 @@ export function crearCalle(anadir: Anadir, firme: THREE.Material, largoFirme: nu
     if (!enCiudad(s, margen) || (cruce && cruceCercano(s + T / 2, CRUCE) !== null)) return quitar(m);
     return void m.setPosition(0, 0, -3);
   };
-  anadir(new Fila(asfaltar([-1, 1].map((l) => ({ x0: l * 8.95, x1: l * (BORDILLO + 0.05), s0: 0, s1: T })), 0.012, largoFirme), firme, T, tramo(0, false)));
+  anadir(new Fila(asfaltar([-1, 1].map((l) => ({ x0: l * 8.95, x1: l * (BORDILLO + 0.05), s0: 0, s1: T })), 0.03, largoFirme), firme, T, tramo(0, false)));
 
   const acera = mergeGeometries([-1, 1].map((l) => {
     const ancho = FACHADA + 0.6 - BORDILLO;
@@ -230,7 +231,7 @@ export function crearCalle(anadir: Anadir, firme: THREE.Material, largoFirme: nu
     for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 0.9, t.getY(i) * 1.5);
     return g;
   }))!;
-  anadir(new Fila(acera, new THREE.MeshStandardMaterial({ map: foto(aceraUrl, { repetir: true, nitidez: 8 }), color: 0xb9b6b4, roughness: 0.5 }), T, tramo(0, true)));
+  anadir(new Fila(acera, pisado(texture(foto(aceraUrl, { repetir: true, nitidez: 8 }), uv()).rgb.mul(vec3(0.5, 0.48, 0.45))), T, tramo(0, true)));
 
   const borde: THREE.BufferGeometry[] = [];
   for (const l of [-1, 1]) {
@@ -245,7 +246,7 @@ export function crearCalle(anadir: Anadir, firme: THREE.Material, largoFirme: nu
   // Las vallas siguen en los cruces: el mundo físico también acaba ahí.
   const bordillos = unir(borde.filter((_, i) => i % 19 === 0));
   const vallas = unir(borde.filter((_, i) => i % 19 !== 0));
-  anadir(new Fila(bordillos, solido, T, tramo(0, true)));
+  anadir(new Fila(bordillos, pisado(vertexColor().rgb.mul(0.8)), T, tramo(0, true)));
   anadir(new Fila(vallas, solido, T, tramo(0, false), 330));
   crearLonas(anadir, tramo);
 
@@ -292,7 +293,7 @@ function crearCruces(anadir: Anadir, firme: THREE.Material, largoFirme: number, 
     for (let z = -8; z <= 8; z += 1.2) pintura.push(pintar(new THREE.PlaneGeometry(2.6, 0.6).rotateX(-Math.PI / 2).translate(l * 16, 0.07, z), 0x85817a));
     pintura.push(pintar(new THREE.PlaneGeometry(60, 0.16).rotateX(-Math.PI / 2).translate(l * 50, 0.07, 0), 0xb98a2a));
   }
-  anadir(new Fila(unir(pintura), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MANZANA, poner));
+  anadir(new Fila(unir(pintura), pisado(vertexColor().rgb.mul(vec3(1.05, 1, 0.92)), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MANZANA, poner));
 
   // Calle cortada: tableros a rayas con su luz ámbar.
   const cortes: THREE.BufferGeometry[] = [];
@@ -329,7 +330,7 @@ function crearCruces(anadir: Anadir, firme: THREE.Material, largoFirme: number, 
 /** Metros que ocupa cada plaza de aparcamiento. */
 const PLAZA = 7.5;
 const APARCADOS: readonly Modelo[] = ['mazda6', 'golf2', 'claseE', 'dmc', 'z280', 'sprinter', 'm3', 'deville'];
-const PINTURAS = [0x8f9298, 0x23262c, 0x9a9c9e, 0x1f3354, 0x5a1a1c, 0xb9b7b0, 0x2f4438, 0x15161a].map((c) => new THREE.Color(c).multiplyScalar(0.6));
+const PINTURAS = [0x8f9298, 0x23262c, 0x9a9c9e, 0x1f3354, 0x5a1a1c, 0xb9b7b0, 0x2f4438, 0x15161a].map((c) => new THREE.Color(c).multiplyScalar(1.5));
 
 /** Coches aparcados tras las vallas, con los modelos ligeros del tráfico. */
 function crearAparcados(anadir: Anadir, trafico: THREE.Group) {

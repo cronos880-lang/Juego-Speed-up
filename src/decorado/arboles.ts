@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, floor, mod, normalize, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, floor, mod, normalize, positionView, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { foto } from '../nucleo/fotos';
 import { cartel } from '../trazado/doblar';
 import arbolesUrl from '../recursos/decorado/arboles.webp?url';
@@ -20,7 +20,7 @@ export const PIE = 0.3;
  * Lámina recortada a la forma aproximada de la planta: cada punto vacío que no se dibuja es tiempo que gana
  * la tarjeta gráfica. `filas` da la altura y la media anchura, de 0 a 1.
  */
-function silueta(filas: readonly (readonly [number, number])[]): THREE.BufferGeometry {
+export function silueta(filas: readonly (readonly [number, number])[]): THREE.BufferGeometry {
   const [p, a, t, n, indices]: number[][] = [[], [], [], [], []];
   filas.forEach(([y, w], i) => {
     for (const l of [-1, 1]) {
@@ -43,12 +43,15 @@ export const siluetaBrote = () => silueta([[0, 0.16], [0.08, 0.95], [0.42, 1], [
 export const siluetaFrondoso = () => silueta([[0, 0.2], [0.3, 0.3], [0.46, 0.66], [0.9, 0.66], [1, 0.4]]);
 export const siluetaMata = () => silueta([[0, 1], [1, 1]]);
 
-/** Planta fotografiada que gira hacia la cámara. La luz sale de su relieve, no de una lámina plana. */
-function materialPlanta(color: THREE.Texture, relieve: THREE.Texture, celdas: THREE.Vector2, recorta: number, lugar: (celda: THREE.Node<'float'>, p: THREE.Node<'vec2'>) => THREE.Node<'vec2'>): THREE.Material {
+/**
+ * Planta fotografiada que gira hacia la cámara. La luz sale de su relieve, no de una lámina plana.
+ * `espesa`: metros a los que el recorte del tronco se vuelve más generoso; sin ello, de lejos desaparecen los finos.
+ */
+export function materialPlanta(color: THREE.Texture, relieve: THREE.Texture, celdas: THREE.Vector2, recorta: number, lugar: (celda: THREE.Node<'float'>, p: THREE.Node<'vec2'>) => THREE.Node<'vec2'>, espesa = 0): THREE.Material {
   const m = new THREE.MeshLambertNodeMaterial({ alphaTest: recorta, alphaToCoverage: true, side: THREE.DoubleSide });
-  const donde = lugar(attribute<'vec2'>('datos', 'vec2').y.add(0.01), uv()).div(vec2(celdas.x, celdas.y));
+  const donde = lugar(attribute<'vec2'>('datos', 'vec2').y.add(0.01), uv().clamp(0.012, 0.988)).div(vec2(celdas.x, celdas.y));
   const r = texture(relieve, donde);
-  m.colorNode = vec4(texture(color, donde).rgb.mul(LUZ), r.b);
+  m.colorNode = vec4(texture(color, donde).rgb.mul(LUZ), espesa ? r.b.mul(positionView.z.div(-espesa).min(1).mul(smoothstep(0.55, 0.72, uv().y).oneMinus()).add(1)).min(1) : r.b);
   // Un poco hacia arriba: las hojas dejan pasar la luz y a contraluz no se ven negras.
   const espejo = attribute<'vec2'>('datos', 'vec2').x.sign();
   m.normalNode = normalize(vec3(r.r.mul(2).sub(1).mul(espejo), r.g.mul(2).sub(1).add(0.95), 0.6));

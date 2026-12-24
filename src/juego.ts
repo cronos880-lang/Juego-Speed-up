@@ -21,7 +21,7 @@ import { guardar, type Guardado } from './nucleo/memoria';
 import { Pantalla, type Calidad } from './nucleo/pantalla';
 import { limitar, mezclar } from './nucleo/util';
 import { materialSombra, VistaTrafico } from './trafico/modelos';
-import { actualizarTrazado, seguirCarretera } from './trazado/doblar';
+import { actualizarTrazado, doblarPunto, seguirCarretera } from './trazado/doblar';
 import { COSTA } from './trazado/trazado';
 import type { NombreCoche } from './vehiculo/coches';
 import { ModeloCoche, type Modelos } from './vehiculo/modelo-coche';
@@ -375,7 +375,9 @@ export class Juego {
     const e = p.estado === 'corriendo' ? this.entrada : ENTRADA_NULA;
 
     actualizarTrazado(p.trazado, s);
-    this.ambiente.ambientar(pesos(s));
+    const ambientes = pesos(s);
+    this.ambiente.ambientar(ambientes);
+    this.pantalla.gradar(ambientes);
     this.ambiente.orientar(p.trazado.rumbo(s));
     this.carretera.actualizar(s, p.arco, p.modo === 'carrera', this.reloj, p.trazado);
     this.trafico.actualizar(p.trafico, s, alfa);
@@ -407,6 +409,9 @@ export class Juego {
       x, y, vx: c.vx, v: c.v, rumbo: c.rumbo, derrape: c.derrape, aceleracion: c.aceleracion, giro: e.giro, nitro: c.nitroActivo, choque: avanceChoque, dt, tiempo: this.reloj,
       cabeceo: Math.asin(limitar(2 * (q.w * q.x - q.y * q.z), -1, 1)), balanceo: Math.asin(limitar(2 * (q.x * q.y + q.w * q.z), -1, 1)),
     });
+    this.pantalla.enfocar(p.rivales.map((r) => r.coche).filter((r) => Math.abs(r.s - s) < 45 && r.v > c.v * 0.6)
+      .sort((r, o) => Math.abs(r.s - s) - Math.abs(o.s - s)).slice(0, 3)
+      .map((r) => doblarPunto(new THREE.Vector3(mezclar(r.posePrevia.x, r.pose.x, alfa), 0.65, s - mezclar(r.posePrevia.s, r.pose.s, alfa)))));
   }
 
   /** Cada voz sigue a un rival y solo cambia si otro está claramente más cerca. */

@@ -1,0 +1,68 @@
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<script type="module">
+// Fotografía de lado las plantas de la costa, con la luz que llega a cada hoja desde todo el cielo.
+import * as THREE from 'three'; import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'; import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+const T=new THREE.TextureLoader(), r=new THREE.WebGLRenderer({alpha:true,antialias:false,preserveDrawingBuffer:true}); document.body.append(r.domElement); r.setClearColor(0,0); r.outputColorSpace=THREE.LinearSRGBColorSpace;
+let g;
+const SOMBRA=2048, luz=new THREE.OrthographicCamera(), mapa=new THREE.WebGLRenderTarget(SOMBRA,SOMBRA,{depthTexture:new THREE.DepthTexture(SOMBRA,SOMBRA,THREE.UnsignedIntType),minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+const material=(mapaColor,alfa,hoja,tinte=[1,1,1])=>new THREE.ShaderMaterial({side:2,uniforms:{c:{value:mapaColor},a:{value:alfa},h:{value:hoja?1:0},t:{value:new THREE.Vector3(...tinte)},modo:{value:0},s:{value:null},ml:{value:new THREE.Matrix4()}},vertexColors:true,
+  vertexShader:`varying vec2 u;varying vec3 n,vc;varying vec4 l;uniform mat4 ml;void main(){u=uv;vc=vec3(1.);
+#ifdef USE_COLOR
+vc=color;
+#endif
+n=normalize(normalMatrix*normal);vec4 w=modelMatrix*vec4(position,1.);l=ml*w;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`uniform sampler2D c,a,s;uniform float h,modo;uniform vec3 t;varying vec2 u;varying vec3 n,vc;varying vec4 l;void main(){if(h>.5&&texture2D(a,u).r<.4)discard;
+   if(modo<.5)gl_FragColor=vec4(texture2D(c,u).rgb*vc*t,1.);else if(modo<1.5){vec3 m=normalize(n);if(m.z<0.)m=-m;gl_FragColor=vec4(m*.5+.5,1.);}
+   else{vec3 p=l.xyz/l.w*.5+.5;gl_FragColor=vec4(vec3(texture2D(s,p.xy).r<p.z-.0035?0.:1.),1.);}}`});
+const cargar=async(u,rep=true)=>{const t=await T.loadAsync(u);t.colorSpace=THREE.NoColorSpace;t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t};
+window.preparar=async(m)=>{ const q=await new GLTFLoader().loadAsync(`mod/${m}/${m}.gltf`); g=q.scene; const alfa=await cargar(`mod/${m}/alfa.png`);
+  g.children.forEach(o=>o.position.set(0,0,0)); const unica=new Set(); g.traverse(o=>o.isMesh&&unica.add(o.material.name));
+  g.traverse(o=>{ if(!o.isMesh)return; const mt=o.material; mt.map.colorSpace=THREE.NoColorSpace; mt.map.anisotropy=8; o.frustumCulled=false; o.material=material(mt.map,alfa,/twig|leaves/.test(mt.name)||unica.size===1); });
+  return medir() };
+const medir=()=>{ g.updateMatrixWorld(true); return g.children.map(x=>{const b=new THREE.Box3().setFromObject(x);return [x.name,...b.min.toArray(),...b.max.toArray()].map(v=>v.toFixed?+v.toFixed(2):v)}) };
+
+/** Palmeras hechas hoja a hoja: no hay ninguna con licencia libre en las bibliotecas que se usan. */
+const azar=(a=>()=>{a=(a+0x6d2b79f5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296})(20);
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+function cintas(){ const p=[],n=[],c=[],u=[]; return {
+  cinta(puntos,anchos,lado,color,giro=0){ for(let i=0;i<puntos.length-1;i++){ const [a,b]=[puntos[i],puntos[i+1]],d=b.clone().sub(a).normalize(),l=lado.clone().sub(d.clone().multiplyScalar(lado.dot(d))).normalize(),k=l.clone().cross(d);
+      const [a1,a2,b1,b2]=[a.clone().addScaledVector(l,-anchos[i]),a.clone().addScaledVector(l,anchos[i]),b.clone().addScaledVector(l,-anchos[i+1]),b.clone().addScaledVector(l,anchos[i+1])];
+      for(const [q,x,y] of [[a1,0,i],[a2,1,i],[b1,0,i+1],[a2,1,i],[b2,1,i+1],[b1,0,i+1]]){p.push(q.x,q.y,q.z);n.push(k.x+l.x*(x-.5),k.y+l.y*(x-.5),k.z+l.z*(x-.5));c.push(...color);u.push(x*.2,y/puntos.length)} } },
+  malla(mapa){ const q=new THREE.BufferGeometry(); q.setAttribute('position',new THREE.Float32BufferAttribute(p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));q.setAttribute('color',new THREE.Float32BufferAttribute(c,3));q.setAttribute('uv',new THREE.Float32BufferAttribute(u,2)); return new THREE.Mesh(q,material(mapa,mapa,false)) } } }
+const verde=(v,seco=0)=>{const a=[.2,.27,.085],b=[.46,.34,.17];return a.map((x,i)=>(x*(1-seco)+b[i]*seco)*v)};
+function tronco(mapa,alto,r0,r1,curva,panza=0){ const N=60,L=[],p=[],n=[],u=[],ix=[]; for(let i=0;i<=N;i++){const t=i/N,y=t*alto,x=curva(t),r=(r0+(r1-r0)*t+panza*Math.exp(-t*alto*1.6))*(1+.018*Math.sin(i*2.3)+.02*azar()); for(let j=0;j<=16;j++){const a=j/16*Math.PI*2;p.push(x+Math.cos(a)*r,y,Math.sin(a)*r);n.push(Math.cos(a),0,Math.sin(a));u.push(j/16,y/1.7);if(i<N&&j<16){const k=i*17+j;ix.push(k,k+17,k+1,k+1,k+17,k+18)}}}
+  const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(p,3));q.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));q.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));q.setAttribute('color',new THREE.Float32BufferAttribute(p.map(()=>1),3));q.setIndex(ix);return new THREE.Mesh(q,material(mapa,mapa,false,[.8,.68,.56])) }
+/** Hoja de abanico (Washingtonia): peciolo y unos sesenta gajos que se doblan en la punta. */
+function abanico(K,o,az,el,largo,seco){ const d=V(Math.cos(az)*Math.cos(el),Math.sin(el),Math.sin(az)*Math.cos(el)), l=V(-Math.sin(az),0,Math.cos(az)); const v=.75+azar()*.5;
+  const pec=largo*(.9+azar()*.35),P=[];for(let i=0;i<=4;i++){const t=i/4;P.push(o.clone().addScaledVector(d,pec*t).add(V(0,-.22*pec*t*t*(seco?.2:1),0)))} K.cinta(P,[.035,.028,.024,.02,.016],l,verde(v*1.2,.35+seco*.6));
+  const c=P[4],f=c.clone().sub(P[3]).normalize(),arr=f.clone().cross(l).normalize(),N=46;
+  for(let i=0;i<N;i++){ const a=((i+.5)/N-.5)*4.4+(azar()-.5)*.05,q=f.clone().multiplyScalar(Math.cos(a)).addScaledVector(l,Math.sin(a)).addScaledVector(arr,.24*Math.cos(a*1.5)*(azar()*.6+.4)).normalize(),R=largo*(.72+.28*Math.cos(a*.6))*(.86+azar()*.2),S=[],cae=(seco?.75:.34)+azar()*.35;
+    for(let k=0;k<=5;k++){const t=k/5;S.push(c.clone().addScaledVector(q,R*t).add(V(0,-cae*R*Math.pow(t,2.6),0)))}
+    const w=R*.034;K.cinta(S,[w*.35,w*.9,w,w*.8,w*.45,.002],f.clone().multiplyScalar(-Math.sin(a)).addScaledVector(l,Math.cos(a)),verde(v*(.8+azar()*.4),seco?.75+azar()*.25:azar()*.12)) } }
+/** Hoja en pluma (canaria y cocotera): nervio arqueado con foliolos a los dos lados. */
+function pluma(K,o,az,el,largo,cae,seco,denso=1){ const v=.75+azar()*.5,h=V(Math.cos(az),0,Math.sin(az)),l=V(-Math.sin(az),0,Math.cos(az)),P=[],N=24; let p=o.clone(),e=el; for(let i=0;i<=N;i++){P.push(p.clone());p=p.clone().addScaledVector(h,Math.cos(e)*largo/N).add(V(0,Math.sin(e)*largo/N,0));e-=cae/N*(.55+i/N*.9)}
+  K.cinta(P,P.map((_,i)=>.045*(1-i/N)+.008),l,verde(v*1.25,.3+seco*.6)); const M=Math.round(88*denso);
+  for(let i=5;i<M;i++){const t=i/M,x=t*N,k=Math.min(N-1,Math.floor(x)),b=P[k].clone().lerp(P[k+1],x-k),d=P[k+1].clone().sub(P[k]).normalize(),arr=l.clone().cross(d).normalize();if(arr.y<0)arr.negate();
+    for(const s of [-1,1]){const L=largo*.165*Math.pow(Math.sin(Math.PI*Math.min(1,t*.86+.13)),.6)*(.85+azar()*.3),q=l.clone().multiplyScalar(s*.8).addScaledVector(d,.62+t*.3).addScaledVector(arr,.32*(azar()*1.5-.25)).normalize(),S=[];for(let j=0;j<=4;j++){const w=j/4;S.push(b.clone().addScaledVector(q,L*w).add(V(0,-(.25+azar()*.05)*L*w*w*(1+seco),0)))}
+      K.cinta(S,[.012,.021,.019,.012,.002].map(w=>w*largo/4),d,verde(v*(.8+azar()*.4),seco?.8:azar()*.1))} } }
+window.palmeras=async()=>{ const [c1,c2]=[await cargar('tex/palm_bark.jpg'),await cargar('tex/palm_tree_bark.jpg')],blanco=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);blanco.needsUpdate=true; g=new THREE.Group();
+  const nueva=(n)=>{const o=new THREE.Group();o.name=n;g.add(o);return o};
+  for(const [n,alto,curva,hojas] of [['abanico_a',13.4,t=>.5*t*t,44],['abanico_b',10.8,t=>-.35*Math.sin(t*2.4),40]]){ const o=nueva(n),K=cintas(); o.add(tronco(c1,alto,.27,.17,curva,.16)); const y0=V(curva(1),alto+.1,0);
+    for(let i=0;i<hojas;i++){const f=(i+.5)/hojas,el=1.45-f*2.05+(azar()-.5)*.25;abanico(K,y0.clone().add(V(0,(1-f)*.5,0)),i*2.399+azar()*.4,el,1.12+azar()*.22,0)}
+    for(let i=0;i<44;i++){const f=i/44;abanico(K,y0.clone().add(V(0,-.1-f*1.5,0)),i*2.399+azar(),-1.0-azar()*.42,.95-f*.25,1)} o.add(K.malla(blanco)) }
+  { const o=nueva('canaria'),K=cintas(),alto=5.4; o.add(tronco(c1,alto,.46,.44,()=>0,.12)); for(let i=0;i<78;i++){const f=(i+.5)/78,el=1.42-f*1.75+(azar()-.5)*.12;pluma(K,V(0,alto+.45*(1-f),0),i*2.399+azar()*.25,el,3.5+azar()*.7,1.15+azar()*.35,i>74?1:0)} o.add(K.malla(blanco)) }
+  { const o=nueva('cocotera'),K=cintas(),alto=9.6,cv=t=>1.5*t*t*(1.2-.35*t)-.4; o.add(tronco(c2,alto,.19,.12,cv,.13)); for(let i=0;i<26;i++){const f=(i+.5)/26,el=1.35-f*1.9+(azar()-.5)*.2;pluma(K,V(cv(1),alto+.1,0),i*2.399+azar()*.5,el,3.7+azar()*.7,1.35+azar()*.6,i>23?1:0,.95)} o.add(K.malla(blanco)) }
+  return medir() };
+
+window.foto=(i,giro,W,H,medio,alto,luces)=>{ g.children.forEach((o,k)=>o.visible=k===i); g.rotation.y=giro; g.updateMatrixWorld(true); const e=new THREE.Scene().add(g); e.matrixWorldAutoUpdate=true;
+  const c=new THREE.OrthographicCamera(-medio,medio,alto,-0.3,-50,50); c.position.set(0,0,1);
+  const pon=(k,v)=>g.traverse(o=>{if(o.isMesh)o.material.uniforms[k].value=v}); const gl=r.getContext(); r.setSize(W,H,false);
+  const lee=(m)=>{pon('modo',m);r.setRenderTarget(null);r.render(e,c);const b=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,b);return b};
+  const url=()=>r.domElement.toDataURL('image/png'); const s=[]; lee(0); s.push(url()); lee(1); s.push(url());
+  // Cielo abierto que ve cada punto: media de muchas luces repartidas por el cielo, con más peso arriba.
+  const suma=new Float32Array(W*H); const R=Math.hypot(medio,alto/2+.5)*1.02; let tot=0;
+  for(let k=0;k<luces;k++){ const y=(k+.5)/luces*.95+.03,a=k*2.399,h=Math.sqrt(1-y*y),d=new THREE.Vector3(Math.cos(a)*h,y,Math.sin(a)*h); luz.left=luz.bottom=-R;luz.right=luz.top=R;luz.near=0;luz.far=R*4;luz.position.copy(d).multiplyScalar(R*2).add(new THREE.Vector3(0,alto/2,0));luz.lookAt(0,alto/2,0);luz.updateProjectionMatrix();luz.updateMatrixWorld(true);
+    pon('s',null);pon('modo',0);r.setRenderTarget(mapa);r.clear();r.render(e,luz); pon('s',mapa.depthTexture);pon('ml',luz.projectionMatrix.clone().multiply(luz.matrixWorldInverse)); const b=lee(2),p=.35+y;tot+=p; for(let q=0;q<suma.length;q++)suma[q]+=b[q*4]/255*p; }
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),im=x.createImageData(W,H); for(let j=0;j<H;j++)for(let q=0;q<W;q++){const v=suma[(H-1-j)*W+q]/tot*255,k=(j*W+q)*4;im.data[k]=im.data[k+1]=im.data[k+2]=v;im.data[k+3]=255} x.putImageData(im,0,0); s.push(cv.toDataURL('image/png')); return s };
+window.listo=true;
+</script>

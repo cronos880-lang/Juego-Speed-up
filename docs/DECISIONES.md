@@ -4,7 +4,7 @@
 
 - **Física propia en lugar de Rapier.** La carretera de la fase 1 es recta y llana, así que basta un modelo arcade pequeño, fácil de ajustar y de probar. Rapier se incorporará en la fase 2, con la física completa.
 - **Sin sonido.** El sonido del motor pertenece a la fase 2.
-- **Calidades Baja (720p), Media (1080p, la inicial) y Alta (1440p).** El propietario midió 60 imágenes por segundo en Baja y Media en su portátil, así que se adelanta la calidad Alta, prevista para la fase 3. La resolución interna baja sola si no se llega a 60 imágenes por segundo.
+- **Calidades Baja (720p), Media (1080p, la inicial), Alta (1440p) y, desde la vuelta a los gráficos, Ultra (2160p).** El propietario midió 60 imágenes por segundo en Baja y Media en su portátil, así que se adelanta la calidad Alta, prevista para la fase 3. La resolución interna baja sola si no se llega a 60 imágenes por segundo.
 - **WebGPU con WebGL 2 como alternativa.** Añadir `?webgl` a la dirección obliga a usar WebGL 2.
 - **Tráfico siempre superable.** Los coches de un mismo sentido nunca circulan en paralelo: siempre queda un carril libre en cada sentido.
 - **Tiempo por control decreciente.** Empieza en 25 s y baja hasta 12 s cada 1,2 km, así que toda partida acaba terminando.
@@ -70,3 +70,26 @@
 - **Más agarre al correr.** Entre 137 y 260 km/h el agarre lateral sube de 15 a 22 m/s², como si el aire apretara el coche contra el suelo. Con el agarre fijo, a fondo apenas quedaba volante. Las curvas cerradas quedan por debajo de esa velocidad y siguen pidiendo freno. Vale igual para los rivales.
 - **Frenar en plena curva suelta la zaga.** El coche se cruza y se mete hacia dentro, sin freno de mano; si luego se da gas sin soltar el volante, el derrape sigue. Antes el freno cortaba cualquier derrape y el coche seguía recto. En recta hay que girar del todo y mantenerlo, para que esquivar frenando no lo cruce. Los rivales no usan esta técnica.
 - **El volante del teclado responde un 30 % antes.**
+
+## Acabado de imagen (0.8)
+
+- **Menos puntos y ampliación con realce:** Alta dibuja al 90 % por lado (19 % menos de puntos), Media al 85 % y Baja al 80 %. En las capturas cuesta distinguirlas del 100 %. La resolución automática hace lo mismo: ya no cambia el tamaño del lienzo, que el navegador ampliaba borroso.
+- **La prueba `?medir` engañaba** hasta la 0.7: en Alta y Media, si la imagen salía en menos de un refresco de pantalla, Three no volvía a dibujar la escena y solo se medía la composición. Los 4 ms de «mitad de resolución» son casi seguro ese fallo, así que no demuestran que todo dependa de los puntos. Ya se dibuja siempre la escena entera; hay que repetir la medida en el equipo real.
+- **Las cuatro muestras por punto se quedan en Media, Alta y Ultra.** Sin ellas, con suavizado FXAA, farolas, palmeras y vallas lejanas se rompen. FXAA va solo en Baja y, sumado a las cuatro muestras, en Ultra.
+- **Un solo paso final** en `src/nucleo/imagen.ts`: suavizado o realce, desenfoque, resplandor, rayos, revelado y grano. El resplandor es una pirámide desde la cuarta parte de tamaño, en vez de once pasadas desde la mitad.
+- **Desenfoque según la distancia:** se estira lo cercano, según lo que el coche avanza en 1/200 de segundo; el horizonte y el coche propio quedan nítidos. Antes se estiraba por igual hacia los bordes.
+- **Revelado por ambiente** (`REVELADO`): exposición, contraste, viveza y tinte de sombras y luces de costa, ciudad y bosque.
+- **Ultra** añade penumbra en rincones y bajo los coches (GTAO a media resolución), sombras de 4096 puntos, más lecturas del desenfoque y suavizado doble. Pensada para una GTX 1060 o 1650, sin medir todavía.
+- **Descartado:** suavizado temporal (TRAA/TAAU). Necesita saber de dónde viene cada punto, y Three no conoce la curva con la que la tarjeta dobla la carretera: dejaría estelas falsas.
+- **Color compacto (RG11B10) solo donde cabe:** en WebGPU, con cuatro muestras, recortar las hojas exige guardar la opacidad, así que el dibujo principal sigue en 64 bits por punto.
+
+## Costa, bosque y coches fotorrealistas (0.8)
+
+- **La costa sale de fotografías:** cielo, sierras, laderas, acantilado, matorral y cortezas. Las palmeras son modelos propios fotografiados, porque no hay ninguna libre en Poly Haven ni ambientCG.
+- **Los reflejos se calculan, no se leen** (`src/ambiente/entorno.ts`): cielo, horizonte, laderas o fachadas y cada farola en su sitio. Cuesta menos que el mapa de reflejos del motor y las luces recorren la chapa al avanzar. El brillo del sol está limitado: antes daba un destello blanco sobre el coche. Si cambia el cielo de un ambiente, hay que ajustar `AIRES`.
+- **El asfalto pinta su propia luz:** charcos de farola, lámparas del túnel y sombras de árboles van en su material, sin láminas encima.
+- **Techo de copas** (`src/decorado/manto.ts`): donde no llegan los árboles sueltos se ve más bosque, no tierra pelada ni abetos flotando.
+- **Los rivales cercanos no se desenfocan** con la velocidad: se pasa a la etapa final dónde está cada uno.
+- **Los materiales que se oscurecen en los túneles se marcan** con `conTunel` (`userData.tunel`) o tienen `roughness`.
+- **Carga:** una textura hecha por programa no debe usar `filter` en cada trazo. La de sombras de árboles bloqueaba medio minuto; se desenfoca una vez al final.
+- **Coste** respecto a la 0.7.1, por software y en WebGPU (Alta, 1000×467): costa −27 %, ciudad −24 %, bosque −17 %. Es un indicio, no una medida en una tarjeta real.

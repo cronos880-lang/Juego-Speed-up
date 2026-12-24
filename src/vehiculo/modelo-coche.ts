@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { attribute, max, step } from 'three/tsl';
+import { attribute, max, normalWorld, step, uniform, uv, vec3, vertexColor } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { cristal, hastaOjo, pulido } from '../ambiente/entorno';
 import { mancha, pintar, unir } from '../nucleo/geometria';
 import { COCHE } from '../datos/ajustes';
 import { enMetros } from '../trafico/modelos';
@@ -24,20 +25,22 @@ export async function cargarModelos(): Promise<Modelos> {
   return Object.fromEntries(await Promise.all(Object.entries(ARCHIVOS).map(abrir))) as Modelos;
 }
 
-const liso = (color: number, roughness: number, metalness: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side });
+const tono = (c: number) => { const { r, g, b } = new THREE.Color(c); return vec3(r, g, b); };
+const acabado = (color: number, barniz: number, metal: number, borroso = 0.5, lados: THREE.Side = THREE.FrontSide) => pulido({ color: tono(color), barniz, metal, borroso, lados });
 /** Materiales iguales en todos los coches: se comparten. */
 const COMUNES: Record<string, THREE.Material> = {
-  cristal: new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.04, metalness: 0.4, transparent: true, opacity: 0.55 }),
-  faros: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffecc8, emissiveIntensity: 3 }),
-  led: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.4 }),
-  goma: liso(0x0c0c0e, 0.85, 0),
-  metal: liso(0x8d9098, 0.32, 0.85),
-  cromo: liso(0xc4c7cd, 0.15, 1),
-  amarillo: liso(0xe8b400, 0.4, 0.1),
-  negro: liso(0x0d0d10, 0.5, 0.2, THREE.DoubleSide),
-  interior: liso(0x131316, 0.8, 0, THREE.DoubleSide),
-  cuero: liso(0x2a1a14, 0.65, 0, THREE.DoubleSide),
+  cristal: cristal(),
+  faros: pulido({ color: tono(0xffffff), barniz: 1, metal: 0, borroso: 0.1, luz: tono(0xffecc8).mul(3) }),
+  led: pulido({ color: tono(0xffffff), barniz: 1, metal: 0, borroso: 0.1, luz: tono(0xfff4e0).mul(1.4) }),
+  goma: acabado(0x101012, 0.12, 0),
+  metal: acabado(0x8d9098, 0.6, 0.85, 0.2),
+  cromo: acabado(0xd8dade, 1, 1, 0.05),
+  amarillo: acabado(0xe8b400, 0.7, 0.1),
+  negro: acabado(0x0b0b0d, 0.55, 0, 0.2, THREE.DoubleSide),
+  interior: acabado(0x131316, 0.1, 0, 0.5, THREE.DoubleSide),
+  cuero: acabado(0x2a1a14, 0.25, 0, 0.5, THREE.DoubleSide),
 };
+const BASES: Record<string, number> = { goma: 0x101012, metal: 0x8d9098, cromo: 0xc4c7cd, amarillo: 0xe8b400, negro: 0x0b0b0d, interior: 0x131316, cuero: 0x2a1a14 };
 const LUCES: Record<string, number> = { pilotos: 0xff1808, freno: 0xff1808, faros: 0xffecc8, led: 0xfff4e0 };
 
 /** El coche entero en una sola pieza ligera, con los colores en los vértices. */
@@ -51,7 +54,7 @@ function versionLejana(modelo: THREE.Object3D, color: number): THREE.Mesh | null
     if (!(o instanceof THREE.Mesh)) return;
     const nombre = (o.material as THREE.Material).name;
     const luz = LUCES[nombre];
-    const tono = luz ?? (nombre === 'pintura' ? color : nombre === 'cristal' ? 0x14181f : (COMUNES[nombre] as THREE.MeshStandardMaterial | undefined)?.color.getHex() ?? 0x0d0d10);
+    const tono = luz ?? (nombre === 'pintura' ? color : nombre === 'cristal' ? 0x14181f : BASES[nombre] ?? 0x0d0d10);
     piezas.push(pintar(enMetros(o.geometry as THREE.BufferGeometry, o.matrixWorld), tono, luz ? 2 : 1));
   });
   const malla = new THREE.Mesh(unir(piezas), LEJANO);
@@ -60,13 +63,27 @@ function versionLejana(modelo: THREE.Object3D, color: number): THREE.Mesh | null
 }
 /** Lo que pasa de blanco son luces: brillan por sí solas. */
 const LEJANO = (() => {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.2 });
   const c = attribute<'vec3'>('color', 'vec3');
   const luz = step(1.5, max(c.r, max(c.g, c.b)));
-  m.colorNode = c.mul(luz.oneMinus());
-  m.emissiveNode = c.mul(luz);
-  return m;
+  return pulido({ color: c.mul(luz.oneMinus()), barniz: 0.8, metal: 0.4, borroso: 0.2, luz: c.mul(luz) });
 })();
+
+/**
+ * Llanta en movimiento: a partir de cierta velocidad el ojo no ve los radios, sino un disco con anillos. Tapa poco a
+ * poco la llanta de verdad, que a esa velocidad parecería girar a saltos.
+ */
+const GIRO = (() => {
+  const r = uv().sub(0.5).length().mul(2);
+  const anillo = (centro: number, ancho: number) => r.sub(centro).div(ancho).pow(2).negate().exp();
+  return { claridad: anillo(0.92, 0.07).mul(0.9).add(anillo(0.5, 0.26).mul(0.42)).add(anillo(0.13, 0.07).mul(0.5)).add(0.08), dentro: r.smoothstep(1, 0.97) };
+})();
+
+/** Piloto con volumen: el centro de la lámpara, más vivo que los bordes, y el barniz de la tulipa por encima. */
+function lampara(color: number, fuerza: THREE.Node<'float'>): THREE.Material {
+  const c = tono(color);
+  const frente = normalWorld.dot(hastaOjo).clamp(0, 1);
+  return pulido({ color: c.mul(0.35), barniz: 1, metal: 0, borroso: 0.05, luz: c.mul(frente.pow(3).mul(1.15).add(0.12)).mul(fuerza) });
+}
 
 /** Piloto sencillo: casco, visera, torso y brazos hasta el volante. */
 function piloto(): THREE.BufferGeometry {
@@ -79,13 +96,17 @@ function piloto(): THREE.BufferGeometry {
   ]);
 }
 
+const CONDUCTOR = pulido({ color: vertexColor().rgb, barniz: 0.6, metal: 0, borroso: 0.3 });
+
 export class ModeloCoche {
   readonly grupo = new THREE.Group();
   private readonly cuerpo = new THREE.Group();
   private readonly ruedas: THREE.Object3D[] = [];
   private readonly ejes: THREE.Group[] = [];
-  private readonly luzTrasera = new THREE.MeshStandardMaterial({ color: 0x7a0505, roughness: 0.25, emissive: 0xff1808 });
-  private readonly luzFreno = new THREE.MeshStandardMaterial({ color: 0x8a0606, roughness: 0.25, emissive: 0xff1808 });
+  private readonly luzTrasera = uniform(1.6);
+  private readonly luzFreno = uniform(0.8);
+  private readonly velo = uniform(0);
+  private readonly girando: THREE.Mesh[] = [];
   private readonly llamas: THREE.Mesh[] = [];
   private readonly brillo: THREE.Mesh;
   /** Luz de los faros en el suelo. Va aparte: no se inclina con el coche. */
@@ -101,12 +122,14 @@ export class ModeloCoche {
     this.lejano = versionLejana(modelo, color);
     const materiales: Record<string, THREE.Material> = {
       ...COMUNES,
-      pintura: new THREE.MeshPhysicalMaterial({ color, roughness: 0.36, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04 }),
-      pilotos: this.luzTrasera,
-      freno: this.luzFreno,
+      pintura: pulido({ color: tono(color), barniz: 1, metal: 0.55, borroso: 0.08 }),
+      pilotos: lampara(0xff1808, this.luzTrasera),
+      freno: lampara(0xff1808, this.luzFreno),
     };
+    // La carrocería está abierta por debajo: con una sola cara su sombra saldría hueca.
+    materiales.pintura!.shadowSide = THREE.DoubleSide;
     /** Las piezas pequeñas no proyectan sombra: no se nota y cuesta dibujarlas otra vez. */
-    const conSombra = new Set(['pintura', 'goma', 'interior']);
+    const conSombra = new Set(['pintura', 'goma', 'interior', 'negro', 'cristal']);
     modelo.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const nombre = (o.material as THREE.Material).name;
@@ -114,6 +137,10 @@ export class ModeloCoche {
       o.castShadow = conSombra.has(nombre);
     });
 
+    const velo = pulido({ color: vec3(0.42, 0.43, 0.46).mul(GIRO.claridad), barniz: 0.35, metal: 0.7, borroso: 0.5 });
+    velo.transparent = true;
+    velo.depthWrite = false;
+    velo.opacityNode = this.velo.mul(GIRO.dentro);
     for (const [i, nombre] of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'].entries()) {
       const rueda = modelo.getObjectByName(nombre);
       if (!rueda) throw new Error(`Al modelo le falta la pieza ${nombre}`);
@@ -121,6 +148,12 @@ export class ModeloCoche {
       eje.position.copy(rueda.position);
       eje.position.z += ficha.centro;
       rueda.position.set(0, 0, 0);
+      const caja = new THREE.Box3().setFromObject(rueda);
+      const lado = i % 2 ? 1 : -1;
+      const disco = new THREE.Mesh(new THREE.CircleGeometry(ficha.radio * 0.71, 28).rotateY((lado * Math.PI) / 2), velo);
+      disco.position.x = (lado > 0 ? caja.max.x : caja.min.x) + lado * 0.006;
+      eje.add(disco);
+      this.girando.push(disco);
       eje.add(rueda);
       this.grupo.add(eje);
       this.ruedas[i] = rueda;
@@ -129,7 +162,7 @@ export class ModeloCoche {
     modelo.position.z = ficha.centro;
     this.cuerpo.add(modelo);
 
-    const conductor = new THREE.Mesh(piloto(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }));
+    const conductor = new THREE.Mesh(piloto(), CONDUCTOR);
     conductor.position.set(-0.35, ficha.asiento?.y ?? 0, ficha.centro + (ficha.asiento?.z ?? 0));
     this.cuerpo.add(conductor);
     this.detalle.push(modelo, conductor, ...this.ejes);
@@ -139,7 +172,7 @@ export class ModeloCoche {
     }
 
     this.brillo = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({
-      map: mancha('rgba(255,40,20,.45)', 'rgba(255,20,10,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      map: mancha('rgba(255,40,20,.13)', 'rgba(255,20,10,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.brillo.position.set(0, ficha.pilotos, ficha.cola);
     this.cuerpo.add(this.brillo);
@@ -182,8 +215,10 @@ export class ModeloCoche {
       if (i < 2 || !e.bloqueadas) this.ruedas[i]!.rotation.x -= (v / this.ficha.radio) * dt;
     }
 
-    this.luzTrasera.emissiveIntensity = e.freno ? 9 : 1.6;
-    this.luzFreno.emissiveIntensity = e.freno ? 12 : 0.8;
+    this.velo.value = e.bloqueadas ? 0 : THREE.MathUtils.smoothstep(Math.abs(v), 6, 26) * 0.86;
+    for (const d of this.girando) d.visible = this.velo.value > 0.01;
+    this.luzTrasera.value = e.freno ? 6 : 1.7;
+    this.luzFreno.value = e.freno ? 8 : 0.7;
     this.brillo.visible = e.freno;
     const potencia = e.nitro ? 0.75 + 0.25 * Math.sin(e.tiempo * 90) : 0;
     for (const l of this.llamas) {

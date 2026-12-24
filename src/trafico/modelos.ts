@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { instanceColor, mix, texture, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { caja, mancha, pintar, unir } from '../nucleo/geometria';
+import { pulido } from '../ambiente/entorno';
+import { caja, lienzo, mancha, pintar, textura, unir } from '../nucleo/geometria';
 import { orientacion } from '../fisica/mundo';
 import { mezclar } from '../nucleo/util';
 import { MODELOS, type Modelo, type Trafico, type Vehiculo } from './trafico';
@@ -32,15 +34,13 @@ export async function cargarTrafico(): Promise<THREE.Group> {
  * Un solo material por modelo. La textura de datos dice, punto a punto, cuánto se tiñe con el color
  * de cada coche (rojo), la rugosidad (verde) y la luz propia de pilotos y faros (azul).
  */
-function materialVehiculo(original: THREE.MeshStandardMaterial, luces = 2.6): THREE.Material {
+function materialVehiculo(original: THREE.MeshStandardMaterial, luces = 2.6, ligero = false): THREE.Material {
   const color = texture(original.map!).rgb;
   const datos = texture(original.roughnessMap!);
-  const m = new THREE.MeshStandardNodeMaterial();
   // El motor multiplica todo por el color de la instancia: se compensa donde no hay pintura.
-  m.colorNode = color.mul(mix(vec3(1), instanceColor, datos.r)).div(instanceColor);
-  m.roughnessNode = datos.g;
-  m.metalnessNode = datos.r.mul(0.25);
-  m.emissiveNode = color.mul(datos.b).mul(luces);
+  const tenido = color.mul(mix(vec3(1), instanceColor, datos.r)).div(instanceColor);
+  const barniz = datos.g.oneMinus().clamp(0, 1).mul(1.15);
+  const m = pulido({ color: tenido, barniz, metal: datos.r.mul(ligero ? 0.15 : 0.45), borroso: ligero ? 0.6 : 0.3, luz: color.mul(datos.b).mul(luces) });
   return m;
 }
 
@@ -82,7 +82,8 @@ export class VistaTrafico {
   /** Modelo ligero con las luces apagadas, para los coches aparcados. */
   static aparcado(modelos: THREE.Group, modelo: Modelo) {
     const { geometria, original } = VistaTrafico.pieza(modelos, `${modelo}-lejos`);
-    return { geometria, material: materialVehiculo(original, 0) };
+    // Con tan pocos triángulos, las caras se verían como cristales: se redondean las esquinas suaves.
+    return { geometria: toCreasedNormals(geometria, 0.75), material: materialVehiculo(original, 0, true) };
   }
 
   constructor(modelos: THREE.Group) {
@@ -188,6 +189,28 @@ export function enMetros(g: THREE.BufferGeometry, matriz: THREE.Matrix4): THREE.
   return r.applyMatrix4(matriz);
 }
 
+/**
+ * Sombra de contacto: el hueco entre el coche y el suelo, casi negro, que se abre en penumbra fuera de la carrocería.
+ * Es lo que lo asienta en la calzada cuando no hay sol.
+ */
 export function materialSombra(): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({ map: mancha('rgba(8,5,14,1)', 'rgba(8,5,14,0)', 0.35), transparent: true, depthWrite: false });
+  mapaSombra ??= dibujarSombra();
+  return new THREE.MeshBasicMaterial({ map: mapaSombra, transparent: true, depthWrite: false });
+}
+let mapaSombra: THREE.CanvasTexture | undefined;
+function dibujarSombra(): THREE.CanvasTexture {
+  const [W, H] = [64, 128];
+  const ctx = lienzo(W, H);
+  const img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const [u, v] = [Math.abs((x + 0.5) / W * 2 - 1), Math.abs((y + 0.5) / H * 2 - 1)];
+    // Distancia a un rectángulo de esquinas redondas, la planta del coche.
+    const [a, b] = [Math.max(0, u - 0.36) * 1.65, Math.max(0, v - 0.5) * 3.2];
+    const d = Math.min(1, Math.hypot(a, b));
+    const fuera = Math.min(1, Math.max(0, (1 - Math.max(u, v) ** 6) * 3));
+    const contacto = Math.max(0, 1 - Math.hypot((u - 0.52) / 0.17, (v - 0.44) / 0.15)) * 0.5;
+    img.data.set([5, 4, 7, 255 * Math.min(0.97, ((1 - d) ** 2 * (1 + d) * 0.93 + contacto) * fuera)], (y * W + x) * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  return textura(ctx);
 }

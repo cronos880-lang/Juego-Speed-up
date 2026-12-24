@@ -24,7 +24,7 @@ export function cargar(): Guardado {
     return {
       record: positivo(o.record),
       // La versión 1 guardaba «baja» sin que nadie la eligiera: no se tiene en cuenta.
-      calidad: o.version === 2 && (o.calidad === 'baja' || o.calidad === 'alta') ? o.calidad : 'media',
+      calidad: o.version === 2 && (o.calidad === 'baja' || o.calidad === 'alta' || o.calidad === 'ultra') ? o.calidad : 'media',
       efectos: typeof o.efectos === 'boolean' ? o.efectos : efectos,
       volumen: typeof o.volumen === 'number' && o.volumen >= 0 && o.volumen <= 1 ? o.volumen : INICIAL.volumen,
       modo: o.modo === 'tiempo' ? 'tiempo' : INICIAL.modo,

@@ -31,7 +31,8 @@ export class ResolucionDinamica {
   private memoria = 0;
   private subiendo = false;
 
-  constructor(private readonly minima = 0.5) {}
+  /** Escala por debajo de la cual ya no compensa bajar. */
+  minima = 0.5;
 
   /** Devuelve true cuando cambia la escala. */
   medir(dt: number): boolean {

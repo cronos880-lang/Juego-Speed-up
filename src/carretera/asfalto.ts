@@ -1,0 +1,51 @@
+import * as THREE from 'three/webgpu';
+import { Fn, float, mix, texture, transformNormalToView, vec3 } from 'three/tsl';
+import { alAire, charcoFarola, claroHojas, conTunel, GRAVA, hastaOjo, lustreSuelo, luzTunel, TONO_FAROLA } from '../ambiente/entorno';
+import { CARRETERA } from '../datos/ajustes';
+import { reflejosCalle } from '../decorado/calle';
+import { foto } from '../nucleo/fotos';
+import colorUrl from '../recursos/decorado/asfalto.webp?url';
+import datosUrl from '../recursos/decorado/asfalto-datos.webp?url';
+import granoUrl from '../recursos/decorado/asfalto-grano.webp?url';
+
+/** Periodo del dibujo del asfalto: la carretera se desplaza y vuelve a empezar sin que se note. */
+export const TRAMO = 48;
+/** Hasta dónde llega el firme a cada lado, con el arcén de grava: justo bajo el quitamiedos. */
+export const MEDIO_FIRME = CARRETERA.valla;
+
+/** Calzada y arcén, de `largo` metros. `humedad`: de 0, seco, a 1, la calle mojada de la ciudad. */
+export function materialFirme(largo: number, humedad: THREE.Node<'float'>): THREE.Material {
+  const repetida = (url: string, ancho: number, porTramo: number, nitidez: number, color = false) => {
+    const t = foto(url, { color, repetir: true, nitidez });
+    t.repeat.set(ancho, (largo / TRAMO) * porTramo);
+    return t;
+  };
+  const color = texture(repetida(colorUrl, 1, 1, 8, true)).rgb;
+  // Rojo: cuánta grava hay encima. Verde: brillo de roderas, brea y aceite.
+  const datos = texture(repetida(datosUrl, 1, 1, 4));
+  const grano = texture(repetida(granoUrl, 8, 16, 6)).rgb.toVar();
+  const claro = claroHojas().toVar();
+  const seco = datos.r.oneMinus();
+  const mojado = humedad.mul(seco).mul(alAire).toVar();
+  const base = color.mul(grano.b.mul(1.5).add(0.75)).mul(mix(vec3(1), GRAVA.mul(1.5), datos.r)).mul(mojado.mul(-0.38).add(1)).toVar();
+
+  const m = conTunel(new THREE.MeshPhongNodeMaterial());
+  m.colorNode = base.mul(claro.mul(0.74).add(0.26));
+  const relieve = grano.rg.sub(0.5);
+  m.normalNode = transformNormalToView(vec3(relieve.x.mul(0.9), 1, relieve.y.mul(-0.9)).normalize());
+  // El sol: un velo ancho y suave, roto por el grano, y no una franja de espejo.
+  m.specularNode = vec3(datos.g.mul(0.36).mul(claro)).mul(grano.b.mul(1.4).add(0.3));
+  m.shininessNode = datos.g.mul(26).add(6);
+
+  m.emissiveNode = Fn(() => {
+    const vista = hastaOjo.negate().toVar();
+    const rasante = vista.y.abs().oneMinus().pow(6).toVar();
+    // De lado, el asfalto devuelve el cielo; mojado, también las farolas en largas estelas.
+    const cielo = lustreSuelo(vec3(vista.x.add(relieve.x.mul(0.05)), vista.y.negate().add(relieve.y.abs().mul(0.03)), vista.z), mojado);
+    const lustre = datos.g.mul(mojado.mul(0.9).add(0.42)).mul(rasante.mul(0.62).add(mojado.mul(0.07)));
+    const farola = base.mul(TONO_FAROLA).mul(charcoFarola).mul(4.2);
+    return cielo.mul(lustre).mul(alAire).mul(claro).add(farola).add(base.mul(luzTunel()).mul(1.15))
+      .add(reflejosCalle(humedad, datos.g.mul(1.7).add(0.15)).mul(float(seco)).mul(alAire));
+  })();
+  return m;
+}

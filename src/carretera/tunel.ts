@@ -1,7 +1,10 @@
 import * as THREE from 'three/webgpu';
+import { max, mx_noise_float, positionGeometry, smoothstep, vec2, vec3, vertexColor } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
 import { caja, pintar, unir } from '../nucleo/geometria';
+import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
+import rocaUrl from '../recursos/decorado/roca-costa.webp?url';
 import { seguirCarretera } from '../trazado/doblar';
 import type { Tunel } from '../trazado/trazado';
 
@@ -76,6 +79,22 @@ function boca(): THREE.BufferGeometry {
   return unir(piezas);
 }
 
+/** Hormigón encofrado: juntas entre paneles, chorretones bajo la cornisa, pie sucio y luz cálida alrededor del hueco. */
+function materialHormigon(): THREE.Material {
+  const m = new THREE.MeshLambertNodeMaterial();
+  m.userData.tunel = true;
+  const p = positionGeometry;
+  const junta = (v: THREE.Node<'float'>, paso: number) => smoothstep(0.012, 0.03, v.div(paso).fract().sub(0.5).abs().oneMinus().sub(0.5).abs());
+  const paneles = junta(p.x.add(100), 3.1).mul(junta(p.y.add(100.7), 2.4)).mul(0.35).add(0.65);
+  const manchas = mx_noise_float(p.mul(vec3(0.5, 0.35, 0.5))).mul(0.16).add(mx_noise_float(p.mul(vec3(3.2, 0.22, 1))).mul(0.3).mul(smoothstep(2, FRENTE.alto, p.y))).add(1);
+  const pie = smoothstep(-0.5, 3, p.y).mul(0.4).add(0.6);
+  m.colorNode = vertexColor().rgb.mul(paneles).mul(manchas).mul(pie).mul(1.7);
+  // Distancia al arco: los focos de la boca bañan el muro.
+  const arco = max(vec2(p.x.div(ANCHO), p.y.sub(MURO).max(0).div(ALTO - MURO)).length().sub(1), 0);
+  m.emissiveNode = vertexColor().rgb.mul(paneles).mul(manchas).mul(vec3(1, 0.68, 0.38)).mul(arco.mul(-5).exp()).mul(0.42);
+  return m;
+}
+
 /** Montaña que atraviesa el túnel: baja hasta el mar por la izquierda y se une a la ladera por la derecha. */
 function montana(largo: number, semilla: number): THREE.BufferGeometry {
   const ruido = crearRuido(semilla);
@@ -125,6 +144,7 @@ function montana(largo: number, semilla: number): THREE.BufferGeometry {
     c.push(tono.r, tono.g, tono.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: n.count }, (_, i) => [(p[i * 3 + 2]! + p[i * 3]! * 0.6) / 14, (p[i * 3 + 1]! + Math.abs(p[i * 3]!) * 0.3) / 14]).flat(), 2));
   return g;
 }
 
@@ -145,8 +165,9 @@ export class Tuneles {
 
   constructor(tuneles: readonly Tunel[], separacion: number, private readonly vuelta: number) {
     const liso = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
-    const piedra = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-    const hormigon = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    // Roca fotografiada, teñida por zonas. A contraluz solo la ilumina el cielo: necesita ser clara.
+    const piedra = new THREE.MeshLambertMaterial({ vertexColors: true, map: foto(rocaUrl, { repetir: true }), color: new THREE.Color(12, 12, 12) });
+    const hormigon = materialHormigon();
     const brillo = new THREE.MeshBasicMaterial({ vertexColors: true });
     const frente = boca();
     tuneles.forEach(([inicio, fin], i) => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraPosition, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, renderGroup, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
 import type { Trazado } from './trazado';
 
@@ -12,7 +12,9 @@ const MUESTRAS = 104;
 const plano = Array.from({ length: MUESTRAS }, () => new THREE.Vector4());
 const alzado = Array.from({ length: MUESTRAS }, () => new THREE.Vector4());
 const origen = uniform(0);
-const [nodoPlano, nodoAlzado] = [uniformArray(plano, 'vec4'), uniformArray(alzado, 'vec4')];
+// Una sola copia en la tarjeta para toda la escena. Sin esto, Three guarda y envía la tabla entera por cada objeto: 400 veces por imagen.
+const tabla = (v: THREE.Vector4[]) => uniformArray(v, 'vec4').setGroup(renderGroup);
+const [nodoPlano, nodoAlzado] = [tabla(plano), tabla(alzado)];
 
 /**
  * La escena se construye recta, con el coche en el origen y el avance hacia -Z.

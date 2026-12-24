@@ -9,7 +9,7 @@ const META = 16.4;
 function tipico(t: readonly number[]): number {
   const medio = [...t].sort((a, b) => a - b)[t.length >> 1]!;
   const normales = t.filter((x) => x < medio * 2.5);
-  return normales.reduce((a, b) => a + b, 0) / normales.length;
+  return normales.reduce((a, b) => a + b, 0) / Math.max(normales.length, 1);
 }
 
 /**
@@ -22,6 +22,7 @@ export class ResolucionDinamica {
   escala = 1;
   private suma = 0;
   private tiempos: number[] = [];
+  private calculos: number[] = [];
   private descartar = false;
   /** De 0 a 1: parte del tiempo de cada imagen que depende de la resolución. */
   private parte = 0.7;
@@ -45,17 +46,21 @@ export class ResolucionDinamica {
   /** Escala por debajo de la cual ya no compensa bajar. */
   minima = 0.5;
 
-  /** Devuelve true cuando cambia la escala. */
-  medir(dt: number): boolean {
+  /** Devuelve true cuando cambia la escala. `calculo`: milisegundos que ha puesto el procesador. */
+  medir(dt: number, calculo = 0): boolean {
     if (dt > 0.25) return false;
     this.suma += dt;
     this.tiempos.push(dt);
+    this.calculos.push(calculo / 1000);
     const ms = tipico(this.tiempos) * 1000;
     if (this.suma < (ms > 21 ? 0.35 : 0.7)) return false;
     const duracion = this.suma;
-    this.suma = this.tiempos.length = 0;
+    // Si el freno es el procesador, dibujar menos puntos no ayuda y rehacer la imagen le da más trabajo.
+    const ocupado = tipico(this.calculos) * 1000 > Math.max(ms * 0.5, 14);
+    this.suma = this.tiempos.length = this.calculos.length = 0;
     // La primera medida tras cambiar de tamaño incluye el propio cambio: no cuenta.
     if (this.descartar) return this.descartar = false;
+    if (ocupado && ms > LENTO) return false;
     const antes = this.escala;
     if (this.memoria > 0 && (this.memoria -= duracion) <= 0) this.techo = 2;
 
@@ -112,7 +117,7 @@ export class ResolucionDinamica {
   reiniciar() {
     this.escala = 1;
     this.previa = null;
-    this.suma = this.tiempos.length = this.descanso = this.holgura = this.memoria = 0;
+    this.suma = this.tiempos.length = this.calculos.length = this.descanso = this.holgura = this.memoria = 0;
     this.techo = 2;
     this.paciencia = 5;
     this.pausa = 12;

@@ -18,6 +18,7 @@ import { orientacion } from './fisica/mundo';
 import { Bucle } from './nucleo/bucle';
 import { medirRendimiento } from './nucleo/medicion';
 import { guardar, type Guardado } from './nucleo/memoria';
+import { marcarProcesador, velocidadProcesador } from './nucleo/procesador';
 import { Tirones } from './nucleo/tirones';
 import { Pantalla, type Calidad } from './nucleo/pantalla';
 import { limitar, mezclar } from './nucleo/util';
@@ -48,9 +49,11 @@ export class Juego {
   private readonly panelMando: PanelMando;
   private readonly marcadores = new Marcadores();
   private readonly menu: Menu;
-  private readonly tirones = new Tirones();
+  private readonly tirones = new Tirones(velocidadProcesador);
   /** Milisegundos de procesador de la imagen anterior; negativo si no se estaba jugando. */
   private calculo = -1;
+  /** De ellos, los que se van en preparar el dibujo. */
+  private dibujo = 0;
   private readonly bucle = new Bucle(PASO_FISICA);
   private readonly carretera: Carretera;
   private coche!: ModeloCoche;
@@ -124,9 +127,18 @@ export class Juego {
     this.camara.colocar(this.partida.coche.x);
     this.pintar(0, 1);
     await this.pantalla.precargar();
+    this.estrenar();
+    marcarProcesador();
     this.listo = true;
     this.menu.inicio(this.pantalla.grafica);
     await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
+  }
+
+  /** La física y los pilotos tardan mucho más la primera vez: se estrenan en una carrera que nadie ve, y no en la salida. */
+  private estrenar() {
+    const p = new Partida(1, 'carrera', 'normal', COSTA, 5);
+    for (let i = 0; i < 720; i++) p.avanzar({ ...ENTRADA_NULA, gas: 1 }, PASO_FISICA);
+    p.liberar();
   }
 
   private nuevaPartida(semilla: number) {
@@ -291,7 +303,7 @@ export class Juego {
     this.anterior = ahora;
     let alfa = 1;
     let dtVista = 0;
-    if (this.modo === 'jugando' && this.calculo >= 0) this.tirones.apuntar(this.partida.coche.s, dt * 1000, this.calculo, this.pantalla.cambiada);
+    if (this.modo === 'jugando' && this.calculo >= 0) this.tirones.apuntar(this.partida.coche.s, dt * 1000, this.calculo, this.dibujo, this.pantalla.cambiada);
     this.mandos.sondear(dt);
     this.panelMando.actualizar(Math.min(dt, 0.1));
     if (this.modo === 'jugando') {
@@ -309,7 +321,9 @@ export class Juego {
     this.pintar(dtVista, alfa);
     this.marcadores.medir(dt, `${this.pantalla.tamano} · nitidez ${this.pantalla.nitidez} %`);
     const v = this.modo === 'jugando' && this.datos.efectos ? this.partida.coche.v : 0;
-    this.pantalla.dibujar(dt, this.modo === 'jugando', v);
+    const dibuja = performance.now();
+    this.pantalla.dibujar(dt, this.modo === 'jugando', v, Math.max(this.calculo, 0));
+    this.dibujo = performance.now() - dibuja;
     this.calculo = this.modo === 'jugando' ? performance.now() - empieza : -1;
   }
 

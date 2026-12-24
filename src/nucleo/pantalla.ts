@@ -3,6 +3,7 @@ import { pass } from 'three/tsl';
 import type { Atardecer } from '../ambiente/atardecer';
 import type { Pesos } from '../ambiente/zonas';
 import { Imagen, type Acabado } from './imagen';
+import { juntarEnvios } from './envios';
 import { ResolucionDinamica } from './resolucion';
 
 export type Calidad = 'baja' | 'media' | 'alta' | 'ultra';
@@ -83,6 +84,7 @@ export class Pantalla {
 
   async iniciar(calidad: Calidad) {
     await this.renderer.init();
+    juntarEnvios(this.renderer.backend as unknown as Parameters<typeof juntarEnvios>[0]);
     this.cambiarCalidad(calidad);
   }
 
@@ -146,9 +148,9 @@ export class Pantalla {
     }
   }
 
-  /** `medir` solo durante la partida, para que los menús no falseen el ritmo. */
-  dibujar(dt: number, medir: boolean, velocidad: number) {
-    this.cambiada = medir && this.resolucion.medir(dt);
+  /** `medir` solo durante la partida, para que los menús no falseen el ritmo. `calculo`: milisegundos de procesador de la imagen anterior. */
+  dibujar(dt: number, medir: boolean, velocidad: number, calculo = 0) {
+    this.cambiada = medir && this.resolucion.medir(dt, calculo);
     if (this.cambiada) this.ajustar();
     const i = this.imagen;
     if (!i) return;

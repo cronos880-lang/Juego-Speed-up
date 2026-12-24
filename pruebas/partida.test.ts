@@ -174,6 +174,11 @@ describe('resolución dinámica', () => {
     expect(r.escala).toBe(1);
     expect(cambios).toBe(0);
   });
+  it('no baja si quien no llega es el procesador', () => {
+    const r = new ResolucionDinamica();
+    for (let t = 0; t < 30; t += 0.1) r.medir(0.1, 60);
+    expect(r.escala).toBe(1);
+  });
   it('si bajar no sirve, no lo prueba sin parar', () => {
     const r = new ResolucionDinamica();
     let cambios = 0;

@@ -49,6 +49,7 @@
 - **Una carrera, tres ambientes:** costa, ciudad al anochecer y bosque de montaña, y vuelta a la costa hasta la meta. Se cambia de uno a otro dentro de los túneles, donde no se ve; del bosque a la costa, poco a poco. Las curvas del puerto quedan en el bosque.
 - **`pesos(s)`** dice cuánto hay de cada ambiente en cada metro. De ahí salen la luz, la niebla, el terreno y qué se coloca. Añadir un ambiente es añadir una zona, su aire y su decorado.
 - **Terreno fijo por trozos:** antes se repetía cada 280 m; ahora cubre toda la vuelta y solo se dibuja lo cercano.
-- **Ventanas que se encienden al azar** en la tarjeta gráfica: con cuatro fachadas dibujadas, cada edificio es distinto. De lejos se usa la media, para que no parpadeen.
-- **Árboles:** ramas de verdad cerca y láminas cruzadas lejos. La luz se calcula para la copa entera, no para cada lámina.
-- **Todo se genera por programa.** Las fotos de ambientCG y Poly Haven (CC0) quedan como mejora posible para el acabado gráfico.
+- **Fotografías en lugar de dibujos** (0.6.1). La 0.6.0 generaba fachadas, hojas y comercios por programa y al propietario le parecieron muy falsos. Ahora son fotos y modelos CC0 de ambientCG y Poly Haven, que él autorizó descargar.
+- **Árboles fotografiados:** los modelos reales tienen hasta 7,8 millones de triángulos. Se fotografían una vez de lado, con su relieve, y en el juego son una lámina de pocos triángulos que gira hacia la cámara y recibe la luz según ese relieve. Se ven mejor que las ramas dibujadas y cuestan la mitad.
+- **Contra los tirones** (0.6.1): el propietario medía caídas a 21 y 40 imágenes por segundo. Se prepara todo antes de empezar, dibujando una imagen con todo a la vista; cada fila de decorado calcula solo lo que entra por el fondo; la ciudad no calcula sombras del sol; y la resolución automática ya no se rinde durante 45 s si la zona nueva pesa más.
+- **Asfalto húmedo en la ciudad,** con el reflejo de farolas y comercios pintado encima: un reflejo real costaría dibujar la escena dos veces.

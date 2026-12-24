@@ -166,6 +166,14 @@ describe('resolución dinámica', () => {
     expect(probar(() => 30, 40)).toBe(1);
     expect(probar(() => 50, 40)).toBe(1);
   });
+  it('sigue bajando si el paisaje se vuelve más pesado mientras prueba', () => {
+    let t = 0;
+    const carga = () => 1 + Math.min(t / 6, 1);
+    const r = new ResolucionDinamica();
+    let final = 0;
+    for (; t < 25;) { final = 62 / carga() / r.escala ** 1.8; const dt = 1 / Math.min(final, 60); r.medir(dt); t += dt; }
+    expect(final).toBeGreaterThan(52);
+  });
 });
 
 describe('golpes', () => {

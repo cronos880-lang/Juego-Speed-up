@@ -1,13 +1,16 @@
 import * as THREE from 'three/webgpu';
+import { texture, uniform } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { crearBosque } from '../decorado/bosque';
 import { crearCiudad } from '../decorado/ciudad';
 import { type Anadir, DELANTE, DETRAS, Fila, quitar } from '../decorado/fila';
 import { alturaTerreno, Terreno } from '../decorado/terreno';
+import { foto } from '../nucleo/fotos';
 import { caja, lienzo, mancha, pintar, textura, unir } from '../nucleo/geometria';
 import type { Calidad } from '../nucleo/pantalla';
 import { crearAzar, crearRuido, modulo } from '../nucleo/util';
+import rocaUrl from '../recursos/decorado/roca.webp?url';
 import { LAMPARAS, seguirCarretera } from '../trazado/doblar';
 import { Tuneles } from './tunel';
 import { COSTA, type Trazado } from '../trazado/trazado';
@@ -183,7 +186,7 @@ function crearRoca(): THREE.BufferGeometry {
     q.setXYZ(i, x * e, y * e * 0.7, z * e);
   }
   g.computeVertexNormals();
-  return unir([pintar(g, 0x8a7566)]);
+  return g;
 }
 
 /** Casas blancas de la ladera. Las ventanas encendidas van aparte. */
@@ -329,15 +332,18 @@ export class Carretera {
   private rotulo!: THREE.Mesh;
   private readonly cartel: { control: THREE.Texture; meta: THREE.Texture; material: THREE.MeshBasicMaterial };
   private nivel = 0;
+  private readonly humedad = uniform(0);
   /** Decorado que solo se dibuja en Media y Alta, o solo en Alta. */
   private readonly extras: { fila: Fila; desde: Calidad }[] = [];
 
   constructor() {
     const asfalto = dibujarAsfalto();
     const g = new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, LARGO, 1, CORTES).rotateX(-Math.PI / 2);
-    this.asfalto = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-      map: asfalto.color, roughnessMap: asfalto.rugosidad, bumpMap: asfalto.grano, bumpScale: 0.6, metalness: 0.04,
-    }));
+    const firme = new THREE.MeshStandardNodeMaterial({ map: asfalto.color, bumpMap: asfalto.grano, bumpScale: 0.6, metalness: 0.04 });
+    // En la ciudad el asfalto está húmedo: más oscuro y con más brillo.
+    firme.colorNode = texture(asfalto.color).rgb.mul(this.humedad.mul(-0.3).add(1));
+    firme.roughnessNode = texture(asfalto.rugosidad).g.mul(this.humedad.mul(-0.42).add(1));
+    this.asfalto = new THREE.Mesh(g, firme);
     this.asfalto.receiveShadow = true;
     this.grupo.add(this.asfalto);
 
@@ -487,7 +493,7 @@ export class Carretera {
       const z = -azar() * 6;
       m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28));
       m.setPosition(x, alturaTerreno(x, i * 7 - z), z);
-      if (pesos(i * 7).ciudad > 0) quitar(m);
+      if (pesos(i * 7).costa < 0.6) quitar(m);
     }, 320));
   }
 
@@ -502,29 +508,27 @@ export class Carretera {
     const enLadera = (separacion: number, x: number, z: number, i: number) => alturaTerreno(x, i * separacion - z);
     const hierba = crearHierba();
     const matHierba = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
-    const filaHierba = (separacion: number, xMin: number, xMax: number, sal: number) => new Fila(hierba, matHierba, separacion, (i, m, azar, tinte) => {
+    const filaHierba = (separacion: number, xMin: number, xMax: number, sal: number) => new Fila(hierba, matHierba, separacion, (i, m, azar) => {
       for (let k = 0; k < sal; k++) azar();
       const izquierda = azar() < 0.4;
       const z = -azar() * separacion;
       const p = pesos(i * separacion - z);
-      const enBosque = p.costa < 0.5;
-      if (p.ciudad > 0 || enTunel(i * separacion, 2) || (izquierda && !enBosque && sal > 0)) return quitar(m);
+      if (p.ciudad > 0 || azar() < p.bosque * 1.5 || enTunel(i * separacion, 2) || (izquierda && sal > 0)) return quitar(m);
       const e = 0.7 + azar() * 0.8;
       const lado = xMin + azar() * (xMax - xMin);
-      const x = !izquierda ? lado : enBosque ? -lado : -13.2;
+      const x = izquierda ? -13.2 : lado;
       // Junto al mar solo hay metro y medio entre la valla y el acantilado: matas estrechas.
       if (x === -13.2) m.makeScale(e * 0.4, e, e);
-      else m.makeScale(e, e * (enBosque ? 1.35 : 1), e).premultiply(giro.makeRotationY(azar() * 6.28));
-      if (enBosque) tinte.setRGB(0.5, 0.85, 0.42);
+      else m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28));
       return void m.setPosition(x, x === -13.2 ? -0.04 : alturaTerreno(x, i * separacion - z) - 0.03, z);
-    }, 190, { tenir: true });
+    }, 190);
     anadir('media', filaHierba(1, 14.3, 17, 0));
     anadir('media', filaHierba(1.25, 16, 30, 3));
     anadir('alta', filaHierba(0.7, 14.3, 24, 6));
     anadir('alta', filaHierba(0.8, 20, 44, 9));
-    anadir('media', new Fila(crearRoca(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 9, (i, m, azar) => {
+    anadir('media', new Fila(crearRoca(), new THREE.MeshStandardMaterial({ map: foto(rocaUrl, { repetir: true }), roughness: 0.95 }), 9, (i, m, azar) => {
       const x = 14.5 + azar() ** 2 * 50;
-      const e = enTunel(i * 9, 9) ? 0 : 0.3 + azar() ** 3 * 2.4;
+      const e = enTunel(i * 9, 9) ? 0 : 0.25 + azar() ** 3 * 1.5;
       const z = -azar() * 9;
       m.makeScale(e, e, e).premultiply(giro.makeRotationY(azar() * 6.28)).setPosition(x, enLadera(9, x, z, i), z);
       if (pesos(i * 9).ciudad > 0) quitar(m);
@@ -563,6 +567,7 @@ export class Carretera {
   actualizar(s: number, arco: number, meta: boolean, tiempo: number, trazado: Trazado) {
     this.asfalto.position.z = -(DELANTE - DETRAS) / 2 + modulo(s, TRAMO);
     this.terreno.actualizar(s);
+    this.humedad.value = pesos(s).ciudad;
     // Lejos del mar no se dibujan ni el agua ni el acantilado.
     const mar = [-DETRAS, 0, DELANTE / 2, DELANTE].some((d) => pesos(s + d).costa > 0);
     this.mar.visible = this.acantilado.visible = mar;

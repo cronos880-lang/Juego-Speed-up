@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, float, length, luminance, max, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, float, length, luminance, max, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atardecer } from '../ambiente/atardecer';
 import { ResolucionDinamica } from './resolucion';
@@ -57,11 +57,14 @@ export class Pantalla {
         const n = 14;
         const haciaSol = vec2(this.solEnPantalla).sub(screenUV);
         const salto = haciaSol.mul(0.85 / n);
-        let luz: THREE.Node<'float'> = float(0);
-        for (let i = 1; i <= n; i++) {
-          const m = luminance(imagen.sample(screenUV.add(salto.mul(i))).rgb);
-          luz = luz.add(smoothstep(0.75, 1.15, m).mul(1 - i / (n + 6)));
-        }
+        const luz = float(0).toVar();
+        // Con el sol fuera de la vista no se calcula nada.
+        If(this.fuerzaRayos.greaterThan(0.01), () => {
+          for (let i = 1; i <= n; i++) {
+            const m = luminance(imagen.sample(screenUV.add(salto.mul(i))).level(float(0)).rgb);
+            luz.addAssign(smoothstep(0.75, 1.15, m).mul(1 - i / (n + 6)));
+          }
+        });
         const cerca = max(float(1).sub(length(haciaSol).mul(1.25)), 0);
         color = color.add(vec3(1, 0.62, 0.32).mul(luz.div(n)).mul(cerca).mul(this.fuerzaRayos).mul(0.55));
       }
@@ -109,7 +112,7 @@ export class Pantalla {
     this.punto.copy(this.ambiente.direccionSol).multiplyScalar(1000).add(this.camara.position).project(this.camara);
     this.solEnPantalla.value.set(this.punto.x * 0.5 + 0.5, 0.5 - this.punto.y * 0.5);
     const fuera = Math.max(Math.abs(this.punto.x), Math.abs(this.punto.y));
-    this.fuerzaRayos.value = this.punto.z < 1 ? Math.min(Math.max(1.5 - fuera, 0) * 2, 1) : 0;
+    this.fuerzaRayos.value = this.punto.z < 1 ? Math.min(Math.max(1.5 - fuera, 0) * 2, 1) * this.ambiente.sol.shadow.intensity : 0;
     this.efectos[this.calidad].render();
   }
 
@@ -125,6 +128,10 @@ export class Pantalla {
     try {
       await this.renderer.compileAsync(this.escena, this.camara);
       if (this.calidad !== 'baja') await this.pase.compileAsync(this.renderer);
+      // Una imagen con todo a la vista, sombras incluidas: lo que falte se prepara ahora y no en plena carrera.
+      this.ambiente.sol.shadow.needsUpdate = true;
+      if (this.calidad === 'baja') this.renderer.render(this.escena, this.camara); else this.efectos[this.calidad].render();
+      await (this.renderer.backend as unknown as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
     } finally {
       for (const [o, visible, recorte] of antes) {
         o.visible = visible;

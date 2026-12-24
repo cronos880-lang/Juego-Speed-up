@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
 import type { Trazado } from './trazado';
 
@@ -57,6 +57,18 @@ const doblado = doblar(positionLocal);
 /** Los carteles que miran siempre a la cámara se colocan por su centro. */
 const dobladoCartel = doblar(vec3(0));
 
+/**
+ * Lámina vertical que gira hacia la cámara alrededor de su eje. La geometría trae todos los puntos sobre el eje:
+ * `ancho` dice cuánto se aparta cada uno y `datos.x`, la media anchura de esa copia (negativa, en espejo).
+ */
+export const cartel = Fn(() => {
+  const eje = modelWorldMatrix.mul(vec4(doblado, 1)).xyz.toVar();
+  const hacia = cameraPosition.sub(eje);
+  const derecha = vec3(hacia.z, 0, hacia.x.negate()).normalize();
+  const a = attribute<'float'>('ancho', 'float').mul(attribute<'vec2'>('datos', 'vec2').x);
+  return modelWorldMatrixInverse.mul(vec4(eje.add(derecha.mul(a)), 1)).xyz;
+})();
+
 /** Metros entre lámparas de los túneles. */
 export const LAMPARAS = 14;
 /** Dónde empieza y acaba el túnel más cercano, en metros por delante del coche. */
@@ -89,6 +101,7 @@ export function seguirCarretera(o: THREE.Object3D) {
     h.frustumCulled = false;
     for (const x of Array.isArray(m) ? m : [m]) {
       const n = x as THREE.MeshStandardNodeMaterial;
+      if (x.userData.propio) continue;
       n.positionNode = (h as THREE.Sprite).isSprite ? dobladoCartel : doblado;
       // Las luces y los reflejos pintados se dejan como están.
       if ('roughness' in x) n.outputNode = sombreado;

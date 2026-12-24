@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Sonido, type SonidoRival } from './audio/sonido';
 import { Atardecer } from './ambiente/atardecer';
 import { pesos } from './ambiente/zonas';
+import { fotosListas } from './nucleo/fotos';
 import { Camara } from './camara/camara';
 import { Carretera } from './carretera/carretera';
 import { Partida } from './carrera/partida';
@@ -103,7 +104,7 @@ export class Juego {
   }
 
   async iniciar() {
-    await this.pantalla.iniciar(this.datos.calidad);
+    await Promise.all([this.pantalla.iniciar(this.datos.calidad), fotosListas()]);
     this.aplicarCalidad(this.datos.calidad);
     this.camara.colocar(this.partida.coche.x);
     this.pintar(0, 1);

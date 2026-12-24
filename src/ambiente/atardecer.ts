@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu';
 import type { Pesos, Zona } from './zonas';
 import { lienzo, mancha, textura } from '../nucleo/geometria';
+import { foto } from '../nucleo/fotos';
 import { crearAzar, crearRuido } from '../nucleo/util';
+import cieloBosque from '../recursos/decorado/cielo-bosque.webp?url';
+import cieloCiudad from '../recursos/decorado/cielo-ciudad.webp?url';
+import horizonteBosque from '../recursos/decorado/horizonte-bosque.webp?url';
+import horizonteCiudad from '../recursos/decorado/horizonte-ciudad.webp?url';
 
 /** Luz, cielo y niebla de cada ambiente. La costa es la referencia: su cielo se ve tal como se dibujó. */
 const AIRE: Record<Zona, { niebla: number; cerca: number; lejos: number; cielo: number; brilloCielo: number; sol: number; fuerza: number; alto: number; bajo: number; relleno: number; reflejos: number }> = {
   costa: { niebla: 0xe08a62, cerca: 60, lejos: 500, cielo: 0xffffff, brilloCielo: 1.2, sol: 0xffb070, fuerza: 3.2, alto: 0xb7a0d8, bajo: 0x6b4a3c, relleno: 0.9, reflejos: 0.75 },
-  // Casi de noche: el sol ya no llega a la calle y mandan los escaparates.
-  ciudad: { niebla: 0x5b4766, cerca: 70, lejos: 620, cielo: 0x9a86c4, brilloCielo: 0.85, sol: 0xff9a78, fuerza: 0.75, alto: 0x8f93d6, bajo: 0x9a6a4c, relleno: 1.25, reflejos: 0.6 },
-  // Sol entre los árboles y bruma dorada.
-  bosque: { niebla: 0xa9785c, cerca: 45, lejos: 470, cielo: 0xfff0d8, brilloCielo: 1.15, sol: 0xffc07c, fuerza: 3.4, alto: 0xb9b6c4, bajo: 0x55502f, relleno: 0.95, reflejos: 0.6 },
+  // Hora azul: el sol ya no llega a la calle y mandan farolas y escaparates.
+  ciudad: { niebla: 0x47516a, cerca: 60, lejos: 640, cielo: 0xffffff, brilloCielo: 1, sol: 0xa8b4dc, fuerza: 0.4, alto: 0xa3b2cc, bajo: 0xa88456, relleno: 2.3, reflejos: 0.3 },
+  // Tarde de montaña: sol bajo entre los árboles y bruma clara.
+  bosque: { niebla: 0xb0a496, cerca: 35, lejos: 520, cielo: 0xffffff, brilloCielo: 1.15, sol: 0xffd6a0, fuerza: 3.8, alto: 0xbccbdc, bajo: 0x6b6444, relleno: 1.35, reflejos: 0.5 },
 };
 /** Dirección del sol en el cielo, en grados a la izquierda del frente y de altura. */
 const SOL = { giro: 9, altura: 5.5 };
@@ -149,54 +154,23 @@ function sierras(): THREE.Group {
   return grupo;
 }
 
-/** Horizonte dibujado en una banda alrededor: perfil de la ciudad o cordillera con pinos. */
-function horizonte(radio: number, alto: number, dibujar: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): THREE.Mesh {
-  const ctx = lienzo(4096, 256);
-  dibujar(ctx, 4096, 256);
-  const mapa = textura(ctx);
-  mapa.wrapS = THREE.RepeatWrapping;
+/** Horizonte fotografiado, en una banda alrededor: edificios lejanos o laderas de abetos. */
+function horizonte(radio: number, alto: number, url: string): THREE.Mesh {
   const g = new THREE.CylinderGeometry(radio, radio, alto, 64, 1, true).scale(-1, 1, 1);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: mapa, transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { repetir: true }), transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide }));
   m.position.y = alto / 2 - 45;
   m.renderOrder = -1;
   return m;
 }
 
-function dibujarPerfil(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const azar = crearAzar(71);
-  for (const [tono, alto, ventanas] of [['#6b5478', 190, 0.1], ['#4d3d63', 150, 0.22], ['#352c4c', 105, 0.3]] as const) {
-    for (let x = 0; x < w;) {
-      const ancho = 16 + azar() * 44;
-      const a = 40 + azar() ** 2 * alto;
-      ctx.fillStyle = tono;
-      ctx.fillRect(x, h - a, ancho, a);
-      if (azar() < 0.25) ctx.fillRect(x + ancho / 2 - 1, h - a - 16, 2, 16);
-      if (azar() < 0.3) ctx.fillRect(x + ancho * 0.2, h - a - 9, ancho * 0.6, 9);
-      for (let y = h - a + 5; y < h; y += 6) for (let k = x + 3; k < x + ancho - 3; k += 5) {
-        if (azar() < ventanas) { ctx.fillStyle = `rgba(255,${180 + azar() * 60},${110 + azar() * 90},${0.35 + azar() * 0.5})`; ctx.fillRect(k, y, 2, 3); }
-      }
-      x += ancho * (0.7 + azar() * 0.5);
-    }
-  }
-}
-
-function dibujarPinares(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const ruido = crearRuido(72);
-  const azar = crearAzar(73);
-  for (const [k, [tono, alto]] of ([['#b98b6a', 175], ['#93704f', 128], ['#64533a', 84]] as const).entries()) {
-    ctx.fillStyle = tono;
-    const cima = (x: number) => alto * (0.45 + ruido.fractal((x / w) * 16, k * 7 + 0.5, 4, 16) * 0.95);
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    for (let x = 0; x <= w; x += 4) ctx.lineTo(x, h - cima(x));
-    ctx.lineTo(w, h);
-    ctx.fill();
-    // Copas que rompen la línea del monte.
-    for (let x = 0; x < w; x += 3 + azar() * 5) {
-      const [y, a] = [h - cima(x) + 3, (5 + k * 4) * (0.6 + azar() * 0.7)];
-      ctx.beginPath(); ctx.moveTo(x - a * 0.3, y); ctx.lineTo(x, y - a); ctx.lineTo(x + a * 0.3, y); ctx.fill();
-    }
-  }
+/** Cielo fotografiado, de lo más alto a 6 grados bajo el horizonte. En la foto el sol está justo al frente. */
+function cieloReal(url: string): THREE.Mesh {
+  const g = new THREE.SphereGeometry(1880, 64, 32, 0, Math.PI * 2, 0, (96 / 180) * Math.PI).scale(1, 1, -1);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { reducidas: false }), transparent: true, side: THREE.DoubleSide, fog: false, depthWrite: false }));
+  m.rotation.y = THREE.MathUtils.degToRad(SOL.giro);
+  m.renderOrder = -2.5;
+  m.frustumCulled = false;
+  return m;
 }
 
 export class Atardecer {
@@ -205,6 +179,8 @@ export class Atardecer {
   readonly direccionSol = DIRECCION_SOL.clone();
   private readonly lejano = new THREE.Group();
   private readonly boveda: THREE.MeshBasicMaterial;
+  private readonly cieloDibujado: THREE.Mesh;
+  private readonly disco: THREE.Mesh;
   private readonly discoSol: THREE.MeshBasicMaterial;
   private readonly cielo: THREE.HemisphereLight;
   private readonly niebla: THREE.Fog;
@@ -220,6 +196,7 @@ export class Atardecer {
     const boveda = new THREE.Mesh(new THREE.SphereGeometry(1900, 64, 48).scale(1, 1, -1), this.boveda);
     boveda.renderOrder = -3;
     boveda.frustumCulled = false;
+    this.cieloDibujado = boveda;
     this.lejano.add(boveda);
     // El disco del sol, más intenso de lo que cabe en una imagen normal.
     this.discoSol = new THREE.MeshBasicMaterial({
@@ -230,12 +207,16 @@ export class Atardecer {
     disco.position.copy(DIRECCION_SOL).multiplyScalar(1800);
     disco.lookAt(0, 0, 0);
     disco.renderOrder = -2;
+    this.disco = disco;
     this.lejano.add(disco);
     escena.environment = reflejo;
     this.niebla = new THREE.Fog(0xffffff, 60, 500);
     escena.fog = this.niebla;
     this.sierras = sierras();
-    this.fondos = [{ malla: horizonte(960, 260, dibujarPerfil), zona: 'ciudad' }, { malla: horizonte(950, 250, dibujarPinares), zona: 'bosque' }];
+    this.fondos = [
+      { malla: cieloReal(cieloCiudad), zona: 'ciudad' }, { malla: cieloReal(cieloBosque), zona: 'bosque' },
+      { malla: horizonte(960, 260, horizonteCiudad), zona: 'ciudad' }, { malla: horizonte(950, 250, horizonteBosque), zona: 'bosque' },
+    ];
     this.lejano.add(this.sierras, ...this.fondos.map((f) => f.malla));
     escena.add(this.lejano);
     this.cielo = new THREE.HemisphereLight();
@@ -266,7 +247,8 @@ export class Atardecer {
     this.niebla.near = numero('cerca');
     this.niebla.far = numero('lejos');
     color(this.boveda.color, 'cielo');
-    this.discoSol.color.setRGB(2.4, 2.2, 1.8).multiply(this.boveda.color);
+    // En la ciudad el sol ya se ha puesto.
+    this.discoSol.color.setRGB(2.4, 2.2, 1.8).multiplyScalar(p.costa + p.bosque * 0.55);
     this.boveda.color.multiplyScalar(numero('brilloCielo'));
     color(this.sol.color, 'sol');
     this.sol.intensity = numero('fuerza');
@@ -275,6 +257,11 @@ export class Atardecer {
     this.cielo.intensity = numero('relleno');
     this.escena.environmentIntensity = numero('reflejos');
     this.sierras.visible = p.costa > 0;
+    this.cieloDibujado.visible = p.costa > 0;
+    this.disco.visible = p.ciudad < 1;
+    // Sin sol directo no hay sombras que calcular: la ciudad se ahorra ese trabajo.
+    this.sol.shadow.autoUpdate = p.ciudad < 1;
+    this.sol.shadow.intensity = 1 - p.ciudad;
     for (const { malla, zona } of this.fondos) {
       malla.visible = p[zona] > 0;
       (malla.material as THREE.MeshBasicMaterial).opacity = p[zona];

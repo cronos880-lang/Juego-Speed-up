@@ -1,8 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { attribute, luminance, mix, texture, uv, vec3, vertexColor } from 'three/tsl';
 import { pesos } from '../ambiente/zonas';
+import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
 import { COSTA } from '../trazado/trazado';
 import { DELANTE, DETRAS } from './fila';
+import sueloBosque from '../recursos/decorado/suelo-bosque.webp?url';
 
 /** Las ondas del terreno se repiten un número entero de veces por vuelta: no hay costura al volver a empezar. */
 const PERIODO = COSTA.largo / 26;
@@ -37,12 +40,12 @@ export function alturaTerreno(x: number, s: number): number {
 
 const ruido = crearRuido(9);
 const TONOS = Object.fromEntries(Object.entries({
-  seca: 0xa08a55, verde: 0x66703c, tierra: 0x85603f, agujas: 0x5a4429, musgo: 0x46552a, umbria: 0x3a3024, cemento: 0x5c5a60,
-  arcenCosta: 0xa5835f, arcenBosque: 0x6d583d, arcenCiudad: 0x77757c,
+  seca: 0xa08a55, verde: 0x66703c, tierra: 0x85603f, agujas: 0x9b9c80, musgo: 0x8aa26e, umbria: 0x6f6e62, monte: 0x3c4a2e, cemento: 0x5c5a60,
+  arcenCosta: 0xa5835f, arcenBosque: 0x96917f, arcenCiudad: 0xa09a92,
 }).map(([k, v]) => [k, new THREE.Color(v)])) as Record<string, THREE.Color>;
 
 function trozo(xs: readonly number[], inicio: number): THREE.BufferGeometry {
-  const [p, n, c, uv, indices]: number[][] = [[], [], [], [], []];
+  const [p, n, c, uv, monte, indices]: number[][] = [[], [], [], [], [], []];
   const [normal, tono, parcial] = [new THREE.Vector3(), new THREE.Color(), new THREE.Color()];
   const vueltas = Math.round(COSTA.largo / 14);
   for (let i = 0; i <= PASOS; i++) {
@@ -63,11 +66,14 @@ function trozo(xs: readonly number[], inicio: number): THREE.BufferGeometry {
       }
       if (q.bosque) {
         parcial.copy(TONOS.agujas!).lerp(TONOS.musgo!, limitar((m - 0.4) * 5, 0, 1)).lerp(TONOS.umbria!, pendiente * 0.5);
+        // Ladera arriba, el color de un monte cubierto de árboles.
+        parcial.lerp(TONOS.monte!, suave((Math.abs(x) - 34) / 50) * 0.9);
         tono.add(parcial.multiplyScalar(q.bosque));
       }
       if (q.ciudad) tono.add(parcial.copy(TONOS.cemento!).multiplyScalar(q.ciudad));
       c!.push(tono.r, tono.g, tono.b);
       uv!.push(x / 14, (s / COSTA.largo) * vueltas);
+      monte!.push(q.bosque, x / 4.5, (s / COSTA.largo) * Math.round(COSTA.largo / 4.5), q.ciudad);
     }
   }
   const w = xs.length;
@@ -77,12 +83,12 @@ function trozo(xs: readonly number[], inicio: number): THREE.BufferGeometry {
       indices!.push(a, a + 1, a + w, a + 1, a + w + 1, a + w);
     }
   }
-  return montar(p!, n!, c!, uv!, indices!);
+  return montar(p!, n!, c!, uv!, monte!, indices!);
 }
 
 /** Franja entre el asfalto y el terreno: tierra, agujas de pino o cemento. */
 function arcenes(inicio: number): THREE.BufferGeometry {
-  const [p, n, c, uv, indices]: number[][] = [[], [], [], [], []];
+  const [p, n, c, uv, monte, indices]: number[][] = [[], [], [], [], [], []];
   const tono = new THREE.Color();
   for (let i = 0; i <= PASOS; i++) {
     const s = inicio + (i / PASOS) * LARGO_TROZO;
@@ -97,18 +103,20 @@ function arcenes(inicio: number): THREE.BufferGeometry {
       n!.push(0, 1, 0);
       c!.push(tono.r, tono.g, tono.b);
       uv!.push(u, (s / COSTA.largo) * Math.round(COSTA.largo / 4));
+      monte!.push(q.bosque, x / 4.5, (s / COSTA.largo) * Math.round(COSTA.largo / 4.5), q.ciudad);
     }
     if (i < PASOS) for (const a of [i * 4, i * 4 + 2]) indices!.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
   }
-  return montar(p!, n!, c!, uv!, indices!);
+  return montar(p!, n!, c!, uv!, monte!, indices!);
 }
 
-function montar(p: number[], n: number[], c: number[], uv: number[], indices: number[]): THREE.BufferGeometry {
+function montar(p: number[], n: number[], c: number[], uv: number[], monte: number[], indices: number[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('monte', new THREE.Float32BufferAttribute(monte, 4));
   g.setIndex(indices);
   return g;
 }
@@ -119,7 +127,14 @@ export class Terreno {
   private readonly trozos: { mallas: THREE.Mesh[]; inicio: number }[] = [];
 
   constructor(detalle: THREE.Texture) {
-    const suelo = new THREE.MeshStandardMaterial({ vertexColors: true, map: detalle, roughness: 1 });
+    const suelo = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
+    // Cuánto bosque hay y dónde cae su foto, que tiene otra escala.
+    const monte = attribute<'vec4'>('monte', 'vec4');
+    // En el bosque, la foto de un suelo de hojas y musgo; fuera, el color del terreno con su detalle.
+    const hojas = texture(foto(sueloBosque, { repetir: true, nitidez: 8 }), monte.yz).rgb;
+    const apagadas = mix(hojas, vec3(luminance(hojas)), 0.35);
+    // En la ciudad, cemento liso.
+    suelo.colorNode = mix(mix(texture(detalle, uv()).rgb, vec3(0.42), monte.w), apagadas, monte.x).mul(vertexColor().rgb);
     for (let i = 0; i < TROZOS; i++) {
       const inicio = i * LARGO_TROZO;
       const partes = [arcenes(inicio), trozo(DERECHA, inicio)];

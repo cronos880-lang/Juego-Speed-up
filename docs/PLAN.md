@@ -42,7 +42,7 @@ Cada versión se prueba con teclado y con mando simulado; el volante real lo pru
 ### Entregas de la fase 3
 
 1. **0.5:** curvas, subidas, bajadas y túneles; mando y volante. *Entregada; la 0.5.2 añade dos tramos revirados donde hay que frenar, y el patinazo si se entra pasado. Aprobada.*
-2. **0.6:** decorados: bosque y ciudad. *Entregada, pendiente de valorar.*
+2. **0.6:** decorados: bosque y ciudad. *La 0.6.0 se veía falsa y bajaba de 60 imágenes por segundo; la 0.6.1 usa fotografías reales y pesa menos. Pendiente de valorar.*
 3. **0.7:** varios rivales y más deportivos.
 4. **0.8:** acabado gráfico.
 

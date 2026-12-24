@@ -1,0 +1,16 @@
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const T=new THREE.TextureLoader();
+window.preparar=async(m)=>{ const g=await new GLTFLoader().loadAsync(`mod/${m}/${m}.gltf`); const alfa=await T.loadAsync(`mod/${m}/alfa.png`); alfa.flipY=false; alfa.wrapS=alfa.wrapT=THREE.RepeatWrapping;
+  const r=new THREE.WebGLRenderer({alpha:true,antialias:false,preserveDrawingBuffer:true}); document.body.append(r.domElement); r.setClearColor(0,0); window.r=r; window.g=g.scene; r.outputColorSpace=THREE.LinearSRGBColorSpace;
+  g.scene.children.forEach(o=>o.position.set(0,0,0));
+  g.scene.traverse(o=>{ if(!o.isMesh)return; const mt=o.material, hoja=/twig|leaves/.test(mt.name)||!/fir|tree/.test(m); mt.map.colorSpace=THREE.NoColorSpace; mt.map.anisotropy=8; o.frustumCulled=false;
+    o.material=new THREE.ShaderMaterial({side:2,uniforms:{c:{value:mt.map},a:{value:alfa},h:{value:hoja?1:0},modo:{value:0},ejex:{value:0}},
+     vertexShader:`varying vec2 u;varying vec3 n,q;void main(){u=uv;n=normalize(normalMatrix*normal);vec4 w=modelMatrix*vec4(position,1.);q=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+     fragmentShader:`uniform sampler2D c,a;uniform float h,modo;varying vec2 u;varying vec3 n,q;void main(){if(h>.5&&texture2D(a,u).r<.4)discard;vec3 k=texture2D(c,u).rgb;
+       if(modo<.5)gl_FragColor=vec4(k,1.);else if(modo<1.5){vec3 m=normalize(n);if(m.z<0.)m=-m;gl_FragColor=vec4(m*.5+.5,1.);}else gl_FragColor=vec4(fract(length(q.xz)/4.),h,clamp(q.y/20.,0.,1.),1.);}`}); });
+  const o=[]; g.scene.updateMatrixWorld(true); g.scene.children.forEach(x=>{const b=new THREE.Box3().setFromObject(x);o.push([x.name,...b.min.toArray(),...b.max.toArray()].map(v=>v.toFixed?+v.toFixed(2):v))}); return o };
+window.foto=(i,giro,W,H,medio,alto,modo)=>{ r.setSize(W,H,false); g.children.forEach((o,k)=>o.visible=k===i); g.rotation.y=giro; const c=new THREE.OrthographicCamera(-medio,medio,alto,-0.3,-50,50); c.position.set(0,0,1); g.traverse(o=>{if(o.isMesh)o.material.uniforms.modo.value=modo}); r.render(new THREE.Scene().add(g),c); return r.domElement.toDataURL('image/png') };
+window.listo=true;
+</script>

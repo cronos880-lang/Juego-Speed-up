@@ -1,65 +1,68 @@
 import * as THREE from 'three/webgpu';
 import { enTunel, pesos } from '../ambiente/zonas';
-import { abetoLejano, copaAbeto, copaHoja, racimoHojas, ramaAbeto, siluetaAbeto, tronco } from './arboles';
-import { type Anadir, Fila, quitar } from './fila';
+import { ABETOS, BROTES, FRONDOSO, materialArboles, materialMatas, PIE, siluetaAbeto, siluetaBrote, siluetaFrondoso, siluetaMata } from './arboles';
+import { type Anadir, type Colocar, Fila, quitar } from './fila';
 import { alturaTerreno } from './terreno';
 
 /** Hasta dónde llegan las señales, detrás del quitamiedos. */
 const SENALES = 13.7;
-const giro = new THREE.Matrix4();
 /** Copas de otoño y verdes, para que no haya dos árboles iguales seguidos. */
-const OTONO = [0xffb347, 0xe8c25a, 0xd9803a, 0xb9b45a, 0x93a352].map((c) => new THREE.Color(c));
+const OTONO = [0xffb03c, 0xf2c64a, 0xe08a3c, 0xc9d070, 0xb8e08a].map((c) => new THREE.Color(c).multiplyScalar(2.5));
 
-/** Coloca un árbol a uno u otro lado, sobre el terreno. Devuelve si le toca estar ahí. */
-function plantar(
-  m: THREE.Matrix4, azar: () => number, s0: number, hueco: number, cerca: number, lejos: number, talla: readonly [number, number], radio: number,
-): boolean {
-  const s = s0 + azar() * hueco;
-  const lado = azar() < 0.5 ? -1 : 1;
-  const e = talla[0] + azar() * (talla[1] - talla[0]);
-  // Las ramas bajas no pasan de la valla ni tapan las señales.
-  const x = lado * Math.max(cerca + azar() ** 1.35 * (lejos - cerca), SENALES + radio * e);
-  const vuelta = azar() * 6.28;
-  if (azar() >= pesos(s).bosque || enTunel(s, 14)) { quitar(m); return false; }
-  m.makeScale(e, e * (0.88 + azar() * 0.3), e).premultiply(giro.makeRotationY(vuelta)).setPosition(x, alturaTerreno(x, s) - 0.15, s0 - s);
-  return true;
+interface Siembra {
+  separacion: number; cerca: number; lejos: number;
+  talla: readonly [number, number];
+  /** Media anchura y altura de cada planta, y en qué hueco de la lámina empieza. */
+  plantas: readonly (readonly [number, number])[]; celda?: number;
+  /** Cambia el azar para que dos filas no coincidan. */
+  sal: number;
+  tenir: (azar: () => number, tinte: THREE.Color) => void;
+  alcance?: number;
+  /** Parte de la planta que queda bajo tierra. */
+  hundir?: number;
 }
 
-/** Bosque de montaña: abetos cerrados, manchas de árboles de otoño y monte bajo. */
-export function crearBosque(anadir: Anadir) {
-  const corteza = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  const verde = (azar: () => number, tinte: THREE.Color) => { const v = 0.8 + azar() * 0.5; tinte.setRGB(v * (0.92 + azar() * 0.2), v, v * (0.85 + azar() * 0.2)); };
+const verde = (azar: () => number, tinte: THREE.Color) => { const v = 0.75 + azar() * 0.5; tinte.setRGB(v * (0.9 + azar() * 0.25), v, v * (0.8 + azar() * 0.25)); };
 
-  // Primera línea: ramas de verdad, con sombra sobre la carretera.
-  const [rama, copa, pie] = [ramaAbeto(), copaAbeto(), tronco(12, 0.27, 0x6b5140, 0x3c2c22)];
-  const filaAbetos = (separacion: number, cerca: number, lejos: number, sal: number, opciones: Parameters<Anadir>[1], alcance: number) => {
-    const colocar = (i: number, m: THREE.Matrix4, azar: () => number, tinte: THREE.Color) => {
-      for (let k = 0; k < sal; k++) azar();
-      if (plantar(m, azar, i * separacion, separacion, cerca, lejos, [0.95, 1.6], 4)) verde(azar, tinte);
-    };
-    anadir(new Fila(copa, rama, separacion, colocar, alcance, { tenir: true }), opciones);
-    anadir(new Fila(pie, corteza, separacion, colocar, alcance, {}), opciones);
-  };
-  // Llegan hasta donde la niebla ya los tapa: si no, aparecerían de golpe.
-  filaAbetos(4.6, 16.5, 27, 0, { sombra: true }, 420);
-  filaAbetos(6, 24, 44, 5, { desde: 'media' }, 420);
-
-  // Hayas y arces de otoño salpicados cerca de la carretera.
-  const hojas = racimoHojas();
-  const [copaOtono, pieOtono] = [copaHoja(41), tronco(6.4, 0.2, 0xa89a88, 0x5b5046)];
-  const otono = (i: number, m: THREE.Matrix4, azar: () => number, tinte: THREE.Color) => {
-    for (let k = 0; k < 9; k++) azar();
-    if (plantar(m, azar, i * 11, 11, 15.8, 30, [0.8, 1.45], 1.2)) tinte.copy(OTONO[Math.floor(azar() * OTONO.length)]!);
-  };
-  anadir(new Fila(copaOtono, hojas, 11, otono, 420, { tenir: true }), { sombra: true });
-  anadir(new Fila(pieOtono, corteza, 11, otono, 420), { sombra: true });
-
-  // Fondo: láminas cruzadas, muchas y muy baratas. Empiezan donde acaban las otras.
-  const [silueta, lejano] = [siluetaAbeto(), abetoLejano()];
-  const fondo = (separacion: number, cerca: number, lejos: number, sal: number) => new Fila(lejano, silueta, separacion, (i, m, azar, tinte) => {
+function siembra({ separacion, cerca, lejos, talla, plantas, celda = 0, sal, tenir, hundir = PIE }: Siembra): Colocar {
+  return (i, m, azar, tinte, datos) => {
     for (let k = 0; k < sal; k++) azar();
-    if (plantar(m, azar, i * separacion, separacion, cerca, lejos, [1, 1.9], 3.6)) verde(azar, tinte);
-  }, undefined, { tenir: true });
-  anadir(fondo(1.7, 27, 78, 2));
-  anadir(fondo(2.6, 60, 165, 7));
+    const s = (i + azar()) * separacion;
+    const lado = azar() < 0.5 ? -1 : 1;
+    const e = talla[0] + azar() * (talla[1] - talla[0]);
+    const cual = Math.floor(azar() * plantas.length);
+    const [medio, alto] = plantas[cual]!;
+    // Las ramas bajas no pasan de la valla ni tapan las señales.
+    const x = lado * Math.max(cerca + azar() ** 1.3 * (lejos - cerca), SENALES + medio * e * 0.9);
+    const espejo = azar() < 0.5 ? -1 : 1;
+    if (azar() >= pesos(s).bosque || enTunel(s, 14)) return quitar(m);
+    m.makeScale(1, alto * e * (0.9 + azar() * 0.2), 1).setPosition(x, alturaTerreno(x, s) - hundir * e, i * separacion - s);
+    datos.set(medio * e * espejo, celda + cual);
+    tenir(azar, tinte);
+  };
+}
+
+/** Bosque de montaña: abetos, brotes jóvenes, árboles de otoño, helechos y hierba, todos fotografiados. */
+export function crearBosque(anadir: Anadir) {
+  const { coniferas, frondoso } = materialArboles();
+  const [alto, brote, hoja, mata] = [siluetaAbeto(), siluetaBrote(), siluetaFrondoso(), siluetaMata()];
+  const fila = (g: THREE.BufferGeometry, material: THREE.Material, s: Siembra) => new Fila(g, material, s.separacion, siembra(s), s.alcance, { tenir: true, datos: true });
+  const abetos = (separacion: number, cerca: number, lejos: number, sal: number) => fila(alto, coniferas, { separacion, cerca, lejos, sal, talla: [0.85, 1.3], plantas: ABETOS, tenir: verde });
+  const brotes = (separacion: number, cerca: number, lejos: number, sal: number, talla: readonly [number, number] = [0.6, 1.25]) => fila(brote, coniferas, { separacion, cerca, lejos, sal, talla, plantas: BROTES, celda: 4, tenir: verde });
+
+  anadir(abetos(3, 16.5, 28, 0), { sombra: true });
+  anadir(brotes(2.6, 15.5, 30, 3), { sombra: true });
+  anadir(fila(hoja, frondoso, { separacion: 11, cerca: 15.5, lejos: 26, sal: 9, talla: [1.2, 2.1], plantas: [FRONDOSO], tenir: (azar, t) => { t.copy(OTONO[Math.floor(azar() * OTONO.length)]!); } }), { sombra: true });
+  anadir(abetos(1.25, 26, 62, 5));
+  anadir(brotes(1.5, 24, 64, 11));
+  // Al fondo, los de ramas hasta el suelo: de lejos los troncos desnudos se pierden y las copas parecerían flotar.
+  anadir(brotes(0.6, 50, 120, 7, [1.3, 2.1]));
+  anadir(brotes(0.45, 100, 215, 17, [1.5, 2.6]));
+
+  const hierba = (separacion: number, cerca: number, lejos: number, sal: number, alcance: number) => fila(mata, materialMata, {
+    separacion, cerca, lejos, sal, alcance, talla: [1.1, 2], hundir: 0.06, plantas: [[1, 1], [1, 1], [1, 1], [1, 1]], tenir: verde,
+  });
+  const materialMata = materialMatas();
+  anadir(hierba(0.55, 14.2, 16.6, 1, 240));
+  anadir(hierba(0.8, 16, 34, 13, 240), { desde: 'media' });
 }

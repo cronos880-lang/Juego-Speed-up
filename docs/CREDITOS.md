@@ -29,6 +29,19 @@ Con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es), s
 
 La licencia cubre el modelo 3D, no las marcas. Los nombres, formas y emblemas pertenecen a sus fabricantes, que no tienen relación con este proyecto personal y sin ánimo de lucro.
 
+## Decorado de la ciudad y del bosque
+
+Todo con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público) y preparado con `herramientas/fotografiar-plantas.cjs` y `herramientas/preparar-decorado.py`.
+
+| Recurso | Uso | Origen |
+|---|---|---|
+| Facade020C a Facade025C | Fachadas y ventanas encendidas | [ambientCG](https://ambientcg.com) |
+| fir_tree_01, fir_sapling_medium, tree_small_02 | Árboles, fotografiados de lado | [Poly Haven](https://polyhaven.com/models) |
+| grass_medium_01, fern_02 | Hierba y helechos | [Poly Haven](https://polyhaven.com/models) |
+| golden_bay, blaubeuren_church_square, modern_buildings_night | Comercios iluminados (recortes) | [Poly Haven](https://polyhaven.com/hdris) |
+| kloppenheim_06_puresky, industrial_sunset_02_puresky | Cielos del bosque y de la ciudad | [Poly Haven](https://polyhaven.com/hdris) |
+| forest_leaves_02, concrete_pavement, mossy_rock | Suelo del bosque, aceras y rocas | [Poly Haven](https://polyhaven.com/textures) |
+
 ## Grabaciones
 
 De [Freesound](https://freesound.org), localizadas con su filtro de licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público). Recortadas, filtradas y mezcladas con `herramientas/preparar-sonido.py`. Se indica el autor cuando se ha podido abrir la ficha del sonido, donde también se confirmó la licencia; las demás están pendientes de esa segunda comprobación.

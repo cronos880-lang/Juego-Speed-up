@@ -1,258 +1,117 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, floor, fwidth, hash, max, mix, smoothstep, step, texture, uv, vec3, vertexColor } from 'three/tsl';
+import { attribute, float, floor, fract, max, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { CARRETERA } from '../datos/ajustes';
-import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
+import { foto } from '../nucleo/fotos';
+import { caja, lienzo, mancha, pintar, textura, unir } from '../nucleo/geometria';
 import { crearAzar, mezclar, modulo } from '../nucleo/util';
+import { cartel } from '../trazado/doblar';
 import { COSTA } from '../trazado/trazado';
-import { copaHoja, racimoHojas, tronco } from './arboles';
+import { FRONDOSO, materialArboles, PIE, siluetaFrondoso } from './arboles';
 import { type Anadir, Fila, quitar } from './fila';
+import f020 from '../recursos/decorado/fachada-020.webp?url';
+import f021 from '../recursos/decorado/fachada-021.webp?url';
+import f022 from '../recursos/decorado/fachada-022.webp?url';
+import f023 from '../recursos/decorado/fachada-023.webp?url';
+import f024 from '../recursos/decorado/fachada-024.webp?url';
+import f025 from '../recursos/decorado/fachada-025.webp?url';
+import l020 from '../recursos/decorado/fachada-020-luz.webp?url';
+import l021 from '../recursos/decorado/fachada-021-luz.webp?url';
+import l022 from '../recursos/decorado/fachada-022-luz.webp?url';
+import l023 from '../recursos/decorado/fachada-023-luz.webp?url';
+import l024 from '../recursos/decorado/fachada-024-luz.webp?url';
+import l025 from '../recursos/decorado/fachada-025-luz.webp?url';
+import comerciosUrl from '../recursos/decorado/comercios.webp?url';
+import aceraUrl from '../recursos/decorado/acera.webp?url';
 
-/** Ancho de la ventana y alto del piso, en metros. */
-const [VENTANA, PISO] = [3.1, 3.4];
-const BAJOS = 4.6;
+const BAJOS = 4.4;
 /** Metros de calle que ocupa cada edificio, contando los dos lados. */
 const PARCELA = 15;
 const FACHADA = 17.6;
 /** Partes en que se divide cada pared a lo largo de la calle. */
 const CORTES = 4;
 
-type Estilo = 'ladrillo' | 'cristal' | 'hormigon' | 'piedra';
-const LISO: Record<Estilo, number> = { ladrillo: 0.9, cristal: 0.22, hormigon: 0.85, piedra: 0.8 };
+/**
+ * Fachadas fotografiadas. `lado`: metros que abarca la foto. `ventanas` y `pisos`: cuántos hay en ella.
+ * `desde`: por dónde se empieza a contar para no partir un piso.
+ */
+const FOTOS = {
+  ladrillo: { color: f020, luz: l020, lado: 22, ventanas: 6, pisos: 6, desde: [0, 1 / 12], brillo: 1.1 },
+  marmol: { color: f021, luz: l021, lado: 42, ventanas: 13, pisos: 12, desde: [0, 0], brillo: 2 },
+  pilares: { color: f022, luz: l022, lado: 42, ventanas: 12, pisos: 12, desde: [0, 0], brillo: 2.2 },
+  oficinas: { color: f023, luz: l023, lado: 31, ventanas: 8, pisos: 8, desde: [0, 0], brillo: 1.8 },
+  lisa: { color: f024, luz: l024, lado: 42, ventanas: 8, pisos: 12, desde: [0, 0], brillo: 2.4 },
+  piedra: { color: f025, luz: l025, lado: 42, ventanas: 12, pisos: 12, desde: [0, 0], brillo: 2.2 },
+} as const;
+type Estilo = keyof typeof FOTOS;
 
-/** Un módulo de 4×4 ventanas. En verde del segundo dibujo, el hueco que puede encenderse. */
-function dibujarFachada(estilo: Estilo): { color: THREE.Texture; luz: THREE.Texture } {
-  const N = 1024;
-  const C = N / 4;
-  const [ctx, luz] = [lienzo(N, N), lienzo(N, N)];
-  const azar = crearAzar(estilo.length * 77);
-  const muro = { ladrillo: '#6d3f33', cristal: '#2c3644', hormigon: '#8b8780', piedra: '#a99c86' }[estilo];
-  ctx.fillStyle = muro;
-  ctx.fillRect(0, 0, N, N);
-  luz.fillStyle = '#000';
-  luz.fillRect(0, 0, N, N);
-  if (estilo === 'ladrillo') {
-    for (let y = 0; y < N; y += 8) {
-      for (let x = (y % 16) - 16; x < N; x += 20) {
-        ctx.fillStyle = `hsl(${8 + azar() * 10},${30 + azar() * 12}%,${24 + azar() * 13}%)`;
-        ctx.fillRect(x, y, 18.6, 6.6);
-      }
-    }
-  }
-  // Suciedad: churretes verticales y manchas suaves.
-  for (let i = 0; i < 900; i++) {
-    ctx.fillStyle = `rgba(${azar() < 0.65 ? '10,10,14' : '235,225,210'},${azar() * 0.05})`;
-    ctx.fillRect(azar() * N, azar() * N, 2 + azar() * 14, 30 + azar() * 190);
-  }
-  for (let f = 0; f < 4; f++) {
-    for (let c = 0; c < 4; c++) {
-      const [x, y] = [c * C, f * C];
-      const [mx, arriba, abajo] = { ladrillo: [66, 48, 52], cristal: [7, 10, 34], hormigon: [20, 66, 62], piedra: [58, 38, 46] }[estilo] as [number, number, number];
-      const [w, h] = [C - mx * 2, C - arriba - abajo];
-      const [px, py] = [x + mx, y + arriba];
-      if (estilo === 'piedra' || estilo === 'ladrillo') {
-        ctx.fillStyle = estilo === 'piedra' ? '#c4b69d' : '#b5a68f';
-        ctx.fillRect(px - 12, py + h, w + 24, 13);
-        ctx.fillRect(px - 9, py - 17, w + 18, 17);
-        ctx.fillStyle = 'rgba(0,0,0,.4)';
-        ctx.fillRect(px - 10, py + h + 13, w + 20, 7);
-      }
-      if (estilo === 'hormigon') {
-        ctx.fillStyle = 'rgba(0,0,0,.3)';
-        ctx.fillRect(x, y + C - 10, C, 5);
-        ctx.fillRect(x, py - 12, C, 12);
-      }
-      // Cristal: refleja el cielo por arriba y la calle por abajo.
-      const g = ctx.createLinearGradient(0, py, 0, py + h);
-      const [a, b] = estilo === 'cristal' ? ['#6f7f9c', '#28323f'] : ['#49546b', '#14171f'];
-      g.addColorStop(0, a!); g.addColorStop(1, b!);
-      ctx.fillStyle = g;
-      ctx.fillRect(px, py, w, h);
-      // Interior: techo con lámparas, muebles y, a veces, persiana o cortina.
-      const l = luz.createLinearGradient(0, py, 0, py + h);
-      l.addColorStop(0, '#fff'); l.addColorStop(0.35, '#c9c9c9'); l.addColorStop(1, '#5a5a5a');
-      luz.fillStyle = l;
-      luz.fillRect(px, py, w, h);
-      for (let k = 0; k < 4; k++) {
-        luz.fillStyle = `rgba(0,0,0,${0.25 + azar() * 0.4})`;
-        const [mw, mh] = [w * (0.1 + azar() * 0.22), h * (0.15 + azar() * 0.35)];
-        luz.fillRect(px + azar() * (w - mw), py + h - mh, mw, mh);
-      }
-      const persiana = azar();
-      if (persiana < 0.55) {
-        const alto = h * (0.15 + azar() * 0.5);
-        ctx.fillStyle = 'rgba(205,196,180,.55)'; ctx.fillRect(px, py, w, alto);
-        luz.fillStyle = 'rgba(70,70,70,.75)'; luz.fillRect(px, py, w, alto);
-      } else if (persiana < 0.75) {
-        for (const q of [px, px + w * 0.74]) { luz.fillStyle = 'rgba(60,60,60,.7)'; luz.fillRect(q, py, w * 0.26, h); }
-      }
-      // Marcos.
-      ctx.fillStyle = estilo === 'cristal' ? '#1a1f27' : '#25242a';
-      luz.fillStyle = '#000';
-      const barras: [number, number, number, number][] = [[px, py, w, 5], [px, py + h - 6, w, 6], [px, py, 5, h], [px + w - 5, py, 5, h], [px + w / 2 - 3, py, 6, h]];
-      if (estilo !== 'hormigon') barras.push([px, py + h * 0.46, w, 5]);
-      for (const k of [ctx, luz]) for (const [bx, by, bw, bh] of barras) k.fillRect(bx, by, bw, bh);
-    }
-  }
-  const [t, m] = [textura(ctx), textura(luz, false)];
-  for (const q of [t, m]) { q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; }
-  return { color: t, luz: m };
-}
-
-/** Fachada con ventanas que se encienden al azar, distintas en cada edificio. `uv` cuenta ventanas y pisos. */
+/** Pared fotografiada. Cada edificio empieza en otra ventana y otro piso: no hay dos iguales encendidos. */
 function materialFachada(estilo: Estilo): THREE.Material {
-  const { color, luz } = dibujarFachada(estilo);
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: LISO[estilo], metalness: estilo === 'cristal' ? 0.55 : 0 });
-  const p = uv();
-  const celda = floor(p);
-  // En los cristales de oficinas se encienden plantas enteras; en las viviendas, ventanas sueltas.
-  const semilla = attribute<'float'>('semilla', 'float').mul(1187);
-  // El número de cada edificio llega interpolado: sin redondear, el azar cambiaría de un punto a otro.
-  const azarDe = (n: THREE.Node<'float'>) => hash(n.add(0.5).floor());
-  const suerte = azarDe(celda.x.add(celda.y.mul(61)).add(semilla));
-  const planta = azarDe(celda.y.mul(17).add(semilla).add(5003));
-  const encendidas = estilo === 'cristal' ? step(0.52, planta).mul(0.75).add(0.08) : float(0.36);
-  // De lejos cada ventana mide menos que un punto: se usa la media para que no parpadeen.
-  const lejos = smoothstep(0.35, 0.95, max(fwidth(p.x), fwidth(p.y)));
-  const encendida = mix(step(suerte, encendidas), encendidas, lejos);
-  const tono = azarDe(celda.x.mul(7).add(celda.y.mul(131)).add(semilla).add(911));
-  const calida = mix(vec3(1, 0.55, 0.22), vec3(1, 0.78, 0.5), tono);
-  const fria = mix(vec3(0.75, 0.88, 1), vec3(1, 0.86, 0.62), step(0.4, tono));
-  const hueco = texture(luz, p.mul(0.25)).g;
-  m.colorNode = texture(color, p.mul(0.25)).rgb.mul(vertexColor().rgb);
-  m.emissiveNode = (estilo === 'cristal' ? fria : calida).mul(hueco).mul(encendida).mul(tono.mul(0.7).add(0.5)).mul(vertexColor().a);
+  const f = FOTOS[estilo];
+  const m = new THREE.MeshLambertNodeMaterial();
+  const [color, luz] = [foto(f.color, { repetir: true, nitidez: 8 }), foto(f.luz, { repetir: true })];
+  const n = attribute<'vec2'>('datos', 'vec2').x;
+  const salto = vec2(floor(fract(n.mul(0.6180339)).mul(f.ventanas)).div(f.ventanas), floor(fract(n.mul(0.7548777)).mul(f.pisos)).div(f.pisos));
+  const p = uv().add(salto);
+  m.colorNode = texture(color, p).rgb.mul(vertexColor().rgb);
+  m.emissiveNode = texture(luz, p).rgb.mul(float(f.brillo));
   return m;
 }
 
-const ROTULOS = ['HOTEL', 'CAFÉ', 'BAR', 'CINE', 'FARMACIA', 'PIZZA', 'MÚSICA', 'LIBROS'];
-const NEONES = ['#ff3b5c', '#ffb02e', '#38d6ff', '#c46bff', '#3dff8b', '#ff6a2b', '#ff4fc3', '#5b8cff'];
-
-/** Escaparates: una tira de ocho comercios con toldo, género y rótulo. */
-function dibujarComercios(): THREE.CanvasTexture {
-  const [W, H] = [2048, 256];
-  const ctx = lienzo(W, H);
-  const azar = crearAzar(88);
-  for (let i = 0; i < 8; i++) {
-    const x = i * 256;
-    ctx.fillStyle = '#17161b';
-    ctx.fillRect(x, 0, 256, H);
-    const calido = i % 3 !== 1;
-    const escaparate = (ex: number, ey: number, w: number, h: number) => {
-      ctx.save();
-      ctx.beginPath(); ctx.rect(ex, ey, w, h); ctx.clip();
-      // Fondo del local, más claro bajo los focos del techo.
-      const g = ctx.createLinearGradient(0, ey, 0, ey + h);
-      g.addColorStop(0, calido ? '#8f6438' : '#7b8f9d'); g.addColorStop(0.45, calido ? '#6a4526' : '#526472'); g.addColorStop(1, calido ? '#2e1d13' : '#222b33');
-      ctx.fillStyle = g;
-      ctx.fillRect(ex, ey, w, h);
-      for (let k = 0; k < w / 34; k++) {
-        const fx = ex + 17 + k * 34;
-        const foco = ctx.createRadialGradient(fx, ey + 8, 1, fx, ey + 26, 58);
-        foco.addColorStop(0, calido ? 'rgba(255,236,196,1)' : 'rgba(240,248,255,1)'); foco.addColorStop(0.12, calido ? 'rgba(255,205,135,.6)' : 'rgba(205,228,250,.55)'); foco.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = foco;
-        ctx.fillRect(ex, ey, w, h);
-      }
-      // Estantes con género en tonos apagados.
-      for (let e = 0; e < 3; e++) {
-        const base = ey + h * (0.42 + e * 0.19);
-        for (let q = ex + 4; q < ex + w - 4;) {
-          const [gw, gh] = [2 + azar() * 6, 7 + azar() * 13];
-          ctx.fillStyle = `hsla(${calido ? 18 + azar() * 28 : 190 + azar() * 40},${12 + azar() * 28}%,${14 + azar() * 38}%,.9)`;
-          ctx.fillRect(q, base - gh, gw, gh);
-          q += gw + azar() * 5;
-        }
-        ctx.fillStyle = 'rgba(15,10,8,.75)';
-        ctx.fillRect(ex, base, w, 3);
-      }
-      // Clientes a contraluz.
-      for (let k = 0; k < 2; k++) {
-        if (azar() < 0.4) continue;
-        const [cx, alto] = [ex + 12 + azar() * (w - 24), h * (0.5 + azar() * 0.08)];
-        ctx.fillStyle = 'rgba(14,11,14,.93)';
-        ctx.beginPath(); ctx.arc(cx, ey + h - alto, 6.5, 0, 7); ctx.fill();
-        ctx.beginPath(); ctx.roundRect(cx - 11, ey + h - alto + 7, 22, alto, 8); ctx.fill();
-      }
-      // Reflejo de la calle en el cristal.
-      const brillo = ctx.createLinearGradient(ex, ey, ex + w, ey + h);
-      brillo.addColorStop(0.3, 'rgba(180,170,220,0)'); brillo.addColorStop(0.42, 'rgba(180,170,220,.13)'); brillo.addColorStop(0.52, 'rgba(180,170,220,0)');
-      ctx.fillStyle = brillo;
-      ctx.fillRect(ex, ey, w, h);
-      ctx.restore();
-    };
-    escaparate(x + 12, 78, 164, 156);
-    escaparate(x + 190, 78, 54, 172);
-    ctx.fillStyle = '#101014';
-    for (const q of [66, 120]) ctx.fillRect(x + q, 78, 4, 156);
-    ctx.fillRect(x + 215, 78, 4, 172);
-    ctx.fillStyle = '#0c0c12';
-    ctx.fillRect(x + 8, 14, 240, 56);
-    ctx.font = 'italic 700 46px "Barlow Condensed", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = NEONES[i]!;
-    ctx.shadowBlur = 16;
-    ctx.fillStyle = NEONES[i]!;
-    ctx.fillText(ROTULOS[i]!, x + 128, 44);
-    ctx.fillText(ROTULOS[i]!, x + 128, 44);
-    ctx.shadowBlur = 0;
-  }
-  const t = textura(ctx);
-  t.wrapS = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
-
-/** Letrero vertical de neón, colgado de la fachada. */
+/** Letrero vertical luminoso, colgado de la fachada. */
 function dibujarLetrero(texto: string, color: string): THREE.CanvasTexture {
   const ctx = lienzo(64, 384);
-  ctx.fillStyle = '#0d0c13';
+  ctx.fillStyle = '#0b0b0e';
   ctx.fillRect(0, 0, 64, 384);
-  ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color;
-  ctx.shadowBlur = 9;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, 52, 372);
-  ctx.font = '700 58px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 5;
+  ctx.font = '600 50px "Barlow Condensed", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const letras = [...texto];
-  letras.forEach((l, i) => ctx.fillText(l, 32, 192 + (i - (letras.length - 1) / 2) * Math.min(68, 350 / letras.length)));
+  letras.forEach((l, i) => ctx.fillText(l, 32, 192 + (i - (letras.length - 1) / 2) * Math.min(60, 350 / letras.length)));
   return textura(ctx);
 }
 
 interface Bloque { w: number; h: number; l: number; x?: number; y?: number; z?: number }
 
-/** Caja sin base cuyas paredes cuentan ventanas enteras. La fachada mira hacia -X. */
-function paredes({ w, h, l, x = 0, y = 0, z = 0 }: Bloque, tono: THREE.Color): THREE.BufferGeometry {
-  const [a, b] = [Math.max(1, Math.round(l / VENTANA)), Math.max(1, Math.round(w / VENTANA))];
-  const pisos = Math.max(1, Math.round(h / PISO));
+/** Caja sin base con la foto a su tamaño real. La fachada mira hacia -X. */
+function paredes({ w, h, l, x = 0, y = 0, z = 0 }: Bloque, estilo: Estilo, tono: THREE.Color): THREE.BufferGeometry {
+  const { lado, ventanas, desde } = FOTOS[estilo];
+  // El ancho se ajusta a ventanas enteras para que las esquinas no las corten.
+  const enteras = (m: number) => Math.max(1, Math.round((m / lado) * ventanas)) / ventanas;
+  const [a, b] = [enteras(l), enteras(w)];
   const [p, n, t, c]: number[][] = [[], [], [], []];
-  const cara = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number, ventanas: number, desde: number) => {
+  const cara = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number, ancho: number, vuelta: number) => {
     // Dividida a lo largo para que siga las curvas sin quedar recta.
-    const partes = CORTES;
-    for (let i = 0; i < partes; i++) {
-      const [q, r] = [i / partes, (i + 1) / partes];
+    for (let i = 0; i < CORTES; i++) {
       const punto = (k: number, alto: number) => {
         p!.push(x + x0 + (x1 - x0) * k, y + alto * h, z + z0 + (z1 - z0) * k);
         n!.push(nx, 0, nz);
-        t!.push(desde + k * ventanas, alto * pisos + Math.round(y / PISO));
-        // La calle ilumina los pisos bajos.
-        const f = 1.12 - alto * 0.25;
-        c!.push(tono.r * f, tono.g * f, tono.b * f, 1);
+        t!.push(desde[0] + vuelta + k * ancho, desde[1] + (y + alto * h) / lado);
+        // Las farolas y los comercios iluminan los pisos bajos.
+        const f = 1.05 + 0.9 * Math.exp(-(y + alto * h) / 14);
+        c!.push(tono.r * f, tono.g * f, tono.b * f);
       };
-      punto(q, 0); punto(r, 0); punto(r, 1); punto(q, 0); punto(r, 1); punto(q, 1);
+      const [q, r] = [i / CORTES, (i + 1) / CORTES];
+      // Un corte más a poca altura, para que esa luz se apague pronto.
+      for (const [u, v] of [[0, Math.min(0.5, 12 / h)], [Math.min(0.5, 12 / h), 1]] as const) {
+        punto(q, u); punto(r, u); punto(r, v); punto(q, u); punto(r, v); punto(q, v);
+      }
     }
   };
   const [k, m] = [w / 2, l / 2];
   cara(-k, -m, -k, m, -1, 0, a, 0);
-  cara(-k, m, k, m, 0, 1, b, 40);
-  cara(k, m, k, -m, 1, 0, a, 80);
-  cara(k, -m, -k, -m, 0, -1, b, 120);
+  cara(-k, m, k, m, 0, 1, b, 0.25);
+  cara(k, m, k, -m, 1, 0, a, 0.5);
+  cara(k, -m, -k, -m, 0, -1, b, 0.75);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p!, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(n!, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(t!, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c!, 4));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c!, 3));
   return g;
 }
 
@@ -286,101 +145,100 @@ function remates(bloques: readonly Bloque[], cornisa: number, semilla: number): 
 interface Edificio { estilo: Estilo; tono: number; cornisa: number; bloques: Bloque[] }
 /** Edificios de primera línea: el fondo mide 20 m y la fachada, casi los 30 de su lado de la parcela. */
 const EDIFICIOS: readonly Edificio[] = [
-  { estilo: 'ladrillo', tono: 0xffffff, cornisa: 0x8d8070, bloques: [{ w: 20, h: 20.4, l: 27.9, y: BAJOS }] },
-  { estilo: 'piedra', tono: 0xf4e8d4, cornisa: 0xb5a78f, bloques: [{ w: 21, h: 27.2, l: 27.9, y: BAJOS }, { w: 15, h: 10.2, l: 18.6, x: 2, y: BAJOS + 27.2 }] },
-  { estilo: 'hormigon', tono: 0xe6e6ea, cornisa: 0x77757a, bloques: [{ w: 20, h: 37.4, l: 24.8, y: BAJOS }] },
-  { estilo: 'cristal', tono: 0xdfe8ff, cornisa: 0x2c313a, bloques: [{ w: 21, h: 13.6, l: 27.9, y: BAJOS }, { w: 17, h: 47.6, l: 21.7, x: 1.5, y: BAJOS + 13.6 }] },
-  { estilo: 'ladrillo', tono: 0xffd9b8, cornisa: 0x9b8a74, bloques: [{ w: 19, h: 13.6, l: 15.5, y: BAJOS, z: 6.5 }, { w: 19, h: 23.8, l: 12.4, y: BAJOS, z: -7.7 }] },
-  { estilo: 'piedra', tono: 0xd9d2cf, cornisa: 0x8f8881, bloques: [{ w: 20, h: 44.2, l: 24.8, y: BAJOS }, { w: 13, h: 13.6, l: 15.5, x: 1, y: BAJOS + 44.2 }] },
+  { estilo: 'ladrillo', tono: 0xffffff, cornisa: 0x6d675f, bloques: [{ w: 20, h: 22, l: 29, y: BAJOS }] },
+  { estilo: 'piedra', tono: 0xfff2dc, cornisa: 0x77706a, bloques: [{ w: 21, h: 28, l: 29, y: BAJOS }, { w: 15, h: 10.5, l: 18, x: 2, y: BAJOS + 28 }] },
+  { estilo: 'oficinas', tono: 0xffffff, cornisa: 0x34363b, bloques: [{ w: 20, h: 38.7, l: 27, y: BAJOS }] },
+  { estilo: 'marmol', tono: 0xffffff, cornisa: 0x5d564c, bloques: [{ w: 21, h: 14, l: 29, y: BAJOS }, { w: 17, h: 49, l: 22.6, x: 1.5, y: BAJOS + 14 }] },
+  { estilo: 'ladrillo', tono: 0xffd8c0, cornisa: 0x5e5750, bloques: [{ w: 19, h: 14.7, l: 16, y: BAJOS, z: 6.5 }, { w: 19, h: 25.7, l: 13, y: BAJOS, z: -8 }] },
+  { estilo: 'pilares', tono: 0xffffff, cornisa: 0x5b5654, bloques: [{ w: 20, h: 45.5, l: 28, y: BAJOS }, { w: 13, h: 14, l: 14, x: 1, y: BAJOS + 45.5 }] },
 ];
 /** Torres de segunda y tercera línea, que forman el perfil de la ciudad. */
 const TORRES: readonly Edificio[] = [
-  { estilo: 'cristal', tono: 0xc9dbff, cornisa: 0x2a303b, bloques: [{ w: 28, h: 85, l: 27.9 }, { w: 20, h: 34, l: 21.7, y: 85 }] },
-  { estilo: 'hormigon', tono: 0xd8d3d0, cornisa: 0x6d6a6d, bloques: [{ w: 26, h: 68, l: 31 }] },
-  { estilo: 'piedra', tono: 0xcfc3b8, cornisa: 0x8d8379, bloques: [{ w: 30, h: 54.4, l: 31 }, { w: 21, h: 40.8, l: 21.7, y: 54.4 }, { w: 12, h: 20.4, l: 12.4, y: 95.2 }] },
+  { estilo: 'oficinas', tono: 0xdfe8ff, cornisa: 0x2a303b, bloques: [{ w: 28, h: 85, l: 27 }, { w: 20, h: 34, l: 23, y: 85 }] },
+  { estilo: 'lisa', tono: 0xffffff, cornisa: 0x44464c, bloques: [{ w: 26, h: 70, l: 31 }] },
+  { estilo: 'marmol', tono: 0xf0ece6, cornisa: 0x5d564c, bloques: [{ w: 30, h: 56, l: 32 }, { w: 21, h: 42, l: 22.6, y: 56 }, { w: 12, h: 21, l: 13, y: 98 }] },
 ];
+/** Comercio de la foto que toca a cada edificio en su primer hueco. */
+const NEGOCIOS = [0, 2, 3, 3, 1, 2];
 
 const giro = new THREE.Matrix4();
 const ancho = new THREE.Vector3();
 const enCiudad = (s: number, margen: number) => pesos(s).ciudad > 0.5 && !enTunel(s, margen);
 
 export function crearCiudad(anadir: Anadir) {
-  const solido = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  const fachadas = Object.fromEntries((Object.keys(LISO) as Estilo[]).map((e) => [e, materialFachada(e)])) as Record<Estilo, THREE.Material>;
+  const solido = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const fachadas = Object.fromEntries((Object.keys(FOTOS) as Estilo[]).map((e) => [e, materialFachada(e)])) as Record<Estilo, THREE.Material>;
   const v = CARRETERA.valla;
 
   // Cada parcela elige un edificio; los lados se alternan.
-  const enParcela = (variante: number) => (i: number, m: THREE.Matrix4, azar: () => number) => {
+  const enParcela = (variante: number) => (i: number, m: THREE.Matrix4, azar: () => number, _: THREE.Color, datos: THREE.Vector2) => {
     // Dos iguales seguidos cantarían mucho: en cada acera se alternan los tres primeros con los tres últimos.
     const real = Math.floor(azar() * 3) + (modulo(i, 4) < 2 ? 0 : 3);
     if (real !== variante || !enCiudad(i * PARCELA, 34)) return quitar(m);
     const lado = modulo(i, 2) ? 1 : -1;
     const fondo = EDIFICIOS[variante]!.bloques[0]!.w / 2;
     if (lado < 0) m.copy(giro.makeRotationY(Math.PI));
+    datos.set(modulo(i, 911), 0);
     return void m.setPosition(lado * (FACHADA + fondo), 0.05, 0);
   };
-  const comercios = new THREE.MeshBasicMaterial({ map: dibujarComercios(), color: new THREE.Color(1.5, 1.5, 1.5) });
+  const comercios = new THREE.MeshBasicMaterial({ map: foto(comerciosUrl, { repetir: true, nitidez: 8 }), color: new THREE.Color(0.78, 0.76, 0.74) });
   EDIFICIOS.forEach((e, k) => {
     const tono = new THREE.Color(e.tono);
     const colocar = enParcela(k);
-    anadir(new Fila(mergeGeometries(e.bloques.map((b) => paredes(b, tono)))!, fachadas[e.estilo], PARCELA, colocar, undefined, { sembrar: true }));
+    anadir(new Fila(mergeGeometries(e.bloques.map((b) => paredes(b, e.estilo, tono)))!, fachadas[e.estilo], PARCELA, colocar, undefined, { datos: true }));
     const bajos = e.bloques.filter((b) => b.y === BAJOS);
     const piezas = remates(e.bloques, e.cornisa, k + 5);
     for (const { w, l, z = 0 } of bajos) {
-      piezas.push(pintar(cajaLarga(w, BAJOS + 0.2, l, 0, BAJOS / 2, z), 0x4d4945));
-      piezas.push(pintar(cajaLarga(1.5, 0.22, l, -w / 2 - 0.7, BAJOS - 0.25, z), [0x7a2630, 0x25453f, 0x2b3552, 0x6b4a24, 0x3c3c44, 0x5b2c4a][k]!));
+      piezas.push(pintar(cajaLarga(w, BAJOS + 0.2, l, 0, BAJOS / 2, z), 0x35322f));
+      // Friso sobre los comercios y una marquesina fina.
+      piezas.push(pintar(cajaLarga(0.35, 0.7, l + 0.1, -w / 2 - 0.12, BAJOS - 0.2, z), [0x2a2624, 0x4b4540, 0x25282d, 0x2e2b28, 0x33231f, 0x38332f][k]!));
+      if (k % 2) piezas.push(pintar(cajaLarga(1.7, 0.14, l * 0.8, -w / 2 - 0.9, BAJOS - 0.62, z), 0x1d1d20));
     }
     anadir(new Fila(unir(piezas), solido, PARCELA, colocar));
     anadir(new Fila(mergeGeometries(bajos.map(({ w, l, z = 0 }, j) => {
-      const g = new THREE.PlaneGeometry(l, BAJOS - 0.6, CORTES, 1).rotateY(-Math.PI / 2).translate(-w / 2 - 0.09, (BAJOS - 0.6) / 2, z);
+      const g = new THREE.PlaneGeometry(l, BAJOS - 0.5, CORTES * 2, 1).rotateY(-Math.PI / 2).translate(-w / 2 - 0.09, (BAJOS - 0.5) / 2, z);
       const t = g.getAttribute('uv');
-      const tiendas = Math.round(l / 6.4);
-      for (let i = 0; i < t.count; i++) t.setX(i, (t.getX(i) * tiendas + k * 3 + j * 2) / 8);
+      const tiendas = Math.max(1, Math.round(l / 7.6));
+      for (let i = 0; i < t.count; i++) t.setX(i, (t.getX(i) * tiendas + NEGOCIOS[k]! + j) / 4);
       return g;
     }))!, comercios, PARCELA, colocar));
   });
 
   TORRES.forEach((e, k) => {
     const tono = new THREE.Color(e.tono);
-    const colocar = (i: number, m: THREE.Matrix4, azar: () => number) => {
+    const colocar = (i: number, m: THREE.Matrix4, azar: () => number, _: THREE.Color, datos: THREE.Vector2) => {
       const s = i * 21;
       if (Math.floor(azar() * TORRES.length) !== k || !enCiudad(s, 40)) return quitar(m);
       const lado = modulo(i, 2) ? 1 : -1;
       if (lado < 0) m.copy(giro.makeRotationY(Math.PI));
+      datos.set(modulo(i * 3, 911), 0);
       // En las curvas cerradas lo lejano se encoge a lo ancho: allí las torres se acercan y se ensanchan.
       const q = COSTA.puerto(s);
       return void m.scale(ancho.set(mezclar(1, 2.7, q), 1, 1)).setPosition(lado * mezclar(62 + azar() * 78, 82, q), -0.5, 0);
     };
-    anadir(new Fila(mergeGeometries(e.bloques.map((b) => paredes(b, tono)))!, fachadas[e.estilo], 21, colocar, undefined, { sembrar: true }));
+    anadir(new Fila(mergeGeometries(e.bloques.map((b) => paredes(b, e.estilo, tono)))!, fachadas[e.estilo], 21, colocar, undefined, { datos: true }));
     anadir(new Fila(unir(remates(e.bloques, e.cornisa, k + 31)), solido, 21, colocar));
   });
 
-  // Letreros de neón perpendiculares a la calle: se leen al llegar.
-  ROTULOS.slice(0, 5).forEach((texto, k) => {
-    const cara = new THREE.MeshBasicMaterial({ map: dibujarLetrero(texto, NEONES[(k + 2) % 8]!), color: new THREE.Color(1.7, 1.7, 1.7) });
-    anadir(new Fila(new THREE.PlaneGeometry(1.35, 8.1).translate(0, 9.6, 0), cara, PARCELA, (i, m, azar) => {
+  // Unos pocos letreros perpendiculares a la calle: se leen al llegar.
+  ([['HOTEL', '#ff5a48'], ['CAFÉ', '#ffe2b8'], ['CINE', '#ffb24a']] as const).forEach(([texto, color], k) => {
+    const cara = new THREE.MeshBasicMaterial({ map: dibujarLetrero(texto, color), color: new THREE.Color(1.5, 1.5, 1.5) });
+    anadir(new Fila(new THREE.PlaneGeometry(1.1, 6.6).translate(0, 9.6, 0), cara, PARCELA, (i, m, azar) => {
       azar();
-      if (azar() > 0.62 || Math.floor(azar() * 5) !== k || !enCiudad(i * PARCELA, 34)) return quitar(m);
-      return void m.setPosition((modulo(i, 2) ? 1 : -1) * (FACHADA - 0.95), 0, -(azar() - 0.5) * 8);
+      if (azar() > 0.3 || Math.floor(azar() * 3) !== k || !enCiudad(i * PARCELA, 34)) return quitar(m);
+      return void m.setPosition((modulo(i, 2) ? 1 : -1) * (FACHADA - 0.8), 0, -(azar() - 0.5) * 8);
     }));
   });
 
-  // Aceras de losas, con bordillo.
-  const losas = lienzo(128, 256);
-  const azar = crearAzar(64);
-  losas.fillStyle = '#55535a';
-  losas.fillRect(0, 0, 128, 256);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
-    const t = 112 + azar() * 26;
-    losas.fillStyle = `rgb(${t},${t - 2},${t + 3})`;
-    losas.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
-  }
-  const mapa = textura(losas);
-  mapa.wrapS = mapa.wrapT = THREE.RepeatWrapping;
-  mapa.anisotropy = 8;
-  const acera = mergeGeometries([-1, 1].map((l) => new THREE.PlaneGeometry(5.2, 8, 1, 2).rotateX(-Math.PI / 2).translate(l * (v + 3), 0.14, -4)))!;
+  const mapa = foto(aceraUrl, { repetir: true, nitidez: 8 });
+  const acera = mergeGeometries([-1, 1].map((l) => {
+    const g = new THREE.PlaneGeometry(5.2, 8, 1, 2).rotateX(-Math.PI / 2).translate(l * (v + 3), 0.14, -4);
+    const t = g.getAttribute('uv');
+    for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) * 1.3, t.getY(i) * 2);
+    return g;
+  }))!;
   const soloCiudad = (separacion: number, margen = 0) => (i: number, m: THREE.Matrix4) => { if (!enCiudad(i * separacion, margen)) quitar(m); };
-  anadir(new Fila(acera, new THREE.MeshStandardMaterial({ map: mapa, roughness: 0.75 }), 8, soloCiudad(8, 0)));
+  anadir(new Fila(acera, new THREE.MeshStandardMaterial({ map: mapa, color: 0xd8d8dc, roughness: 0.55 }), 8, soloCiudad(8, 0)));
 
   // Barrera de hormigón con barandilla, en el mismo sitio que el quitamiedos.
   const perfil = new THREE.Shape([[0, 0], [0.42, 0], [0.36, 0.2], [0.24, 0.42], [0.2, 0.82], [0.02, 0.82]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -396,16 +254,45 @@ export function crearCiudad(anadir: Anadir) {
   anadir(new Fila(unir(barrera), solido, 8, soloCiudad(8), 440));
 
   // Árboles de acera, entre farola y farola.
-  const arbol = (i: number, m: THREE.Matrix4, q: () => number, tinte: THREE.Color) => {
+  anadir(new Fila(siluetaFrondoso(), materialArboles().frondoso, 15, (i, m, q, tinte, datos) => {
     if (!enCiudad(i * 15, 22)) return quitar(m);
-    const e = 0.72 + q() * 0.22;
-    m.makeScale(e, e, e).premultiply(giro.makeRotationY(q() * 6.28)).setPosition((modulo(i, 2) ? 1 : -1) * (v + 2.6), 0.1, -7.5);
-    return void tinte.setHSL(0.2 + q() * 0.06, 0.35, 0.5 + q() * 0.1);
-  };
-  anadir(new Fila(copaHoja(42, 1.75, 5.6), racimoHojas(), 15, arbol, 420, { tenir: true }), { desde: 'media' });
-  anadir(new Fila(tronco(5.2, 0.13, 0x6f6258, 0x443b35), solido, 15, arbol, 420), { desde: 'media' });
+    const e = 1.35 + q() * 0.4;
+    m.makeScale(1, FRONDOSO[1] * e, 1).setPosition((modulo(i, 2) ? 1 : -1) * (v + 2.7), 0.14 - PIE * e, -7.5);
+    datos.set(FRONDOSO[0] * e * (q() < 0.5 ? -1 : 1), 0);
+    return void tinte.setRGB(1.5, 1.35 + q() * 0.3, 1.1);
+  }, 420, { tenir: true, datos: true }), { desde: 'media' });
 
+  crearBrillos(anadir, soloCiudad);
   crearPasarelas(anadir, solido);
+}
+
+/** Asfalto húmedo: el reflejo alargado de farolas y comercios, y el resplandor alrededor de cada farola. */
+function crearBrillos(anadir: Anadir, soloCiudad: (separacion: number, margen?: number) => (i: number, m: THREE.Matrix4) => void) {
+  const v = CARRETERA.valla;
+  const luz = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+  const estela = new THREE.PlaneGeometry(1.5, 30, 1, 8).rotateX(-Math.PI / 2).translate(0, 0.022, 9);
+  anadir(new Fila(estela, new THREE.MeshBasicMaterial({ ...luz, map: mancha('rgba(255,214,160,.42)', 'rgba(255,170,90,0)') }), 30, (i, m) => {
+    if (!enCiudad(i * 30, 12)) return quitar(m);
+    return void m.setPosition((modulo(i, 2) ? 1 : -1) * (v - 2.2), 0, 0);
+  }, 330));
+  // Franja cálida junto a los comercios, sobre la acera y el borde de la calzada.
+  const franja = mergeGeometries([-1, 1].map((l) => new THREE.PlaneGeometry(9, 16, 1, 4).rotateX(-Math.PI / 2).translate(l * (FACHADA - 2.6), 0.17, -4)))!;
+  anadir(new Fila(franja, new THREE.MeshBasicMaterial({ ...luz, map: mancha('rgba(255,170,90,.3)', 'rgba(255,140,60,0)') }), 8, soloCiudad(8, 34), 260));
+  const halo = new THREE.MeshBasicNodeMaterial({ ...luz, side: THREE.DoubleSide });
+  const d = uv().sub(0.5).length().mul(2).oneMinus();
+  halo.colorNode = vec3(1, 0.74, 0.46).mul(max(d, 0).pow(3)).mul(0.55);
+  halo.positionNode = cartel;
+  halo.userData.propio = true;
+  const disco = new THREE.BufferGeometry();
+  disco.setAttribute('position', new THREE.Float32BufferAttribute([0, -1.7, 0, 0, -1.7, 0, 0, 1.7, 0, 0, 1.7, 0], 3));
+  disco.setAttribute('ancho', new THREE.Float32BufferAttribute([-1.7, 1.7, -1.7, 1.7], 1));
+  disco.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
+  disco.setIndex([0, 1, 2, 1, 3, 2]);
+  anadir(new Fila(disco, halo, 30, (i, m, _a, _t, datos) => {
+    if (!enCiudad(i * 30, 12)) return quitar(m);
+    datos.set(1, 0);
+    return void m.setPosition((modulo(i, 2) ? 1 : -1) * (v + 1 - 2.9), 8.86, 0);
+  }, 420, { datos: true }));
 }
 
 const PASARELA = 60;

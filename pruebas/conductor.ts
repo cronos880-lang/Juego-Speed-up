@@ -6,6 +6,6 @@ import { pilotar, type Obstaculo } from '../src/rivales/piloto';
 export function conducir(p: Partida, nitro = true, contrario = true): Entrada {
   // Encerrado detrás de un accidente, hace lo que haría cualquiera: volver al carril con R.
   if (p.rival && p.tiempoJugado > 3 && p.coche.v < 1) p.recolocar();
-  const otros: Obstaculo[] = p.rival ? [...p.trafico.vehiculos, p.rival.obstaculo] : p.trafico.vehiculos;
+  const otros: Obstaculo[] = [...p.trafico.vehiculos, ...p.rivales.map((r) => r.obstaculo)];
   return pilotar(p.coche, otros, { nitro, contrario });
 }

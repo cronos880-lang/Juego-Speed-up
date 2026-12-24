@@ -1,33 +1,72 @@
 import * as THREE from 'three/webgpu';
+import { attribute, max, step } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mancha, pintar, unir } from '../nucleo/geometria';
 import { COCHE } from '../datos/ajustes';
-import deportivo from '../recursos/deportivo.glb?url';
-import rival from '../recursos/rival.glb?url';
+import { enMetros } from '../trafico/modelos';
+import { COCHES, type Ficha, type NombreCoche } from './coches';
+import f458 from '../recursos/coches/f458.glb?url';
+import p911 from '../recursos/coches/p911.glb?url';
+import huracan from '../recursos/coches/huracan.glb?url';
+import mclaren from '../recursos/coches/mclaren.glb?url';
+import corvette from '../recursos/coches/corvette.glb?url';
+import mustang from '../recursos/coches/mustang.glb?url';
+import m3 from '../recursos/coches/m3.glb?url';
+import concepto from '../recursos/coches/concepto.glb?url';
 
-/** Lo que cambia de un deportivo a otro. */
-interface Ficha {
-  color: number;
-  /** Cuánto hay que mover el modelo para que quede centrado: sus ejes no están a la misma distancia. */
-  centro: number;
-  radio: number;
-  /** Altura de los pilotos y salidas de escape. */
-  pilotos: number;
-  escapes: { x: number[]; y: number; z: number };
-}
-export const COCHES = {
-  jugador: { color: 0xd01212, centro: -0.17, radio: 0.36, pilotos: 0.84, escapes: { x: [-0.13, 0, 0.13], y: 0.31, z: 2.1 } },
-  rival: { color: 0x0a8fb8, centro: 0, radio: 0.33, pilotos: 0.72, escapes: { x: [-0.5, -0.4, 0.4, 0.5], y: 0.27, z: 2.12 } },
-} satisfies Record<string, Ficha>;
+const ARCHIVOS: Record<NombreCoche, string> = { f458, p911, huracan, mclaren, corvette, mustang, m3, concepto };
 
-export interface Modelos { jugador: THREE.Group; rival: THREE.Group }
+export type Modelos = Record<NombreCoche, THREE.Group>;
 
 export async function cargarModelos(): Promise<Modelos> {
-  const abrir = async (url: string) => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene;
-  const [a, b] = await Promise.all([abrir(deportivo), abrir(rival)]);
-  return { jugador: a, rival: b };
+  const abrir = async ([nombre, url]: [string, string]) => [nombre, (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)).scene];
+  return Object.fromEntries(await Promise.all(Object.entries(ARCHIVOS).map(abrir))) as Modelos;
 }
+
+const liso = (color: number, roughness: number, metalness: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side });
+/** Materiales iguales en todos los coches: se comparten. */
+const COMUNES: Record<string, THREE.Material> = {
+  cristal: new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.04, metalness: 0.4, transparent: true, opacity: 0.55 }),
+  faros: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffecc8, emissiveIntensity: 3 }),
+  led: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.4 }),
+  goma: liso(0x0c0c0e, 0.85, 0),
+  metal: liso(0x8d9098, 0.32, 0.85),
+  cromo: liso(0xc4c7cd, 0.15, 1),
+  amarillo: liso(0xe8b400, 0.4, 0.1),
+  negro: liso(0x0d0d10, 0.5, 0.2, THREE.DoubleSide),
+  interior: liso(0x131316, 0.8, 0, THREE.DoubleSide),
+  cuero: liso(0x2a1a14, 0.65, 0, THREE.DoubleSide),
+};
+const LUCES: Record<string, number> = { pilotos: 0xff1808, freno: 0xff1808, faros: 0xffecc8, led: 0xfff4e0 };
+
+/** El coche entero en una sola pieza ligera, con los colores en los vértices. */
+function versionLejana(modelo: THREE.Object3D, color: number): THREE.Mesh | null {
+  const lejos = modelo.getObjectByName('lejos');
+  if (!lejos) return null;
+  lejos.removeFromParent();
+  lejos.updateMatrixWorld(true);
+  const piezas: THREE.BufferGeometry[] = [];
+  lejos.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const nombre = (o.material as THREE.Material).name;
+    const luz = LUCES[nombre];
+    const tono = luz ?? (nombre === 'pintura' ? color : nombre === 'cristal' ? 0x14181f : (COMUNES[nombre] as THREE.MeshStandardMaterial | undefined)?.color.getHex() ?? 0x0d0d10);
+    piezas.push(pintar(enMetros(o.geometry as THREE.BufferGeometry, o.matrixWorld), tono, luz ? 2 : 1));
+  });
+  const malla = new THREE.Mesh(unir(piezas), LEJANO);
+  malla.visible = false;
+  return malla;
+}
+/** Lo que pasa de blanco son luces: brillan por sí solas. */
+const LEJANO = (() => {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.2 });
+  const c = attribute<'vec3'>('color', 'vec3');
+  const luz = step(1.5, max(c.r, max(c.g, c.b)));
+  m.colorNode = c.mul(luz.oneMinus());
+  m.emissiveNode = c.mul(luz);
+  return m;
+})();
 
 /** Piloto sencillo: casco, visera, torso y brazos hasta el volante. */
 function piloto(): THREE.BufferGeometry {
@@ -52,22 +91,19 @@ export class ModeloCoche {
   /** Luz de los faros en el suelo. Va aparte: no se inclina con el coche. */
   readonly haz: THREE.Mesh;
 
-  constructor(modelo: THREE.Group, private readonly ficha: Ficha) {
-    const liso = (color: number, roughness: number, metalness: number, lados: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: lados });
+  private readonly ficha: Ficha;
+  private readonly lejano: THREE.Mesh | null;
+  private readonly detalle: THREE.Object3D[] = [];
+
+  constructor(modelos: Modelos, nombre: NombreCoche, color: number = COCHES[nombre].color) {
+    const ficha: Ficha = this.ficha = COCHES[nombre];
+    const modelo = modelos[nombre].clone(true);
+    this.lejano = versionLejana(modelo, color);
     const materiales: Record<string, THREE.Material> = {
-      pintura: new THREE.MeshPhysicalMaterial({ color: ficha.color, roughness: 0.36, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04 }),
-      cristal: new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.04, metalness: 0.4, transparent: true, opacity: 0.55 }),
+      ...COMUNES,
+      pintura: new THREE.MeshPhysicalMaterial({ color, roughness: 0.36, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04 }),
       pilotos: this.luzTrasera,
       freno: this.luzFreno,
-      faros: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffecc8, emissiveIntensity: 3 }),
-      led: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.4 }),
-      goma: liso(0x0c0c0e, 0.85, 0),
-      metal: liso(0x8d9098, 0.32, 0.85),
-      cromo: liso(0xc4c7cd, 0.15, 1),
-      amarillo: liso(0xe8b400, 0.4, 0.1),
-      negro: liso(0x0d0d10, 0.5, 0.2, THREE.DoubleSide),
-      interior: liso(0x131316, 0.8, 0, THREE.DoubleSide),
-      cuero: liso(0x2a1a14, 0.65, 0, THREE.DoubleSide),
     };
     /** Las piezas pequeñas no proyectan sombra: no se nota y cuesta dibujarlas otra vez. */
     const conSombra = new Set(['pintura', 'goma', 'interior']);
@@ -94,13 +130,18 @@ export class ModeloCoche {
     this.cuerpo.add(modelo);
 
     const conductor = new THREE.Mesh(piloto(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }));
-    conductor.position.set(-0.35, 0, ficha.centro);
+    conductor.position.set(-0.35, ficha.asiento?.y ?? 0, ficha.centro + (ficha.asiento?.z ?? 0));
     this.cuerpo.add(conductor);
+    this.detalle.push(modelo, conductor, ...this.ejes);
+    if (this.lejano) {
+      this.lejano.position.z = ficha.centro;
+      this.cuerpo.add(this.lejano);
+    }
 
     this.brillo = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({
       map: mancha('rgba(255,40,20,.45)', 'rgba(255,20,10,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
-    this.brillo.position.set(0, ficha.pilotos, 2.24);
+    this.brillo.position.set(0, ficha.pilotos, ficha.cola);
     this.cuerpo.add(this.brillo);
 
     for (const x of ficha.escapes.x) {
@@ -118,6 +159,13 @@ export class ModeloCoche {
     }));
     this.haz.geometry.translate(0, 0, -10.5);
     this.haz.position.y = 0.025;
+  }
+
+  /** De lejos basta con la versión ligera: una sola orden de dibujo. */
+  set lejos(si: boolean) {
+    if (!this.lejano || this.lejano.visible === si) return;
+    this.lejano.visible = si;
+    for (const o of this.detalle) o.visible = !si;
   }
 
   actualizar(e: { v: number; giro: number; derrape: number; hundimiento: readonly number[]; bloqueadas: boolean; rpm: number; freno: boolean; nitro: boolean; dt: number; tiempo: number }) {

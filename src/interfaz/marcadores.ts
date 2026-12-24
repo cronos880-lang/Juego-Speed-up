@@ -11,6 +11,9 @@ export function buscar<T extends HTMLElement = HTMLElement>(id: string): T {
 export const numero = (n: number, decimales = 0) =>
   n.toLocaleString('es-ES', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 
+/** Cómo se llama cada puesto. */
+export const ordinal = (n: number) => ['Primero', 'Segundo', 'Tercero', 'Cuarto', 'Quinto', 'Sexto'][n - 1] ?? `${n}.º`;
+
 /** Minutos, segundos y centésimas. */
 export function crono(s: number) {
   const c = Math.floor(s * 100 + 1e-6);
@@ -26,6 +29,9 @@ export class Marcadores {
   private readonly velo = buscar('velo');
   private readonly reloj = buscar('tiempo').parentElement!;
   private readonly cuadro = buscar('velocidad').closest<HTMLElement>('.cuadro')!;
+  private readonly tabla = buscar('clasificacion');
+  private relojTabla = 0;
+  private ultimoPuesto = 0;
   private readonly escritos = new Map<string, string>();
   private suma = 0;
   private cuadros = 0;
@@ -42,7 +48,7 @@ export class Marcadores {
 
   actualizar(p: Partida) {
     const c = p.coche;
-    if (p.rival) this.duelo(p, p.rival.coche.s - c.s);
+    if (p.rival) this.carrera(p);
     else this.contraTiempo(p);
     this.escribir('velocidad', numero(Math.abs(c.v) * 3.6));
     this.escribir('marcha', p.estado === 'corriendo' && c.v < -0.5 ? 'R' : p.estado === 'salida' ? 'N' : String(c.motor.marcha));
@@ -62,6 +68,9 @@ export class Marcadores {
     this.reintentos.hidden = duelo;
     buscar('crono').hidden = !duelo;
     this.reloj.classList.remove('poco', 'segundo');
+    // Con un solo rival basta el marcador del centro.
+    this.tabla.hidden = p.rivales.length < 2;
+    this.relojTabla = 0;
   }
 
   private contraTiempo(p: Partida) {
@@ -84,18 +93,36 @@ export class Marcadores {
     this.reintentos.setAttribute('aria-label', quedan);
   }
 
-  /** `d`: metros que lleva de ventaja el rival; negativo si va detrás. */
-  private duelo(p: Partida, d: number) {
+  private carrera(p: Partida) {
     const { s } = p.coche;
     this.escribir('distancia', numero(Math.max(0, DUELO.meta - s) / 1000, 2));
     this.escribir('tiempo', `${p.puesto}.º`);
-    this.reloj.classList.toggle('segundo', p.puesto === 2);
-    const { margen } = p;
-    const metros = numero(Math.round(Math.abs(d)));
-    this.escribir('falta', margen !== null ? `El rival ha llegado: te quedan ${numero(Math.ceil(margen))} s`
-      : Math.abs(d) < 5 ? 'Vais a la par' : d > 0 ? `Rival a ${metros} m` : `Le sacas ${metros} m`);
+    this.reloj.classList.toggle('segundo', p.puesto > 1);
+    const { margen, siguiente } = p;
+    const quien = siguiente?.rival.piloto.nombre;
+    const metros = numero(Math.round(Math.abs(siguiente?.metros ?? 0)));
+    this.escribir('falta', margen !== null ? `Ya hay ganador: te quedan ${numero(Math.ceil(margen))} s`
+      : !siguiente ? '' : Math.abs(siguiente.metros) < 5 ? `A la par con ${quien}` : siguiente.metros > 0 ? `${quien} a ${metros} m` : `Le sacas ${metros} m a ${quien}`);
     buscar('avance').style.transform = `scaleX(${limitar(s / DUELO.meta, 0, 1)})`;
     this.escribir('crono', crono(p.tiempoJugado));
+    if (!this.tabla.hidden && Math.abs(p.tiempoJugado - this.relojTabla) >= 0.3 || !this.relojTabla) this.clasificar(p);
+  }
+
+  /** Quién va delante de quién, y a cuántos metros. */
+  private clasificar(p: Partida) {
+    this.relojTabla = p.tiempoJugado || 0.001;
+    this.tabla.replaceChildren(...p.clasificacion().map(({ piloto, s, llegada }) => {
+      const e = document.createElement('li');
+      const nombre = document.createElement('span');
+      nombre.textContent = piloto?.nombre ?? 'Tú';
+      e.style.setProperty('--marca', piloto?.marca ?? '#ff6a2b');
+      const d = Math.round(s - p.coche.s);
+      const metros = document.createElement('small');
+      metros.textContent = !piloto ? '' : llegada !== null ? 'Meta' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${numero(Math.abs(d))} m`;
+      if (!piloto) e.className = 'tu';
+      e.append(nombre, metros);
+      return e;
+    }));
   }
 
   medir(dt: number, tamano: string) {
@@ -122,9 +149,16 @@ export class Marcadores {
         : s.contrario ? '¡Por los pelos! Más nitro' : 'Pasada al límite: más nitro'); break;
       case 'choque': this.anunciar('Choque', true); break;
       case 'reaparicion': this.anunciar(!p.rival ? 'Vuelves al último control' : p.puesto === 1 ? '¡Sigues primero!' : '¡A por él!', !p.rival); break;
-      case 'puesto': this.anunciar(s.puesto === 1 ? '¡Vas primero!' : 'Te ha adelantado', s.puesto !== 1); break;
-      case 'rivalChoque': this.anunciar('¡El rival se ha estrellado!'); break;
-      case 'rivalMeta': this.anunciar('El rival ha llegado a la meta', true); break;
+      case 'puesto': {
+        // En pleno barullo no se cantan todos los cambios: solo ponerse primero y lo que pasa con calma.
+        const calma = p.tiempoJugado - this.ultimoPuesto > 1.5 || p.tiempoJugado < this.ultimoPuesto;
+        this.ultimoPuesto = p.tiempoJugado;
+        if (s.puesto === 1) this.anunciar('¡Vas primero!');
+        else if (calma) this.anunciar(s.puesto < s.antes ? `¡${ordinal(s.puesto)}!` : `Te ha adelantado ${s.quien.nombre}`, s.puesto > s.antes);
+        break;
+      }
+      case 'rivalChoque': if (Math.abs(s.rival.coche.s - p.coche.s) < 250) this.anunciar(`¡${s.rival.piloto.nombre} se ha estrellado!`); break;
+      case 'rivalMeta': if (s.puesto === 1) this.anunciar(`${s.rival.piloto.nombre} gana la carrera`, true); break;
       default: break;
     }
   }

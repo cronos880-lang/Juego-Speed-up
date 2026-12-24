@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Speed-up: conducción arcade en 3D. Gana la carrera a tu rival o llega lo más lejos posible contra el tiempo.">
+<meta name="description" content="Speed-up: conducción arcade en 3D. Gana la carrera a tus rivales o llega lo más lejos posible contra el tiempo.">
 <meta name="theme-color" content="#1a1430">
 <title>Speed-up</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231a1430'/><path d='M6 23l6-14h4l-4 14zM15 23l6-14h5l-6 14z' fill='%23ff6a2b'/></svg>">
@@ -18,6 +18,7 @@
     <div class="reloj"><b id="tiempo">0,0</b><div class="control"><i id="avance"></i></div><span id="falta" class="rotulo"></span></div>
     <div class="dato derecha"><span class="rotulo" id="rotuloDerecha">Reintentos</span><span id="reintentos" class="puntos"></span><b id="crono" hidden></b></div>
   </div>
+  <ol id="clasificacion" aria-label="Clasificación" hidden></ol>
   <div id="aviso" role="status"></div>
   <div id="cuenta"></div>
   <div class="cuadro">
@@ -35,7 +36,7 @@
     <dl id="resultado" hidden></dl>
     <fieldset id="modos">
       <legend class="oculto">Modo de juego</legend>
-      <label><input type="radio" name="modo" value="carrera"><b>Carrera</b><span>6 km contra un rival</span></label>
+      <label><input type="radio" name="modo" value="carrera"><b>Carrera</b><span id="contra">6 km contra un rival</span></label>
       <label><input type="radio" name="modo" value="tiempo"><b>Contra el tiempo</b><span>Llega lo más lejos posible</span></label>
     </fieldset>
     <div class="botones">
@@ -54,7 +55,8 @@
       <div><kbd>Esc</kbd><kbd>P</kbd><span>Pausa</span></div>
     </div>
     <div class="opciones">
-      <label id="grupoNivel">Rival <select id="nivel"></select></label>
+      <label id="grupoCoche">Coche <select id="coche"></select></label>
+      <span id="grupoNivel" class="grupo"><label>Rivales <select id="rivales"></select></label><select id="nivel" aria-label="Dificultad"></select></span>
       <label>Gráficos <select id="calidad"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
       <span class="grupo"><label>Motor <select id="motor"></select></label><button id="oir" type="button" class="pequeno">Oír</button></span>
       <button id="abrirMando" type="button" class="pequeno">Mando o volante</button>

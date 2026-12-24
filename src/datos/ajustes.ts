@@ -123,13 +123,15 @@ export const CARRERA = {
   velocidadReaparicion: 28,
 } as const;
 
-/** Carrera corta contra un rival. */
+/** Carrera hasta la meta contra uno o varios rivales. */
 export const DUELO = {
   meta: 6000,
-  /** Segundos para llegar después de que gane el rival. */
+  /** Segundos para llegar después de que gane otro. */
   margenFinal: 30,
   /** Últimos metros, en los que el rival ya no se reserva. */
   sprint: 1200,
+  /** Metros entre filas de la parrilla de salida. */
+  fila: 10,
 } as const;
 
 /** Cómo corre el rival en cada dificultad. */

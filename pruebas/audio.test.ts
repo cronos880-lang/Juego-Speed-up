@@ -126,11 +126,11 @@ describe('Sonido sin tarjeta de audio', () => {
       s.aviso('victoria');
       s.pausar();
       s.motor = 'grave';
-      s.conRival = true;
+      s.rivales = 1;
       s.probarMotor();
       s.callarMuestra();
       s.reanudar();
-      s.conRival = false;
+      s.rivales = 0;
     };
     expect(() => { usar(); s.activar(); s.activar(); usar(); }).not.toThrow();
     s.volumen = 3;

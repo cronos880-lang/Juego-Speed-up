@@ -22,8 +22,8 @@ async function arrancar() {
   for (const p of ['efectos', datos.motor] as const) pedirPista(p).catch(() => undefined);
   // El cartel de los controles se dibuja con esta letra: hay que esperar a que cargue.
   await document.fonts.load('italic 700 50px "Barlow Condensed"').catch(() => undefined);
-  const [coches, trafico] = await Promise.all([cargarModelos(), cargarTrafico(), prepararFisica()]);
-  const juego = new Juego(buscar('escena'), coches, trafico, datos);
+  const [modelos, trafico] = await Promise.all([cargarModelos(), cargarTrafico(), prepararFisica()]);
+  const juego = new Juego(buscar('escena'), modelos, trafico, datos);
   if (new URLSearchParams(location.search).has('prueba')) Object.assign(window, { juego });
   await juego.iniciar();
   if (new URLSearchParams(location.search).has('medir')) {

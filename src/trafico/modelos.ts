@@ -175,10 +175,12 @@ export class VistaTrafico {
   }
 }
 
-function enMetros(g: THREE.BufferGeometry, matriz: THREE.Matrix4): THREE.BufferGeometry {
+/** Los archivos guardan las medidas comprimidas: las devuelve a metros. */
+export function enMetros(g: THREE.BufferGeometry, matriz: THREE.Matrix4): THREE.BufferGeometry {
   const r = new THREE.BufferGeometry().setIndex(g.index);
   for (const nombre of ['position', 'normal', 'uv']) {
     const a = g.getAttribute(nombre);
+    if (!a) continue;
     const x = new Float32Array(a.count * a.itemSize);
     for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) x[i * a.itemSize + k] = a.getComponent(i, k);
     r.setAttribute(nombre, new THREE.BufferAttribute(x, a.itemSize));

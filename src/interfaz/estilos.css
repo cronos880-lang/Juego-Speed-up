@@ -24,6 +24,13 @@ html, body { height: 100%; overflow: hidden; background: #1a1430; color: var(--c
 
 .reloj.segundo b { color: var(--ambar); }
 
+#clasificacion { position: absolute; left: 32px; top: 112px; width: 178px; padding: 0; list-style: none; counter-reset: puesto; }
+#clasificacion li { counter-increment: puesto; display: flex; gap: 8px; margin-bottom: 3px; padding: 2px 9px 2px 8px; font-size: 18px; font-weight: 600; line-height: 1.25; background: rgba(20, 12, 36, .55); border-left: 4px solid var(--marca); }
+#clasificacion li::before { content: counter(puesto); width: .7em; opacity: .75; }
+#clasificacion span { flex: 1; }
+#clasificacion small { font-size: 16px; opacity: .86; }
+#clasificacion .tu { background: rgba(255, 106, 43, .8); color: #fff; }
+
 .cuadro { position: absolute; right: 34px; bottom: 26px; width: 250px; }
 .cuadro svg { display: block; width: 100%; overflow: visible; }
 .cuadro path { fill: none; stroke-width: 11; stroke: var(--naranja); stroke-dasharray: 0 100; }
@@ -95,5 +102,5 @@ input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--naranja); 
 @keyframes aviso { 0% { opacity: 0; transform: translateY(16px) scale(.92); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-14px); } }
 @media (max-height: 940px) { #menu { padding-block: 18px; } .teclas { grid-template-columns: 1fr 1fr; margin: 18px 0; } .panel { width: min(640px, 100%); } h1 { font-size: 64px; } #texto { margin: 10px 0 16px; } }
 @media (max-height: 790px) and (min-width: 701px) { .panel { width: min(700px, 100%); } h1 { font-size: 56px; } #texto { max-width: none; margin: 8px 0 12px; font-size: 20px; } #resultado { margin-bottom: 14px; } #modos { margin-bottom: 14px; } #modos label { padding: 7px 14px; } button { padding-block: 8px; } .teclas { gap: 6px; margin: 14px 0; } .opciones { margin-top: 14px; gap: 8px 20px; } #grafica, #version { flex-basis: auto; } }
-@media (max-width: 700px) { .teclas { grid-template-columns: 1fr; } .arriba { padding: 14px 14px 30px; } .reloj { min-width: 110px; } .reloj b { font-size: 48px; } .dato b { font-size: 30px; } .cuadro { width: 180px; right: 14px; bottom: 14px; } .velocidad { top: 24px; } .velocidad b { font-size: 56px; } #aviso { font-size: 30px; } #menu { background: rgba(20, 12, 36, .86); } }
+@media (max-width: 700px) { .teclas { grid-template-columns: 1fr; } .arriba { padding: 14px 14px 30px; } .reloj { min-width: 110px; } .reloj b { font-size: 48px; } .dato b { font-size: 30px; } .cuadro { width: 180px; right: 14px; bottom: 14px; } .velocidad { top: 24px; } .velocidad b { font-size: 56px; } #aviso { font-size: 30px; } #clasificacion { left: 14px; top: 76px; width: 140px; } #clasificacion li { font-size: 15px; } #clasificacion small { font-size: 13px; } #menu { background: rgba(20, 12, 36, .86); } }
 @media (prefers-reduced-motion: reduce) { .reloj.poco b { animation: none; } }

@@ -1,4 +1,4 @@
-import { clasificar, separar, solape } from '../carrera/contacto';
+import { clasificar, encimados, separar, solape } from '../carrera/contacto';
 import { ENTRADA_NULA, type Entrada } from '../controles/entrada';
 import { CARRERA, CARRETERA, COCHE, DUELO, NITRO, type Nivel } from '../datos/ajustes';
 import type { Mundo } from '../fisica/mundo';
@@ -6,6 +6,7 @@ import { limitar, mezclar } from '../nucleo/util';
 import type { Trafico, Vehiculo } from '../trafico/trafico';
 import { Coche } from '../vehiculo/coche';
 import { pilotar, type Obstaculo } from './piloto';
+import { caracter, type Piloto } from './pilotos';
 
 /** Más lejos no se ve y pronto no habría suelo: avanza sin suspensión ni tráfico hasta que vuelve a estar a menos de `DENTRO`. */
 const FUERA = 500;
@@ -23,6 +24,8 @@ export class Rival {
   estado: 'corriendo' | 'choque' = 'corriendo';
   /** Segundos que lleva de carrera al cruzar la meta. */
   llegada: number | null = null;
+  /** Dónde se detiene al terminar. */
+  parada = Infinity;
   choques = 0;
   /** Tiempo que le queda atravesando coches tras volver a la carretera. */
   inmunidad = 0;
@@ -42,14 +45,21 @@ export class Rival {
   /** Segundos que lleva atascado sin poder avanzar. */
   private parado = 0;
   private solido = true;
+  /** Puede tocarse de verdad con el jugador: ninguno de los dos es inmune. */
+  private tocable = true;
+  /** En una carrera de varios, solo uno cada vez va a por el jugador. */
+  private turno = true;
+  private otros: readonly Rival[] = [];
+  private readonly nivel: Nivel;
   private lejos = false;
   private readonly rozados = new Set<number>();
   private readonly yo: Obstaculo = { s: 0, x: 0, v: 0, sentido: 1, semiLargo: COCHE.semiLargo, semiAncho: COCHE.semiAncho };
 
-  constructor(mundo: Mundo, private readonly azar: () => number, x: number, private readonly nivel: Nivel) {
-    this.coche = new Coche(mundo, 0, x, false);
-    this.coche.pericia = nivel.curvas;
-    this.hastaDespiste = this.entre(nivel.entreDespistes) * 0.7;
+  constructor(mundo: Mundo, private readonly azar: () => number, salida: { s: number; x: number }, nivel: Nivel, readonly piloto: Piloto) {
+    this.nivel = caracter(nivel, piloto);
+    this.coche = new Coche(mundo, salida.s, salida.x, false);
+    this.coche.pericia = this.nivel.curvas;
+    this.hastaDespiste = this.entre(this.nivel.entreDespistes) * 0.7;
     this.apuntar();
   }
 
@@ -62,20 +72,22 @@ export class Rival {
     this.coche.motor.actualizar(0, Math.sin(espera * 7) > 0.1 ? 0.8 : 0, false, dt);
   }
 
-  /** Antes de avanzar el mundo. */
-  conducir(jugador: Coche, inmune: boolean, trafico: Trafico, dt: number) {
+  /** Está embistiendo al jugador o buscando ponerse a su lado. */
+  get acosando() { return this.embistiendo > 0 || this.cazando > 0; }
+
+  /** Antes de avanzar el mundo. `intocable`: el jugador atraviesa ahora mismo a los demás. */
+  conducir(jugador: Coche, intocable: boolean, trafico: Trafico, dt: number, otros: readonly Rival[] = []) {
+    this.otros = otros;
     const c = this.coche;
     const ventaja = c.s - jugador.s;
     // La inmunidad no acaba mientras esté encima de otro coche.
     if (this.inmunidad > dt || !trafico.vehiculos.some((t) => solape(c, t).hay)) this.inmunidad = Math.max(0, this.inmunidad - dt);
     this.sinToque = Math.max(0, this.sinToque - dt);
-    // Al volver a la carretera, ninguno de los dos aparece dentro del otro.
-    const encima = Math.abs(ventaja) < COCHE.semiLargo * 2 + 0.3 && Math.abs(c.x - jugador.x) < COCHE.semiAncho * 2 + 0.2;
-    const solido = this.solido ? this.inmunidad === 0 && !inmune : this.inmunidad === 0 && !inmune && !encima;
-    if (solido !== this.solido) {
-      this.solido = solido;
-      c.hacerSolido(solido);
-    }
+    // Al volver a la carretera, no se hace sólido dentro de otro corredor.
+    const libre = this.solido || !(encimados(c, jugador) || otros.some((r) => encimados(c, r.coche)));
+    this.solidificar(this.inmunidad === 0 && !this.lejos && libre);
+    this.tocable = this.solido && !intocable;
+    this.turno = !otros.some((r) => r.acosando);
     if (this.estado === 'choque') {
       this.espera -= dt;
       c.soltar(dt);
@@ -85,10 +97,11 @@ export class Rival {
     if (Math.abs(ventaja) > (this.lejos ? DENTRO : FUERA)) {
       const terminado = this.llegada !== null;
       this.lejos = true;
+      this.solidificar(false);
       this.entrada = { ...ENTRADA_NULA, gas: terminado ? 0 : 1 };
       this.ajustarRitmo(ventaja);
       // Solo se fija la velocidad: el paso de física ya lo desplaza. Al terminar, se para en el arcén.
-      const v = terminado ? Math.max(0, c.v - 14 * dt) : Math.min(c.v + 12 * dt, COCHE.velocidadMaxima * 0.8 * c.ritmo);
+      const v = terminado ? Math.max(0, c.v - this.frenadaFinal * dt) : Math.min(c.v + 12 * dt, COCHE.velocidadMaxima * 0.8 * c.ritmo);
       c.colocar(c.s, terminado ? mezclar(c.x, CARRETERA.arcen + 0.6, Math.min(1, dt)) : c.x, v);
       return;
     }
@@ -107,11 +120,20 @@ export class Rival {
     c.conducir(this.entrada, dt);
   }
 
+  /** La justa para quedarse en su sitio, sin apurar el último metro a paso de tortuga. */
+  private get frenadaFinal() { return Math.max(4, this.coche.v ** 2 / (2 * Math.max(1, this.parada - this.coche.s))); }
+
+  private solidificar(si: boolean) {
+    if (si === this.solido) return;
+    this.solido = si;
+    this.coche.hacerSolido(si);
+  }
+
   /** Escapado se conforma con menos, para que haya pelea, salvo en la recta final. Descolgado aprieta. */
   private ajustarRitmo(ventaja: number) {
     const { ritmo, ritmoEscapado, ritmoDescolgado } = this.nivel;
     this.coche.ritmo = ventaja > 0
-      ? mezclar(ritmo, ritmoEscapado, limitar((ventaja - 5) / 50, 0, 1) * (this.sprint ? 0.35 : 1))
+      ? mezclar(ritmo, ritmoEscapado, limitar((ventaja - 5) / this.piloto.correa, 0, 1) * (this.sprint ? 0.35 : 1))
       : mezclar(ritmo, ritmoDescolgado, limitar(-ventaja / 120, 0, 1));
   }
 
@@ -120,12 +142,12 @@ export class Rival {
     if (this.llegada !== null) {
       // Ya ha terminado: se aparta y se detiene.
       const giro = limitar(((CARRETERA.arcen + 0.6 - c.x) * 1.6 - c.vx) * 0.15, -1, 1) * limitar(c.v / 10, 0, 1);
-      return { ...ENTRADA_NULA, giro, freno: c.v > 0.5 ? 0.35 : 0 };
+      return { ...ENTRADA_NULA, giro, freno: c.v > 0.5 ? limitar(this.frenadaFinal / COCHE.frenada, 0, 1) : 0 };
     }
     this.ajustarRitmo(ventaja);
     const { agresividad } = this.nivel;
     const delante = (t: { s: number; x: number }) => t.s > c.s + 6 && t.s < c.s + 32 && Math.abs(t.x - c.x) < 1.2;
-    const rebufo = delante(jugador) || trafico.some((t) => t.sentido === 1 && delante(t));
+    const rebufo = delante(jugador) || this.otros.some((r) => delante(r.coche)) || trafico.some((t) => t.sentido === 1 && delante(t));
     if (!c.nitroActivo) c.nitro = Math.min(1, c.nitro + (this.nivel.nitroPorSegundo + (rebufo ? NITRO.rebufoPorSegundo * 0.5 : 0)) * dt);
     // Lo enciende antes si va por detrás o si el jugador usa el suyo, y entonces lo gasta entero.
     const reserva = ventaja < -10 || jugador.nitroActivo ? 0.2 : mezclar(0.7, 0.35, agresividad);
@@ -158,7 +180,7 @@ export class Rival {
     this.tapando -= dt;
     // Con ganas de embestir y el jugador cerca, deja libre su carril y levanta el pie para ponerse a su lado.
     // Solo si va por los carriles propios, donde lo alcanza, y sin esperarlo mucho rato.
-    const cazar = this.solido && !this.sprint && this.hastaEmbestir === 0 && ventaja > -4 && ventaja < 8 + 16 * agresividad
+    const cazar = this.tocable && this.turno && !this.sprint && this.hastaEmbestir === 0 && ventaja > -4 && ventaja < 8 + 16 * agresividad
       && jugador.v > 30 && jugador.x > 0.4 && jugador.x < 6.8;
     this.cazando = cazar ? this.cazando + dt : 0;
     if (this.cazando > 5) this.hastaEmbestir = 5;
@@ -167,7 +189,7 @@ export class Rival {
     this.yo.s = jugador.s;
     this.yo.x = jugador.x;
     this.yo.v = Math.max(0, jugador.v);
-    const entrada = pilotar(c, [...trafico, this.yo], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad) && Math.abs(c.giroCurva) < 0.5, ...(tapar === undefined ? {} : { tapar }) });
+    const entrada = pilotar(c, [...trafico, this.yo, ...this.otros.map((r) => r.obstaculo)], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad) && Math.abs(c.giroCurva) < 0.5, ...(tapar === undefined ? {} : { tapar }) });
     if (cazar && ventaja > 1.5 && Math.abs(jugador.x - c.x) > 2.2) {
       entrada.gas = 0;
       entrada.nitro = false;
@@ -180,11 +202,11 @@ export class Rival {
     const c = this.coche;
     const lado = Math.sign(jugador.x - c.x) || 1;
     const hueco = Math.abs(jugador.x - c.x);
-    const alLado = this.solido && Math.abs(ventaja) < 4 && hueco < 5.2 && Math.abs(jugador.x) < CARRETERA.bordeAsfalto && c.v > 20;
+    const alLado = this.tocable && Math.abs(ventaja) < 4 && hueco < 5.2 && Math.abs(jugador.x) < CARRETERA.bordeAsfalto && c.v > 20;
     this.embistiendo = Math.max(0, this.embistiendo - dt);
     this.hastaEmbestir = Math.max(0, this.hastaEmbestir - dt);
     if (!alLado) return null;
-    if (this.hastaEmbestir === 0) {
+    if (this.hastaEmbestir === 0 && this.turno) {
       this.embistiendo = 0.9;
       this.hastaEmbestir = mezclar(12, 5, this.nivel.agresividad) * mezclar(0.8, 1.4, this.azar());
     }
@@ -197,7 +219,7 @@ export class Rival {
       if (d < -10) return false;
       return (d < 14 + cierre * 1.5 && Math.abs(t.x - (c.x + jugador.x) / 2) < hueco / 2 + 2.4)
         || (d < 14 + cierre * 2.5 && alla > 0 && alla < 4.6);
-    });
+    }) && !this.otros.some(({ coche: o }) => Math.abs(o.s - c.s) < 9 && Math.abs(o.x - (c.x + jugador.x) / 2) < hueco / 2 + 2);
     if (!libre) return null;
     return { ...ENTRADA_NULA, gas: 1, nitro: this.quemando, giro: limitar((lado * 8.5 - c.vx) * 0.16 + c.giroCurva, -1, 1) };
   }
@@ -245,13 +267,14 @@ export class Rival {
 
   private volver(trafico: Trafico) {
     const c = this.coche;
-    const sitio = (x: number) => Math.min(60, ...trafico.vehiculos.filter((t) => Math.abs(t.x - x) < 1.6).map((t) => Math.abs(t.s - c.s) - t.semiLargo));
+    const sitio = (x: number) => Math.min(60, ...trafico.vehiculos.filter((t) => Math.abs(t.x - x) < 1.6).map((t) => Math.abs(t.s - c.s) - t.semiLargo),
+      ...this.otros.filter((r) => Math.abs(r.coche.x - x) < 1.6).map((r) => Math.abs(r.coche.s - c.s) - COCHE.semiLargo));
     const [interior, exterior] = CARRETERA.carrilesPropios;
     this.estado = 'corriendo';
     this.rozados.clear();
     this.parado = 0;
     this.inmunidad = CARRERA.inmunidad;
-    c.hacerSolido(this.solido = false);
+    this.solidificar(false);
     c.colocar(c.s, sitio(interior) > sitio(exterior) ? interior : exterior, CARRERA.velocidadReaparicion);
     this.apuntar();
   }

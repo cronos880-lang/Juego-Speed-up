@@ -23,9 +23,12 @@ export interface EstadoSonido {
   tunel: number;
   /** Cámara lenta del choque: todo suena apagado y lejano. */
   lento: boolean;
-  /** El rival más cercano, si lo hay. */
-  rival?: SonidoRival;
+  /** Los rivales más cercanos, siempre en el mismo orden. */
+  rivales?: readonly SonidoRival[];
 }
+
+/** Motores de rivales que suenan a la vez. */
+export const VOCES = 2;
 
 export interface SonidoRival {
   rpm: number;
@@ -283,7 +286,7 @@ class Instrumentos {
   readonly alivio: AudioBuffer;
 
   private motor: VozMotor;
-  private rival?: VozRival;
+  private readonly rivales: (VozRival | undefined)[] = [];
   private readonly brillo: Mando;
   /** Cuánto motor rebota en el entorno: mucho en un túnel. */
   private readonly rebote: Mando;
@@ -381,16 +384,16 @@ class Instrumentos {
     this.motor = new VozMotor(this.mesa.ctx, m, this.mesa.motor);
   }
 
-  ponerRival(m: Motor | null) {
-    this.rival?.parar();
-    this.rival = m ? new VozRival(this.mesa, m) : undefined;
+  ponerRival(i: number, m: Motor | null) {
+    this.rivales[i]?.parar();
+    this.rivales[i] = m ? new VozRival(this.mesa, m) : undefined;
   }
 
   actualizar(e: EstadoSonido, rpm: number, carga: number) {
     const t = (this.reloj += e.dt);
     const v = Math.abs(e.v);
     this.motor.mover(e.dt, rpm, carga, (e.camaraDentro ? 1.2 : 1) * (e.nitro ? 1.12 : 1));
-    this.rival?.mover(e.dt, e.rival);
+    for (const [i, r] of this.rivales.entries()) r?.mover(e.dt, e.rivales?.[i]);
     this.brillo.fijar(e.camaraDentro ? 2600 : mezclar(6500, 12000, carga));
     this.cuerpo.fijar(e.camaraDentro ? 4 : 0);
     this.rebote.fijar(0.3 + e.tunel * 1.1);
@@ -465,9 +468,9 @@ export class Sonido {
   private ultimaMarcha = -1;
   private cargaAlta = 0;
   private elegido: NombreMotor = 'deportivo';
-  private delRival: NombreMotor | null = null;
+  private deRivales: NombreMotor[] = [];
   /** Lo que de verdad está montado ahora mismo. */
-  private readonly montado: { motor?: NombreMotor; rival?: NombreMotor | null } = {};
+  private readonly montado: { motor?: NombreMotor; rivales: (NombreMotor | null)[] } = { rivales: [] };
   private readonly motores = new Map<NombreMotor, Promise<Motor>>();
   private muestra?: { voz: VozMotor; reloj: ReturnType<typeof setInterval> };
   private readonly anteriores = new WeakMap<AudioBuffer[], AudioBuffer>();
@@ -485,12 +488,12 @@ export class Sonido {
   /** Motor del coche del jugador. Se puede cambiar en cualquier momento. */
   set motor(m: NombreMotor) {
     this.elegido = m;
-    this.conRival = this.delRival !== null;
+    this.rivales = this.deRivales.length;
   }
 
-  /** Con o sin rival: su motor es siempre distinto del que lleva el jugador. */
-  set conRival(si: boolean) {
-    this.delRival = si ? (this.elegido === 'grave' ? 'agudo' : 'grave') : null;
+  /** Cuántos rivales hay: sus motores son siempre distintos del que lleva el jugador. */
+  set rivales(n: number) {
+    this.deRivales = (['grave', 'agudo', 'turbo'] as const).filter((m) => m !== this.elegido).slice(0, Math.min(n, VOCES));
     this.montar();
   }
 
@@ -739,7 +742,7 @@ export class Sonido {
   private montar() {
     const i = this.instrumentos;
     if (!i) return;
-    const { elegido, delRival } = this;
+    const { elegido } = this;
     if (this.montado.motor !== elegido) {
       this.abrirMotor(elegido).then((m) => {
         if (this.elegido !== elegido || this.montado.motor === elegido) return;
@@ -747,17 +750,21 @@ export class Sonido {
         i.ponerMotor(m);
       }).catch(() => undefined);
     }
-    if ((this.montado.rival ?? null) === delRival) return;
-    if (!delRival) {
-      this.montado.rival = null;
-      i.ponerRival(null);
-      return;
+    const { rivales } = this.montado;
+    for (let k = 0; k < VOCES; k++) {
+      const suyo = this.deRivales[k] ?? null;
+      if ((rivales[k] ?? null) === suyo) continue;
+      if (!suyo) {
+        rivales[k] = null;
+        i.ponerRival(k, null);
+        continue;
+      }
+      this.abrirMotor(suyo).then((m) => {
+        if (this.deRivales[k] !== suyo || rivales[k] === suyo) return;
+        rivales[k] = suyo;
+        i.ponerRival(k, m);
+      }).catch(() => undefined);
     }
-    this.abrirMotor(delRival).then((m) => {
-      if (this.delRival !== delRival || this.montado.rival === delRival) return;
-      this.montado.rival = delRival;
-      i.ponerRival(m);
-    }).catch(() => undefined);
   }
 
   private despertar() {

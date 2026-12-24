@@ -35,6 +35,8 @@ export class Teclado {
       }
       // Una tecla mantenida desde la carrera no debe pulsar un botón del menú.
       if (!this.jugando && e.repeat && ['Space', 'Enter', 'NumpadEnter'].includes(e.code)) e.preventDefault();
+      // En un desplegable, una letra elige una opción.
+      if (e.target instanceof HTMLSelectElement && e.code.startsWith('Key')) return;
       const accion = ACCIONES[e.code];
       if (accion && !e.repeat) {
         // Enter sobre un botón o una casilla ya hace su propia función.

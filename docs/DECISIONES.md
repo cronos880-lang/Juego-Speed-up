@@ -56,3 +56,11 @@
 - **Reflejos en el asfalto sin dibujar la calle dos veces** (0.6.2): el asfalto sigue el rayo reflejado hasta el plano de las fachadas y mira qué foto hay allí. Los cristales reflejan el color del cielo.
 - **Alta a 24 imágenes por segundo** (medido por el propietario en la 0.6.1; Media iba a 50-60). Causa probable, reproducida en simulación: el ajuste automático se quedaba a resolución completa, a 22-24, durante casi medio minuto. Se ha rehecho. Los rayos de sol se calculan en una imagen pequeña, el desenfoque solo donde se nota, todo se pinta de delante a atrás y los huecos vacíos del decorado ya no se envían a la tarjeta gráfica.
 - **`?medir`** en la dirección abre una prueba que mide cada paisaje y cada efecto en el ordenador real. Aquí no hay tarjeta gráfica con la que comprobarlo.
+
+## Varios rivales y más coches (0.7)
+
+- **Hasta cinco rivales con nombre y carácter,** elegibles (1, 3 o 5). El primero de la lista corre igual que el rival único de antes, así que el duelo que gustó sigue igual. Los demás son algo más lentos o pelean, se despistan y se escapan de otra forma: están en `src/rivales/pilotos.ts`.
+- **El jugador sale el último.** Solo un rival cada vez va a por él: con cinco a la vez sería injusto.
+- **Todos los coches se conducen igual.** Elegir coche cambia el aspecto, no la conducción, para no tocar lo ya aprobado.
+- **De lejos, cada rival es una sola pieza ligera.** A más de unos 45 m se dibuja con una versión de unos 2.000 triángulos y una única orden, para que seis coches no bajen el ritmo.
+- **Equilibrio medido con el piloto automático** usando el carril contrario, en siete carreras de prueba por dificultad: gana cuatro en Normal y una en Difícil, casi siempre entre los primeros. La última palabra la tiene quien juega.

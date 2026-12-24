@@ -1,9 +1,11 @@
 import { MOTORES, type NombreMotor } from '../audio/grabaciones';
 import type { Modo, Partida } from '../carrera/partida';
-import { NIVELES, type NombreNivel } from '../datos/ajustes';
+import { DUELO, NIVELES, type NombreNivel } from '../datos/ajustes';
 import type { Guardado } from '../nucleo/memoria';
 import type { Calidad } from '../nucleo/pantalla';
-import { buscar, crono, numero } from './marcadores';
+import { RIVALES } from '../nucleo/memoria';
+import { COCHES, type NombreCoche } from '../vehiculo/coches';
+import { buscar, crono, numero, ordinal } from './marcadores';
 
 export interface OrdenesMenu {
   jugar(): void;
@@ -13,6 +15,8 @@ export interface OrdenesMenu {
   volumen(v: number): void;
   modo(m: Modo): void;
   nivel(n: NombreNivel): void;
+  coche(c: NombreCoche): void;
+  rivales(n: number): void;
   motor(m: NombreMotor): void;
   oir(): void;
 }
@@ -44,6 +48,17 @@ export class Menu {
     nivel.replaceChildren(...Object.entries(NIVELES).map(([valor, n]) => new Option(n.nombre, valor)));
     nivel.value = opciones.nivel;
     nivel.onchange = () => ordenes.nivel(nivel.value as NombreNivel);
+    const rivales = buscar<HTMLSelectElement>('rivales');
+    rivales.replaceChildren(...RIVALES.map((n) => new Option(String(n))));
+    rivales.value = String(opciones.rivales);
+    rivales.onchange = () => { ordenes.rivales(Number(rivales.value)); this.explicar(); this.explicarCarrera(); };
+    this.explicarCarrera();
+    const coche = buscar<HTMLSelectElement>('coche');
+    coche.replaceChildren(...Object.entries(COCHES).map(([valor, c]) => new Option(c.nombre, valor)));
+    coche.value = opciones.coche;
+    coche.onchange = () => ordenes.coche(coche.value as NombreCoche);
+    // Hasta que todo esté cargado no se puede preparar otra cosa.
+    calidad.disabled = coche.disabled = true;
     const motor = buscar<HTMLSelectElement>('motor');
     motor.replaceChildren(...Object.entries(MOTORES).map(([valor, nombre]) => new Option(nombre, valor)));
     motor.value = opciones.motor;
@@ -67,13 +82,15 @@ export class Menu {
 
   /** Moverse por el menú con la cruceta del mando. */
   navegar(o: 'arriba' | 'abajo' | 'izquierda' | 'derecha') {
-    const lista = [...this.raiz.querySelectorAll<HTMLElement>('button:enabled, input, select')]
+    const lista = [...this.raiz.querySelectorAll<HTMLElement>('button:enabled, input, select:enabled')]
       .filter((e) => e.offsetParent && !(e instanceof HTMLInputElement && e.type === 'radio' && !e.checked));
     const foco = document.activeElement as HTMLElement;
     const paso = o === 'abajo' || o === 'derecha' ? 1 : -1;
     if (o === 'izquierda' || o === 'derecha') {
       if (foco instanceof HTMLSelectElement) {
-        foco.selectedIndex = Math.min(Math.max(foco.selectedIndex + paso, 0), foco.length - 1);
+        const nuevo = Math.min(Math.max(foco.selectedIndex + paso, 0), foco.length - 1);
+        if (nuevo === foco.selectedIndex) return;
+        foco.selectedIndex = nuevo;
         foco.dispatchEvent(new Event('change'));
         return;
       }
@@ -122,8 +139,15 @@ export class Menu {
     this.botonJugar.focus();
   }
 
+  private explicarCarrera() {
+    const n = this.opciones.rivales;
+    buscar('contra').textContent = `6 km contra ${n === 1 ? 'un rival' : `${n} rivales`}`;
+  }
+
   /** La dificultad solo cuenta en carrera y se elige antes de empezar. */
   private mostrarNivel() {
+    // El coche tampoco se cambia a media partida.
+    buscar('grupoCoche').hidden = buscar('modos').hidden;
     buscar('grupoNivel').hidden = buscar('modos').hidden || this.opciones.modo !== 'carrera';
   }
 
@@ -133,7 +157,7 @@ export class Menu {
     const { modo, record, mejorTiempo } = this.opciones;
     const nitro = 'Arriesgar carga el nitro: pasar rozando, derrapar, ir a rebufo o en sentido contrario.';
     this.texto.textContent = (modo === 'carrera'
-      ? 'Llega a la meta antes que tu rival. '
+      ? `Llega a la meta antes que ${this.opciones.rivales === 1 ? 'tu rival' : 'los demás'}. `
       : 'Esquiva el tráfico y pasa los controles antes de que se acabe el tiempo. ') + nitro;
     this.resultado.hidden = true;
     if (modo === 'carrera' && mejorTiempo > 0) this.filas([['Tu mejor victoria', crono(mejorTiempo)]]);
@@ -142,6 +166,7 @@ export class Menu {
 
   inicio(grafica: string) {
     this.titulo.innerHTML = 'Speed<em>-up</em>';
+    for (const id of ['calidad', 'coche']) buscar<HTMLSelectElement>(id).disabled = false;
     this.abrir('Jugar', '', false);
     this.portada = true;
     this.explicar();
@@ -156,11 +181,11 @@ export class Menu {
   fin(p: Partida, nuevo: boolean) {
     const gana = p.motivo === 'meta' && p.puesto === 1;
     const { record, mejorTiempo } = this.opciones;
-    this.titulo.textContent = p.modo === 'carrera' ? (gana ? '¡Has ganado!' : 'Segundo') : nuevo ? '¡Récord!' : 'Fin';
+    this.titulo.textContent = p.modo === 'carrera' ? (gana ? '¡Has ganado!' : ordinal(p.puesto)) : nuevo ? '¡Récord!' : 'Fin';
     this.abrir('Jugar otra vez', {
       tiempo: 'Se acabó el tiempo.', reintentos: 'Has gastado todos los reintentos.',
-      meta: gana ? (nuevo ? 'Y además es tu mejor tiempo.' : 'Has cruzado la meta antes que tu rival.') : 'Tu rival ha llegado antes. Guarda el nitro para el final y aprovecha el rebufo.',
-      perdida: 'Tu rival ganó y se ha cerrado la carrera.',
+      meta: gana ? (nuevo ? 'Y además es tu mejor tiempo.' : 'Has cruzado la meta antes que nadie.') : 'Guarda el nitro para el final y aprovecha el rebufo.',
+      perdida: 'Otro ganó hace rato y se ha cerrado la carrera.',
     }[p.motivo!], false);
     buscar('teclas').hidden = true;
     this.botonJugar.disabled = true;
@@ -169,10 +194,14 @@ export class Menu {
       this.botonJugar.focus();
     }, 700);
     if (p.rival) {
+      const primera = p.clasificacion()[0]!.llegada;
       this.filas([
-        ...(p.motivo === 'meta' ? [['Tu tiempo', crono(p.tiempoJugado)] as [string, string]] : []),
-        ...(!gana && p.motivo === 'meta' ? [['El rival llegó antes por', `${numero(p.final.retraso, 2)} s`] as [string, string]] : []),
-        ...(gana ? [['Ventaja en la meta', `${numero(p.final.ventaja)} m`] as [string, string]] : []),
+        ...(p.rivales.length > 1 ? p.clasificacion().map(({ piloto, s, llegada }, i): [string, string] => [
+          `${i + 1}.º ${piloto?.nombre ?? 'Tú'}`,
+          llegada !== null ? (i && primera !== null ? `+${numero(llegada - primera, 2)} s` : crono(llegada)) : `a ${numero(Math.max(0, DUELO.meta - s))} m de la meta`,
+        ]) : p.motivo === 'meta' ? [['Tu tiempo', crono(p.tiempoJugado)] as [string, string]] : []),
+        ...(p.rivales.length === 1 && !gana && p.motivo === 'meta' ? [['El rival llegó antes por', `${numero(p.final.retraso, 2)} s`] as [string, string]] : []),
+        ...(gana && p.rivales.length === 1 ? [['Ventaja en la meta', `${numero(p.final.ventaja)} m`] as [string, string]] : []),
         ...(mejorTiempo > 0 ? [['Mejor victoria', crono(mejorTiempo)] as [string, string]] : []),
         ['Velocidad punta', `${numero(p.velocidadPunta * 3.6)} km/h`], ['Pasadas al límite', numero(p.roces)],
       ]);

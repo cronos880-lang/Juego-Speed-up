@@ -6,13 +6,27 @@
 | [Rapier](https://rapier.rs) | Física | Dimforge y colaboradores | Apache 2.0 |
 | [Barlow Condensed](https://github.com/jpt/barlow) | Letra de menús y marcadores | The Barlow Project Authors | SIL OFL 1.1 |
 
-## Vehículos
+## Deportivos
 
-Con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es), salvo el Porsche del rival, y **modificados**: aligerados, unidos en pocas piezas, repintados y adaptados con los programas de `herramientas/`. Al camión se le ha acortado el remolque y quitado un rótulo.
+Los llevan el jugador y sus rivales. Todos **modificados**: aligerados, sin texturas ni emblemas, repintados y con una versión para verlos de lejos, con `herramientas/deportivos/`. Cada archivo de `src/recursos/coches/` lleva dentro su autor y su licencia. Las licencias se han comprobado en los datos del propio archivo original y en los créditos de donde se descargó, no en la página del autor.
+
+| Modelo original | Autor | Licencia |
+|---|---|---|
+| [Ferrari 458 Italia](https://sketchfab.com/3d-models/ferrari-458-italia-57bf6cc56931426e87494f554df1dab6) | vicent091036 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es) |
+| [[FREE] Porsche 911 Carrera 4S](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) | Karol Miklas | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.es); `p911.glb` se comparte con la misma |
+| [Lamborghini Huracan 3D Model](https://sketchfab.com/3d-models/lamborghini-huracan-3d-model-01d282a83a864974b8798b833e6fedc1) | AshotHovsepyan, versión de [ItaStudio](https://github.com/simonsmh/ItaStudio) | CC BY 4.0 |
+| [Mclaren 720s](https://sketchfab.com/3d-models/mclaren-720s-ac20678eb5fc451a98de7ae6b42e66c7) | Andrew Deltoro, versión de [ItaStudio](https://github.com/simonsmh/ItaStudio) | CC BY 4.0 |
+| [Chevrolet Corvette (C7)](https://sketchfab.com/3d-models/chevrolet-corvette-c7-2b509d1bce104224b147c81757f6f43a) | Martin Trafas (Bexxie) | CC BY 4.0 |
+| [Mustang_GT 2018](https://sketchfab.com/3d-models/mustang-gt-2018-dd4365565b6b4e0ea6c06a1ca4113e3e) | Demonic Arts (Jesterz86), versión de [maxfcraft](https://github.com/maxfcraft/maxs-mustang) | CC BY 4.0 |
+| [Bmw M3 Gt3](http://www.blendswap.com/blends/view/19869) | Neubi | [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) |
+| [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) | Eric Chadwick / Darmstadt Graphics Group, a partir de «Free Concept Car 004» de Unity Fan | CC BY 4.0, sin los logotipos |
+
+## Tráfico
+
+Con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es) y **modificados**: aligerados, unidos en pocas piezas, repintados y adaptados con los programas de `herramientas/`. Al camión se le ha acortado el remolque y quitado un rótulo.
 
 | Modelo original | Autor | Uso |
 |---|---|---|
-| [Ferrari 458 Italia](https://sketchfab.com/3d-models/ferrari-458-italia-57bf6cc56931426e87494f554df1dab6) | vicent091036 | Coche del jugador |
 | [Free Mazda 6 Sedan 2011 AR/VR, LowPoly 3D Model](https://sketchfab.com/3d-models/free-mazda-6-sedan-2011-arvr-lowpoly-3d-model-5742c2b07f224d53916307cc1e0f9cc5) | 3D_Mill | Turismo |
 | [Mercedes E Class W212](https://sketchfab.com/3d-models/mercedes-e-class-w212-119c5e10733142b197aa53b86f6aeb04) | Peter_D | Turismo |
 | [Mercedes Benz Sprinter 2006](https://sketchfab.com/3d-models/mercedes-benz-sprinter-2006-f69de1315bb049c8946d57f6006acd73) | Max (Max-5532) | Furgoneta |
@@ -24,8 +38,6 @@ Con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es), s
 | [1980s Cadillac](https://sketchfab.com/3d-models/1980s-cadillac-e0bbaf9283b2413a8dae9b991fe121ff) | scorpion81 | Berlina grande |
 | [Cadillac Coupe DeVille](https://sketchfab.com/3d-models/cadillac-coupe-deville-2adc47898c3145078f0b3bc51995cfe9) | its.anjaney | Berlina clásica |
 | [semi truck](https://sketchfab.com/3d-models/semi-truck-672abd5b5e5b4cd9baf20c528a9e2f77) | zairiqzairiq | Camión americano |
-
-**Coche del rival:** [[FREE] Porsche 911 Carrera 4S](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf), de Karol Miklas, con licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.es). Aligerado, repintado y adaptado con `herramientas/preparar-rival.mjs`. La versión modificada, `src/recursos/rival.glb`, se comparte con esa misma licencia.
 
 La licencia cubre el modelo 3D, no las marcas. Los nombres, formas y emblemas pertenecen a sus fabricantes, que no tienen relación con este proyecto personal y sin ánimo de lucro.
 

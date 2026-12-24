@@ -13,6 +13,9 @@ export function solape(c: Coche, t: { s: number; x: number; semiLargo: number; s
   return { largo, ancho, hay: largo > 0 && ancho > 0 };
 }
 
+/** Verdadero si dos corredores están uno dentro del otro o a punto: ninguno debe volverse sólido ahí. */
+export const encimados = (a: Coche, b: Coche) => Math.abs(a.s - b.s) < COCHE.semiLargo * 2 + 0.3 && Math.abs(a.x - b.x) < COCHE.semiAncho * 2 + 0.2;
+
 export type Contacto = 'lateral' | 'flojo' | 'choque';
 
 /** Decide qué clase de golpe es. `rozado`: ya venían tocándose de costado. */

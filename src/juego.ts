@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Sonido, type SonidoRival } from './audio/sonido';
+import { Sonido, VOCES, type SonidoRival } from './audio/sonido';
 import { Atardecer } from './ambiente/atardecer';
 import { pesos } from './ambiente/zonas';
 import { fotosListas } from './nucleo/fotos';
@@ -9,9 +9,9 @@ import { Partida } from './carrera/partida';
 import { ENTRADA_NULA, type Entrada } from './controles/entrada';
 import { juntar, Mandos, type OrdenMando } from './controles/mandos';
 import { Teclado, type Accion } from './controles/teclado';
-import { CARRERA, PASO_FISICA } from './datos/ajustes';
+import { CARRERA, CARRETERA, PASO_FISICA } from './datos/ajustes';
 import { Efectos } from './efectos/particulas';
-import { Marcadores } from './interfaz/marcadores';
+import { Marcadores, ordinal } from './interfaz/marcadores';
 import { Menu } from './interfaz/menu';
 import { PanelMando } from './interfaz/panel-mando';
 import { orientacion } from './fisica/mundo';
@@ -23,9 +23,12 @@ import { limitar, mezclar } from './nucleo/util';
 import { materialSombra, VistaTrafico } from './trafico/modelos';
 import { actualizarTrazado, seguirCarretera } from './trazado/doblar';
 import { COSTA } from './trazado/trazado';
-import { COCHES, ModeloCoche, type Modelos } from './vehiculo/modelo-coche';
+import type { NombreCoche } from './vehiculo/coches';
+import { ModeloCoche, type Modelos } from './vehiculo/modelo-coche';
 import type { Coche } from './vehiculo/coche';
 import { Oponente } from './rivales/modelo-rival';
+import { PILOTOS } from './rivales/pilotos';
+import type { Rival } from './rivales/rival';
 
 type Modo = 'inicio' | 'jugando' | 'pausa' | 'fin';
 
@@ -46,8 +49,10 @@ export class Juego {
   private readonly menu: Menu;
   private readonly bucle = new Bucle(PASO_FISICA);
   private readonly carretera: Carretera;
-  private readonly coche: ModeloCoche;
-  private readonly oponente: Oponente;
+  private coche!: ModeloCoche;
+  private readonly oponentes: readonly Oponente[];
+  /** Rivales a los que se oye: los más cercanos, cada uno con su motor. */
+  private readonly oidos: Rival[] = [];
   private readonly ambiente: Atardecer;
   private readonly sombra = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 6.6).rotateX(-Math.PI / 2), materialSombra());
   private readonly trafico: VistaTrafico;
@@ -56,8 +61,10 @@ export class Juego {
   private anterior = 0;
   private reloj = 0;
   private listo = false;
-  private cambioCalidad: Promise<void> = Promise.resolve();
+  private cambios: Promise<void> = Promise.resolve();
   private cambiosPendientes = 0;
+  /** Los coches ya usados: se reaprovechan al volver a elegirlos. */
+  private readonly garaje = new Map<NombreCoche, ModeloCoche>();
   private esperaFin = 0;
   private recordInicial = 0;
   private marcha = 1;
@@ -66,22 +73,17 @@ export class Juego {
   private readonly giro = new THREE.Quaternion();
   private readonly giroPrevio = new THREE.Quaternion();
 
-  constructor(contenedor: HTMLElement, coches: Modelos, trafico: THREE.Group, private readonly datos: Guardado) {
-    this.partida = new Partida(Date.now(), datos.modo, datos.nivel, COSTA);
+  constructor(contenedor: HTMLElement, private readonly modelos: Modelos, trafico: THREE.Group, private readonly datos: Guardado) {
+    this.partida = this.nuevaPartida(Date.now());
     this.carretera = new Carretera(trafico);
     this.trafico = new VistaTrafico(trafico);
-    this.coche = new ModeloCoche(coches.jugador, COCHES.jugador);
-    this.oponente = new Oponente(coches.rival);
+    this.oponentes = PILOTOS.map((p) => new Oponente(modelos, p));
     this.ambiente = new Atardecer(this.escena);
     this.sombra.position.y = 0.02;
-    const enCarretera = [this.coche.grupo, this.coche.haz, this.sombra, this.trafico.grupo, this.oponente.grupo, this.efectos.grupo];
+    const enCarretera = [this.sombra, this.trafico.grupo, ...this.oponentes.map((o) => o.grupo), this.efectos.grupo];
     for (const o of enCarretera) seguirCarretera(o);
-    // El coche tapa buena parte de la carretera: va el primero.
-    this.coche.grupo.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      if (m && !m.transparent) o.renderOrder = -9;
-    });
     this.escena.add(this.carretera.grupo, this.carretera.mar, ...enCarretera);
+    this.ponerCoche(datos.coche);
     this.camara.efectos = this.datos.efectos;
     this.sonido.volumen = this.datos.volumen;
     this.sonido.motor = this.datos.motor;
@@ -89,7 +91,9 @@ export class Juego {
     this.menu = new Menu({
       jugar: () => { if (!this.listo) return; if (this.modo === 'pausa') this.continuar(); else this.empezar(); },
       reiniciar: () => { if (this.listo) this.empezar(); },
-      calidad: (c) => { this.datos.calidad = c; guardar(this.datos); void this.cambiarCalidad(c); },
+      calidad: (c) => { this.datos.calidad = c; guardar(this.datos); void this.preparar(() => { this.aplicarCalidad(c); return true; }); },
+      coche: (c) => { this.datos.coche = c; guardar(this.datos); void this.preparar(() => this.datos.coche === c && this.ponerCoche(c), 200); },
+      rivales: (n) => { this.datos.rivales = n; guardar(this.datos); },
       efectos: (si) => { this.datos.efectos = si; this.camara.efectos = si; guardar(this.datos); },
       volumen: (v) => {
         this.datos.volumen = v;
@@ -121,16 +125,47 @@ export class Juego {
     await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
   }
 
+  private nuevaPartida(semilla: number) {
+    const { modo, nivel, rivales } = this.datos;
+    return new Partida(semilla, modo, nivel, COSTA, rivales);
+  }
+
+  /** Cambia el coche del jugador. Falso si ya lo llevaba. */
+  private ponerCoche(nombre: NombreCoche): boolean {
+    const nuevo = this.garaje.get(nombre) ?? this.crearCoche(nombre);
+    const viejo = this.coche as ModeloCoche | undefined;
+    if (nuevo === viejo) return false;
+    if (viejo) this.escena.remove(viejo.grupo, viejo.haz);
+    this.coche = nuevo;
+    this.escena.add(nuevo.grupo, nuevo.haz);
+    return true;
+  }
+
+  private crearCoche(nombre: NombreCoche): ModeloCoche {
+    const coche = new ModeloCoche(this.modelos, nombre);
+    this.garaje.set(nombre, coche);
+    // Tapa buena parte de la carretera: se dibuja el primero.
+    coche.grupo.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m && !m.transparent) o.renderOrder = -9;
+    });
+    for (const o of [coche.grupo, coche.haz]) seguirCarretera(o);
+    return coche;
+  }
+
   /** Prueba de rendimiento: ver `medicion.ts`. */
   async medir(avisar: (texto: string) => void): Promise<string> {
     await this.pantalla.renderer.setAnimationLoop(null);
-    const p = this.partida = new Partida(1, 'carrera', 'normal', COSTA);
+    const p = this.partida = new Partida(1, 'carrera', 'normal', COSTA, 5);
     while (p.estado === 'salida') p.avanzar(ENTRADA_NULA, PASO_FISICA);
     return medirRendimiento({
       pantalla: this.pantalla,
       situar: (s) => {
         if (Math.abs(p.coche.s - s) > 20) p.trafico.reiniciar(s - 60);
-        p.coche.colocar(s, 1.8, 50);
+        const [interior, exterior] = CARRETERA.carrilesPropios;
+        p.coche.colocar(s, interior, 50);
+        // El peor caso: todos cerca y con todo su detalle.
+        for (const [i, r] of p.rivales.entries()) r.coche.colocar(s + 8 + i * 7, i % 2 ? interior : exterior, 50);
         this.camara.colocar(1.8);
         this.pintar(0, 1);
       },
@@ -144,19 +179,22 @@ export class Juego {
     this.carretera.cambiarCalidad(c);
   }
 
-  /** Cambia la calidad y prepara antes todo lo que usa, para que no haya tirones al conducir. */
-  private cambiarCalidad(c: Calidad): Promise<void> {
+  /**
+   * Cambia algo que se dibuja y prepara antes todo lo que usa, para que no haya tirones al conducir.
+   * `cambio` devuelve falso si no hacía falta; `espera` son los milisegundos que se dejan para seguir eligiendo.
+   */
+  private preparar(cambio: () => boolean, espera = 0): Promise<void> {
     this.listo = false;
     this.cambiosPendientes++;
     this.menu.preparando(true);
-    this.cambioCalidad = this.cambioCalidad.then(async () => {
+    this.cambios = this.cambios.then(async () => {
       try {
+        if (espera) await new Promise((seguir) => setTimeout(seguir, espera));
         // Precargar enseña un momento objetos ocultos: no se debe dibujar entretanto.
         await this.pantalla.renderer.setAnimationLoop(null);
-        this.aplicarCalidad(c);
-        await this.pantalla.precargar();
+        if (cambio()) await this.pantalla.precargar();
       } catch (error) {
-        console.warn('No se pudo preparar la calidad por adelantado', error);
+        console.warn('No se pudo preparar por adelantado', error);
       } finally {
         await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
         if (--this.cambiosPendientes === 0) {
@@ -165,12 +203,13 @@ export class Juego {
         }
       }
     });
-    return this.cambioCalidad;
+    return this.cambios;
   }
 
   private empezar() {
     this.partida.liberar();
-    this.partida = new Partida((Math.random() * 2 ** 32) >>> 0, this.datos.modo, this.datos.nivel, COSTA);
+    this.partida = this.nuevaPartida((Math.random() * 2 ** 32) >>> 0);
+    this.oidos.length = 0;
     this.marcadores.preparar(this.partida);
     this.marcha = 1;
     this.cuenta = 0;
@@ -187,7 +226,7 @@ export class Juego {
     this.teclado.centrar();
     this.teclado.jugando = true;
     this.menu.ocultar();
-    this.sonido.conRival = this.partida.rival !== null;
+    this.sonido.rivales = this.partida.rivales.length;
     this.sonido.activar();
     this.sonido.reanudar();
     this.marcadores.mostrar(true);
@@ -288,13 +327,13 @@ export class Juego {
       } else if (s.tipo === 'control' || s.tipo === 'adelante') {
         this.sonido.aviso(s.tipo);
       } else if (s.tipo === 'rivalChoque') {
-        const r = this.partida.rival!.coche;
+        const r = s.rival.coche;
         if (Math.abs(r.s - c.s) < 220) this.efectos.explosionHumo(r.x, r.s + 1.5);
         if (Math.abs(r.s - c.s) < 60) this.sonido.golpe('toque', 25, Math.sign(r.x - c.x));
       } else if (s.tipo === 'fin') {
         const gana = s.motivo === 'meta' && this.partida.puesto === 1;
         this.sonido.aviso(gana ? 'victoria' : 'fin');
-        this.marcadores.anunciar({ tiempo: '¡Tiempo!', reintentos: 'Sin reintentos', meta: gana ? '¡Has ganado!' : 'Segundo', perdida: 'Carrera perdida' }[s.motivo], !gana);
+        this.marcadores.anunciar({ tiempo: '¡Tiempo!', reintentos: 'Sin reintentos', meta: gana ? '¡Has ganado!' : ordinal(this.partida.puesto), perdida: 'Carrera perdida' }[s.motivo], !gana);
       }
     }
   }
@@ -340,7 +379,11 @@ export class Juego {
     this.ambiente.orientar(p.trazado.rumbo(s));
     this.carretera.actualizar(s, p.arco, p.modo === 'carrera', this.reloj, p.trazado);
     this.trafico.actualizar(p.trafico, s, alfa);
-    this.oponente.actualizar(p.rival, s, alfa, dt, this.reloj, p.estado === 'salida');
+    const objetivo = p.siguiente?.rival;
+    for (const [i, o] of this.oponentes.entries()) {
+      const r = p.rivales[i];
+      o.actualizar(r, s, alfa, dt, this.reloj, p.estado === 'salida', r !== undefined && r === objetivo);
+    }
     const angulo = orientacion(b);
     const g = this.coche.grupo;
     g.position.set(x, y, 0);
@@ -366,6 +409,19 @@ export class Juego {
     });
   }
 
+  /** Cada voz sigue a un rival y solo cambia si otro está claramente más cerca. */
+  private oirCercanos(rivales: readonly Rival[], c: Coche): SonidoRival[] {
+    const lejos = (r: Rival) => Math.abs(r.coche.s - c.s);
+    const orden = [...rivales].sort((a, b) => lejos(a) - lejos(b)).slice(0, VOCES);
+    for (const r of orden) {
+      if (this.oidos.includes(r)) continue;
+      if (this.oidos.length < orden.length) { this.oidos.push(r); continue; }
+      const peor = this.oidos.reduce((m, o, i) => (lejos(o) > lejos(this.oidos[m]!) ? i : m), 0);
+      if (lejos(this.oidos[peor]!) > lejos(r) + 8) this.oidos[peor] = r;
+    }
+    return this.oidos.map((r) => this.oirRival(r.coche, c));
+  }
+
   private oirRival(r: Coche, c: Coche): SonidoRival {
     const ds = r.s - c.s;
     return { rpm: r.motor.rpm, carga: r.motor.carga, ds, dx: r.x - c.x, acercamiento: -Math.sign(ds) * (r.v - c.v) * Math.min(Math.abs(ds) / 6, 1) };
@@ -385,7 +441,7 @@ export class Juego {
     this.sonido.actualizar({
       dt, rpm, carga, v: c.v, nitro: c.nitroActivo, deslizamiento: c.enTierra ? 0 : c.deslizamiento, enTierra: c.enTierra,
       rozando: c.rozando * limitar(Math.abs(c.v) / 12, 0, 1), camaraDentro: this.camara.dentro, tunel: p.trazado.cubierto(c.s), lento: p.estado === 'choque',
-      ...(p.rival ? { rival: this.oirRival(p.rival.coche, c) } : {}),
+      rivales: this.oirCercanos(p.rivales, c),
     });
   }
 }

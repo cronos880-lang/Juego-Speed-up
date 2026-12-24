@@ -33,7 +33,13 @@ export interface Grabaciones {
   choques: AudioBuffer[];
   toques: AudioBuffer[];
   vallas: AudioBuffer[];
+  /** La masa del coche al pararse: puertas y maleteros, solo el grave. */
+  cuerpos: AudioBuffer[];
+  /** Plástico y chapa que se parten. */
+  crujidos: AudioBuffer[];
   cristales: AudioBuffer[];
+  /** Trozos que caen al suelo. */
+  restos: AudioBuffer[];
   petardeos: AudioBuffer[];
   roce: AudioBuffer;
 }
@@ -94,6 +100,7 @@ export async function cargarGrabaciones(ctx: BaseAudioContext): Promise<Grabacio
   const variantes = (tipo: string) => Object.keys(TOMAS.efectos).filter((n) => new RegExp(`^${tipo}\\d$`).test(n)).map(cortar);
   return {
     choques: variantes('choque'), toques: variantes('toque'), vallas: variantes('valla'),
-    cristales: variantes('cristal'), petardeos: variantes('petardeo'), roce: cortar('roce'),
+    cuerpos: variantes('cuerpo'), crujidos: variantes('crujido'), cristales: variantes('cristal'), restos: variantes('resto'),
+    petardeos: variantes('petardeo'), roce: cortar('roce'),
   };
 }

@@ -53,7 +53,7 @@ export class Oponente {
   private lejos = false;
 
   constructor(modelos: Modelos, p: Piloto) {
-    this.coche = new ModeloCoche(modelos, p.coche, p.color);
+    this.coche = new ModeloCoche(modelos, p.coche, p.color, p.nombre.toUpperCase());
     this.flecha = crearFlecha(p.marca);
     this.nombre = crearNombre(p.nombre, p.marca);
     this.sombra.position.y = 0.019;

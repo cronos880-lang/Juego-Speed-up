@@ -2,66 +2,118 @@
  "efectos": {
   "choque0": {
    "desde": 0.15,
-   "dura": 0.83
+   "dura": 1.21
   },
   "choque1": {
-   "desde": 1.18,
-   "dura": 1.22
+   "desde": 1.56,
+   "dura": 1.13
   },
   "choque2": {
-   "desde": 2.6,
-   "dura": 1.82
+   "desde": 2.89,
+   "dura": 1.11
   },
   "choque3": {
-   "desde": 4.62,
-   "dura": 1.26
+   "desde": 4.2,
+   "dura": 1.11
+  },
+  "choque4": {
+   "desde": 5.51,
+   "dura": 1.06
   },
   "toque0": {
-   "desde": 6.08,
-   "dura": 0.78
+   "desde": 6.77,
+   "dura": 0.51
   },
   "toque1": {
-   "desde": 7.06,
-   "dura": 0.64
+   "desde": 7.48,
+   "dura": 0.41
   },
   "toque2": {
-   "desde": 7.9,
-   "dura": 0.79
+   "desde": 8.09,
+   "dura": 0.36
   },
   "toque3": {
-   "desde": 8.89,
-   "dura": 0.73
+   "desde": 8.65,
+   "dura": 0.46
+  },
+  "toque4": {
+   "desde": 9.31,
+   "dura": 0.41
   },
   "valla0": {
-   "desde": 9.82,
-   "dura": 0.96
+   "desde": 9.92,
+   "dura": 0.76
   },
   "valla1": {
-   "desde": 10.98,
-   "dura": 0.98
+   "desde": 10.88,
+   "dura": 0.76
   },
   "valla2": {
-   "desde": 12.16,
-   "dura": 1.17
+   "desde": 11.84,
+   "dura": 0.76
+  },
+  "valla3": {
+   "desde": 12.8,
+   "dura": 0.76
+  },
+  "cuerpo0": {
+   "desde": 13.76,
+   "dura": 0.41
+  },
+  "cuerpo1": {
+   "desde": 14.37,
+   "dura": 0.35
+  },
+  "cuerpo2": {
+   "desde": 14.92,
+   "dura": 0.46
+  },
+  "crujido0": {
+   "desde": 15.58,
+   "dura": 0.51
+  },
+  "crujido1": {
+   "desde": 16.29,
+   "dura": 0.51
+  },
+  "crujido2": {
+   "desde": 17.0,
+   "dura": 0.55
   },
   "cristal0": {
-   "desde": 13.53,
-   "dura": 3.3
+   "desde": 17.75,
+   "dura": 0.89
   },
   "cristal1": {
-   "desde": 17.03,
-   "dura": 1.6
+   "desde": 18.84,
+   "dura": 1.11
+  },
+  "cristal2": {
+   "desde": 20.15,
+   "dura": 0.76
+  },
+  "resto0": {
+   "desde": 21.11,
+   "dura": 1.11
+  },
+  "resto1": {
+   "desde": 22.42,
+   "dura": 1.01
+  },
+  "resto2": {
+   "desde": 23.63,
+   "dura": 0.73
   },
   "petardeo0": {
-   "desde": 18.83,
+   "desde": 24.56,
    "dura": 0.28
   },
   "petardeo1": {
-   "desde": 19.31,
+   "desde": 25.04,
    "dura": 0.32
   },
   "roce": {
-   "desde": 19.83,
+   "desde": 25.56,
    "dura": 3.3
   }
  },

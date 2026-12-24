@@ -222,6 +222,23 @@ export function renderizarEco(oido: 0 | 1) {
   return escalar(x, 1 / Math.sqrt(energia));
 }
 
+/**
+ * Eco de los golpes: lo que devuelven el suelo y las laderas, difuso, apagado y corto.
+ * Sin rebotes sueltos: repetido cada pocos milisegundos, un golpe seco suena a tubo de metal.
+ */
+export function renderizarEcoGolpe(oido: 0 | 1) {
+  const x = ruidoBlanco(Math.round(MUESTREO * 0.6), 311 + oido);
+  for (let i = 0; i < x.length; i++) {
+    const t = i / MUESTREO;
+    x[i]! *= limitar((t - 0.012) / 0.05, 0, 1) * Math.exp(-t * 11) * Math.min((0.6 - t) / 0.1, 1);
+  }
+  filtrar(x, bicuad('bajo', 1500, 0.6), false);
+  filtrar(x, bicuad('alto', 140), false);
+  let energia = 0;
+  for (const v of x) energia += v * v;
+  return escalar(x, 1 / Math.sqrt(energia));
+}
+
 // ------------------------------------------------------------ Bucles de ambiente
 
 /** Ruido rosado: base del viento, la rodadura y el chorro del nitro. */
@@ -298,19 +315,6 @@ function rematar(x: Float32Array, pico: number) {
   return nivelarPico(x, pico);
 }
 
-/** Golpe grave: la masa del coche parándose. */
-export function renderizarGolpeGrave() {
-  const x = vacio(0.55);
-  const ruido = filtrar(filtrar(ruidoBlanco(x.length, 111), bicuad('bajo', 240), false), bicuad('bajo', 420), false);
-  let fase = 0;
-  for (let i = 0; i < x.length; i++) {
-    const t = i / MUESTREO;
-    fase += (DOS_PI * (46 + 85 * Math.exp(-t * 32))) / MUESTREO;
-    x[i] = Math.tanh((Math.sin(fase) * Math.exp(-t * 11) + ruido[i]! * 3 * Math.exp(-t * 24)) * 1.7);
-  }
-  return rematar(filtrar(x, bicuad('bajo', 1500), false), 0.85);
-}
-
 /** Coche que pasa rozando: el tono cae al cruzarse, como en la realidad. */
 export function renderizarPasada(variante: number) {
   const x = vacio(0.8);
@@ -360,11 +364,11 @@ export interface BancoSonidos {
   ruido: Float32Array;
   tierra: Float32Array;
   chirrido: Float32Array;
-  grave: Float32Array;
   pasadas: Float32Array[];
   encendido: Float32Array;
   alivio: Float32Array;
   eco: [Float32Array, Float32Array];
+  ecoGolpe: [Float32Array, Float32Array];
 }
 
 /** Fabrica todo por trozos cortos: quien lo llama decide cuándo sigue, sin parar la imagen. */
@@ -375,13 +379,12 @@ export function* renderizarTodo(): PorPartes<BancoSonidos> {
   yield;
   const chirrido = yield* renderizarChirrido();
   yield;
-  const grave = renderizarGolpeGrave();
-  yield;
   const pasadas = [0, 1].map(renderizarPasada);
   yield;
   const encendido = renderizarEncendido();
   const alivio = renderizarAlivio();
   yield;
   const eco: [Float32Array, Float32Array] = [renderizarEco(0), renderizarEco(1)];
-  return { ruido, tierra, chirrido, grave, pasadas, encendido, alivio, eco };
+  const ecoGolpe: [Float32Array, Float32Array] = [renderizarEcoGolpe(0), renderizarEcoGolpe(1)];
+  return { ruido, tierra, chirrido, pasadas, encendido, alivio, eco, ecoGolpe };
 }

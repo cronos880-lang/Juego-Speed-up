@@ -1,11 +1,15 @@
 """Prepara los sonidos del juego (golpes y un archivo por motor) y su índice a partir de grabaciones reales CC0 de Freesound.
 
-Uso: python3 herramientas/preparar-sonido.py CARPETA_CON_LOS_MP3 [CARPETA_DE_SALIDA]
+Uso: python3 herramientas/preparar-sonido.py CARPETA_CON_LOS_MP3 [CARPETA_DE_SALIDA] [--solo-efectos]
 La carpeta contiene las grabaciones con su número como nombre (457560.mp3…); la lista está en docs/CREDITOS.md.
+Con --solo-efectos se rehacen los golpes y no se tocan los motores ni sus datos en sonidos.json.
 Necesita ffmpeg, numpy y scipy.
 
 Motor: se sigue el tono de una aceleración real, se cortan ciclos completos cerca de cada régimen y se
 encadenan en desorden, para que el bucle no se note. Todos los bucles empiezan en la misma fase.
+
+Golpes: capas de choques y golpes de coche reales (cuerpo grave, crujido de plástico y chapa, restos). Casi sin
+notas sostenidas y con caída rápida: eso es lo que separa un golpe de coche de un cacharro metálico.
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -13,8 +17,10 @@ import numpy as np
 import scipy.signal as S
 
 SR = 48000
-ORIGEN = Path(sys.argv[1])
-SALIDA = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent.parent / 'src/recursos'
+SOLO_EFECTOS = '--solo-efectos' in sys.argv
+rutas = [a for a in sys.argv[1:] if not a.startswith('--')]
+ORIGEN = Path(rutas[0])
+SALIDA = Path(rutas[1]) if len(rutas) > 1 else Path(__file__).parent.parent / 'src/recursos'
 azar = np.random.default_rng(7)
 
 
@@ -184,7 +190,7 @@ MOTORES = {
         # Otro coche de la misma toma, con más vueltas por el mismo tono.
         ('sin', '814880', 4.1, 5.75, 175, 335, ar4, 4, SIN, 24)]),
 }
-ral = cargar('857147', 6, 18)
+ral = None if SOLO_EFECTOS else cargar('857147', 6, 18)
 
 
 def hacer_motor(nombre):
@@ -215,24 +221,93 @@ def hacer_motor(nombre):
 
 
 # --- Golpes ------------------------------------------------------------------
-for i, (n, a, b, baja) in enumerate([('675911', 2.835, 3.66, .5), ('675911', 3.685, 4.9, .8), ('426021', 1.385, 3.2, .8), ('675907', 6.84, 8.1, .7)]):
-    anadir(f'choque{i}', pico(recorte(n, a, b, baja=baja, db=5)))
-for i, (n, a, b, baja) in enumerate([('674024', 9.42, 10.2, .4), ('674024', 8.37, 9.0, .35), ('674024', 4.52, 5.3, .4), ('675911', 7.02, 7.75, .5)]):
-    anadir(f'toque{i}', pico(recorte(n, a, b, baja=baja, db=4)))
-for i, (n, a, b, baja) in enumerate([('675907', 7.14, 8.1, .6), ('675913', 1.57, 2.55, .5), ('674024', .33, 1.5, .5)]):
-    anadir(f'valla{i}', pico(recorte(n, a, b, baja=baja, db=3)))
-for i, (n, a, b, baja) in enumerate([('336425', 0, 3.3, .5), ('758207', 0, 1.6, .4)]):
-    anadir(f'cristal{i}', pico(recorte(n, a, b, baja=baja, grave=250, agudo=8500)))
+def capa(n, a, dura, db=0, cuando=0, grave=40, agudo=14000, baja=.12, rapidez=1, cae=None, quita=()):
+    """Un trozo de grabación listo para apilar, con su parte más fuerte (50 ms) a nivel fijo más `db`.
+
+    `cuando`: segundos de retraso. `cae`: (desde, tau), se apaga antes que la grabación. `quita`: (Hz, dB, q) de cada nota que resuena."""
+    x = cargar(n, max(a - .003, 0), a + dura)
+    x = filtro(filtro(x, 'high', grave), 'low', agudo)
+    for f, d, q in quita: x = realce(x, f, q, d)
+    if rapidez != 1: x = np.interp(np.arange(0, len(x) - 1, rapidez), np.arange(len(x)), x)
+    if cae: x = x * np.exp(-np.clip(np.arange(len(x)) / SR - cae[0], 0, None) / cae[1])
+    x[:96] *= np.linspace(0, 1, 96); k = min(int(baja * SR), len(x)); x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+    fuerte = np.sqrt(np.convolve(x ** 2, np.ones(2400) / 2400).max())
+    return round(cuando * SR), x / fuerte * 10 ** (db / 20)
+
+
+def apilar(*capas):
+    y = np.zeros(max(r + len(x) for r, x in capas))
+    for r, x in capas: y[r:r + len(x)] += x
+    return pico(y)
+
+
+GOLPES = {
+    # Choques: un Peugeot 406 contra un Ford Ka (dentro y fuera), un alcance real a un Skoda, coches de rally, y chapa y plástico partiéndose.
+    # Las capas no entran a la vez: un coche tarda unas centésimas en arrugarse, y si todo suena junto parece un disparo.
+    'choque': [
+        [capa('346300', 3.637, 1.2, cae=(.3, .25)), capa('883453', 14.26, .55, -6, cuando=.02, grave=300, quita=[(3200, -8, .6)]), capa('346301', 3.76, 1, -11, cuando=.1, grave=250, cae=(.2, .3))],
+        [capa('346300', 3.637, .5, 1, agudo=500, rapidez=.95), capa('883453', 14.948, .53, cuando=.03, quita=[(3200, -8, .6)]), capa('395040', 1.34, 1, -11, cuando=.12)],
+        [capa('449062', .658, 1.1, grave=45, agudo=12000), capa('883453', 13.543, .6, -5, cuando=.05, grave=250, quita=[(3940, -10, 12), (3200, -8, .6)])],
+        [capa('385938', .165, .5), capa('883453', 12.914, .6, -2, cuando=.045, grave=150, quita=[(3200, -8, .6)]), capa('397685', 9.191, .4, -1, cuando=.01), capa('346299', 3.79, 1, -17, cuando=.1, grave=200, agudo=6000)],
+        [capa('385937', .141, .8, -2, cae=(.05, .09)), capa('883453', 14.26, .55, cuando=.035, grave=150, rapidez=1.05, quita=[(3200, -8, .6)]), capa('395040', 1.34, .9, -10, cuando=.15)],
+    ],
+    # Toques: puertas y capós golpeados, con el parachoques de plástico que cruje. Ojo con 396686: en muchos golpes el que pega gruñe.
+    'toque': [
+        [capa('385940', .14, .5), capa('396686', 11.959, .35, -4, agudo=1500), capa('883453', .54, .16, -10, grave=500, baja=.06)],
+        [capa('396686', 11.794, .16, -2, baja=.06), capa('385940', .14, .4, -2), capa('883453', 1.99, .3, -7, grave=400)],
+        [capa('385938', .165, .35, cae=(.05, .08)), capa('397685', 3.794, .35, -1), capa('883453', .54, .16, -10, cuando=.02, grave=500, baja=.06)],
+        [capa('396686', 17.206, .45, -2), capa('136535', .195, .4, -3), capa('883453', .54, .16, -6, grave=400, baja=.06)],
+        [capa('396686', 13.445, .4, -2), capa('340539', .1, .34, -2), capa('118515', .028, .3, -9, grave=500)],
+    ],
+    # Quitamiedos: chapa grande y hueca, grave y corta.
+    'valla': [
+        [capa('798843', 1.433, .75, cae=(.1, .13), quita=[(340, -8, 9)]), capa('385940', .14, .5, -3), capa('883453', 1.99, .3, -9, cuando=.01, grave=400)],
+        [capa('798843', 17.659, .75, cae=(.1, .13), quita=[(254, -8, 9), (340, -8, 9)]), capa('385938', .165, .4, -5, grave=200)],
+        [capa('798843', 22.28, .75, cae=(.1, .13), quita=[(637, -8, 9)]), capa('883453', 1.5, .45, -7, cuando=.02, grave=300)],
+        [capa('798843', 23.373, .75, cae=(.1, .13), quita=[(340, -8, 9)]), capa('385938', .165, .4, -3), capa('883453', .54, .16, -8, cuando=.02, grave=500, baja=.06)],
+    ],
+    # Lo que añade un golpe según su fuerza: masa, plástico y chapa que se parten, lunas, y trozos que caen.
+    'cuerpo': [[capa('397685', 9.191, .4, agudo=450)], [capa('340539', .1, .34, agudo=450)], [capa('9876', .01, .45, agudo=450)]],
+    'crujido': [
+        [capa('883453', 12.914, .5, grave=300, quita=[(3200, -8, .6)])],
+        [capa('883453', 2.316, .5, grave=300, quita=[(3200, -8, .6)]), capa('883453', 9.77, .4, -3, cuando=.05, grave=300, quita=[(3200, -8, .6)])],
+        [capa('385938', .165, .4, grave=180), capa('395040', 1.34, .5, -5, cuando=.04, grave=180)],
+    ],
+    'cristal': [[capa('118515', .028, .88, grave=300)], [capa('806423', .03, 1.1, grave=300)], [capa('669718', 8.65, .75, grave=300, agudo=11000, quita=[(10280, -24, 10)]), capa('806423', .33, .7, -3, cuando=.03, grave=300)]],
+    'resto': [[capa('395040', 1.45, 1.1, grave=150)], [capa('395040', 4.1, 1, grave=150)], [capa('118515', .19, .72, grave=200)]],
+}
+# Cuánto se aprieta cada uno: acerca el pico al cuerpo del golpe para que llene sin pasar del tope.
+APRIETE = {'choque': 1.7, 'toque': 1.4, 'valla': 1.4, 'crujido': 1.4, 'cuerpo': 1.2}
+for tipo, tomas in GOLPES.items():
+    for i, capas in enumerate(tomas): anadir(f'{tipo}{i}', pico(np.tanh(apilar(*capas) * APRIETE.get(tipo, 1))))
 for i, (n, a, b) in enumerate([('385935', .19, .47), ('797835', .3, .62)]):
     anadir(f'petardeo{i}', pico(recorte(n, a, b, baja=.18, agudo=5500, db=5)))
-r = bucle_ruido(filtro(filtro(cargar('385939', .3, 4.0), 'high', 90), 'low', 5000, 1))
-anadir('roce', r / nivel(r), True)
+
+
+def trenzar(x, segundos, cruce=.07):
+    """Bucle de roce hecho con trozos cortos en desorden: sin ritmo ni notas que se repitan."""
+    suerte = np.random.default_rng(3)  # el azar de los motores no se toca
+    x = x / np.sqrt(filtro(x ** 2, 'low', 5).clip(np.mean(x ** 2) * .05))
+    L = round(segundos * SR / 480) * 480; y = np.zeros(L); c = int(cruce * SR); sube = np.sin(np.linspace(0, np.pi / 2, c)); p = 0; antes = -SR
+    while p < L:
+        n = int(suerte.uniform(.18, .4) * SR)
+        if L - p - n < .18 * SR: n = L - p
+        q = antes
+        while abs(q - antes) < .1 * SR: q = int(suerte.integers(0, len(x) - n - c))
+        g = x[q:q + n + c].copy(); g[:c] *= sube; g[-c:] *= sube[::-1]
+        y[np.arange(p, p + n + c) % L] += g; p += n; antes = q
+    z = np.tile(y, 3); y = y / np.sqrt(filtro(filtro(z, 'high', 250) ** 2, 'low', 4).clip(1e-3))[L:2 * L]
+    return y / nivel(y)
+
+
+# Roce: chapa pesada arrastrada, y encima lo más agudo de un coche de rally contra la valla (abajo ronca como una nota).
+anadir('roce', trenzar(filtro(filtro(cargar('452647', .95, 3.9), 'high', 70), 'low', 9000, 1), 3.3) + .5 * trenzar(filtro(cargar('385939', .3, 4), 'high', 700), 3.3), True)
 
 # --- Cada pista: chasquido de referencia, y cada bucle con sus vecinos para que el corte sea limpio -----
 G = int(.1 * SR)
 
 
-def escribir(archivo, clips):
+def escribir(archivo, clips, tasa='96k'):
     trozos = [np.zeros(SR // 10)]; trozos[0][SR // 20] = .9; pos = SR // 10; indice = {}
     for nombre, x, bucle, mas in clips:
         if bucle:
@@ -245,12 +320,15 @@ def escribir(archivo, clips):
         indice[nombre] = {'desde': round((pos + G - SR // 20) / SR, 5), 'dura': round(len(x) / SR, 5), **mas}
         trozos.append(y); pos += len(y)
     pista = np.concatenate(trozos).astype(np.float32)
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '96k', '-map_metadata', '-1', SALIDA / archivo], input=pista.tobytes(), check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', tasa, '-map_metadata', '-1', SALIDA / archivo], input=pista.tobytes(), check=True)
     print(f'{archivo}: {len(pista) / SR:.1f} s, {(SALIDA / archivo).stat().st_size // 1024} KB, {len(indice)} sonidos')
     return indice
 
 
 SALIDA.mkdir(parents=True, exist_ok=True)
+# Los golpes son casi ruido: con 96k el mp3 mete siseo en lo agudo y un soplo antes de cada uno.
+efectos = escribir('sonidos.mp3', clips, '128k')
+if SOLO_EFECTOS: todo = {**json.loads((SALIDA / 'sonidos.json').read_text()), 'efectos': efectos}
 # Los motores nuevos van al final: el azar es común y así los anteriores salen siempre iguales.
-todo = {'efectos': escribir('sonidos.mp3', clips), **{m: escribir(f'motor-{m}.mp3', hacer_motor(m)) for m in MOTORES}}
+else: todo = {'efectos': efectos, **{m: escribir(f'motor-{m}.mp3', hacer_motor(m)) for m in MOTORES}}
 (SALIDA / 'sonidos.json').write_text(json.dumps(todo, indent=1) + '\n')

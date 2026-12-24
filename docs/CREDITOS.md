@@ -85,16 +85,28 @@ De [Freesound](https://freesound.org), localizadas con su filtro de licencia [CC
 | [814880](https://freesound.org/s/814880/) | Motor «4 cilindros de rally» | — |
 | [181161](https://freesound.org/s/181161/) | Motor «Moto deportiva» | — |
 | [857147](https://freesound.org/s/857147/) | Ralentí | — |
-| [675911](https://freesound.org/s/675911/) | Choques y toques | craigsmith |
-| [675907](https://freesound.org/s/675907/) | Choques y valla | craigsmith |
-| [675913](https://freesound.org/s/675913/) | Valla | craigsmith |
-| [426021](https://freesound.org/s/426021/) | Choque | — |
-| [674024](https://freesound.org/s/674024/) | Toques y valla | mmmtoop |
-| [336425](https://freesound.org/s/336425/) | Cristales | — |
-| [758207](https://freesound.org/s/758207/) | Cristales | — |
-| [385935](https://freesound.org/s/385935/) | Petardeo del escape | — |
-| [797835](https://freesound.org/s/797835/) | Petardeo del escape | — |
-| [385939](https://freesound.org/s/385939/) | Roce con la valla | — |
+| [346300](https://freesound.org/s/346300/) | Choques: un Peugeot 406 contra un Ford Ka, grabado dentro | PauliusI |
+| [346299](https://freesound.org/s/346299/) | Choques: el mismo golpe, desde fuera | PauliusI |
+| [346301](https://freesound.org/s/346301/) | Choques: el mismo golpe, desde fuera | PauliusI |
+| [449062](https://freesound.org/s/449062/) | Choque: alcance real, grabado dentro del coche | softwalls |
+| [883453](https://freesound.org/s/883453/) | Plástico y chapa que se parten: un ordenador y un armario metálico destrozados | IENBA |
+| [385937](https://freesound.org/s/385937/) | Choque: coche de rally | Pól |
+| [385938](https://freesound.org/s/385938/) | Choque, toque, valla y crujidos: coche de rally | Pól |
+| [385940](https://freesound.org/s/385940/) | Toques y valla: coche de rally | Pól |
+| [396686](https://freesound.org/s/396686/) | Toques: golpes a un capó | dbspin |
+| [397685](https://freesound.org/s/397685/) | Peso del golpe: maletero | Kinoton |
+| [136535](https://freesound.org/s/136535/) | Toque: maletero | jmdh |
+| [340539](https://freesound.org/s/340539/) | Toque y peso del golpe: puerta | mickyman5000 |
+| [9876](https://freesound.org/s/9876/) | Peso del golpe: puerta | Heigh-hoo |
+| [798843](https://freesound.org/s/798843/) | Valla: golpes a la carrocería de un coche vacío | harrisonlace |
+| [118515](https://freesound.org/s/118515/) | Cristales y restos: parabrisas | thefsoundman |
+| [806423](https://freesound.org/s/806423/) | Cristales: luna que se raja | Sanderboah |
+| [669718](https://freesound.org/s/669718/) | Cristales: ventanilla de coche | vestibule-door |
+| [395040](https://freesound.org/s/395040/) | Choques, crujidos y restos: carenado contra el asfalto | AslakHostaker |
+| [452647](https://freesound.org/s/452647/) | Roce con la valla: bidón metálico arrastrado por hormigón | kyles |
+| [385939](https://freesound.org/s/385939/) | Roce con la valla: coche de rally | Pól |
+| [385935](https://freesound.org/s/385935/) | Petardeo del escape | Pól |
+| [797835](https://freesound.org/s/797835/) | Petardeo del escape | modusmogulus |
 
 ## Hecho en este proyecto
 

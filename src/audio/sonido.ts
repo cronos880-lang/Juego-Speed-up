@@ -70,6 +70,8 @@ class Mesa {
   readonly juego: GainNode;
   readonly avisos: GainNode;
   readonly sueltos: GainNode;
+  /** Los golpes no pasan por el tono de cámara lenta: se oyen enteros mientras lo demás se apaga. */
+  readonly golpes: GainNode;
   /** Se oye aunque el juego esté en pausa: muestras del menú. */
   readonly muestras: GainNode;
   readonly motor: GainNode;
@@ -98,6 +100,7 @@ class Mesa {
     this.avisos = this.ganancia(0.5, limitador);
     this.muestras = this.ganancia(0.62, limitador);
     this.sueltos = this.ganancia(1, this.juego);
+    this.golpes = this.ganancia(1, pausa);
     this.motor = this.ganancia(0.62);
     this.eco = this.ganancia(1);
     this.volumen = new Mando(salida.gain, ctx);
@@ -124,12 +127,12 @@ class Mesa {
     return b;
   }
 
-  /** Conecta el eco cuando ya está fabricado. */
-  montarEco(oidos: readonly Float32Array[]) {
+  /** Conecta un eco cuando ya está fabricado. */
+  montarEco(oidos: readonly Float32Array[], entrada: AudioNode, destino: AudioNode) {
     // Aquí la frecuencia tiene que ser la de la tarjeta; medio tono de diferencia en un eco no se nota.
     const b = this.ctx.createBuffer(2, oidos[0]!.length, this.ctx.sampleRate);
     oidos.forEach((d, i) => b.getChannelData(i).set(d));
-    this.eco.connect(new ConvolverNode(this.ctx, { buffer: b, disableNormalization: true })).connect(this.juego);
+    entrada.connect(new ConvolverNode(this.ctx, { buffer: b, disableNormalization: true })).connect(destino);
   }
 
   bucle(bufer: AudioBuffer, destino: AudioNode, desde = 0, cuando = 0) {
@@ -279,9 +282,11 @@ class Instrumentos {
   readonly choques: AudioBuffer[];
   readonly toques: AudioBuffer[];
   readonly vallas: AudioBuffer[];
+  readonly cuerpos: AudioBuffer[];
+  readonly crujidos: AudioBuffer[];
   readonly cristales: AudioBuffer[];
+  readonly restos: AudioBuffer[];
   readonly pasadas: AudioBuffer[];
-  readonly grave: AudioBuffer;
   readonly encendido: AudioBuffer;
   readonly alivio: AudioBuffer;
 
@@ -290,6 +295,7 @@ class Instrumentos {
   private readonly brillo: Mando;
   /** Cuánto motor rebota en el entorno: mucho en un túnel. */
   private readonly rebote: Mando;
+  private readonly reboteGolpes: Mando;
   private readonly cuerpo: Mando;
   private readonly temblor: Mando;
   private readonly viento: Mando;
@@ -317,6 +323,10 @@ class Instrumentos {
     const rebote = mesa.ganancia(0.3, mesa.eco);
     brillo.connect(rebote);
     this.rebote = mando(rebote.gain, 0.12);
+    // En campo abierto un golpe apenas vuelve; dentro de un túnel, retumba.
+    const reboteGolpes = mesa.ganancia(0, mesa.eco);
+    mesa.golpes.connect(reboteGolpes);
+    this.reboteGolpes = mando(reboteGolpes.gain, 0.12);
     const corte = mesa.ganancia(1, brillo);
     // Corte de encendido en la zona roja: el nivel tiembla a golpes, sin cortes secos.
     const temblor = mesa.ganancia(1, corte);
@@ -370,12 +380,17 @@ class Instrumentos {
     this.choques = g.choques;
     this.toques = g.toques;
     this.vallas = g.vallas;
+    this.cuerpos = g.cuerpos;
+    this.crujidos = g.crujidos;
     this.cristales = g.cristales;
+    this.restos = g.restos;
     this.pasadas = b.pasadas.map((d) => mesa.bufer(d));
-    this.grave = mesa.bufer(b.grave);
     this.encendido = mesa.bufer(b.encendido);
     this.alivio = mesa.bufer(b.alivio);
-    mesa.montarEco(b.eco);
+    mesa.montarEco(b.eco, mesa.eco, mesa.juego);
+    const campo = mesa.ganancia(0.1);
+    mesa.golpes.connect(campo);
+    mesa.montarEco(b.ecoGolpe, campo, mesa.juego);
   }
 
   /** Cambia de motor sin cortes: el anterior se apaga mientras entra el nuevo. */
@@ -397,6 +412,7 @@ class Instrumentos {
     this.brillo.fijar(e.camaraDentro ? 2600 : mezclar(6500, 12000, carga));
     this.cuerpo.fijar(e.camaraDentro ? 4 : 0);
     this.rebote.fijar(0.3 + e.tunel * 1.1);
+    this.reboteGolpes.fijar(e.tunel * 0.5);
     // En el corte tiembla con fuerza al llegar; si se queda ahí, casi deja de notarse para no cansar.
     this.enCorte = rpm > 7600 && carga > 0.5 ? this.enCorte + e.dt : 0;
     this.temblor.fijar(this.enCorte > 0 ? (this.enCorte < 0.9 ? 0.24 : 0.06) : 0);
@@ -416,7 +432,7 @@ class Instrumentos {
     this.chirrido.fijar(e.enTierra ? 0 : patina ** 0.8 * 0.62);
     this.tonoChirrido.fijar(0.86 + 0.16 * patina + limitar(v / 89, 0, 1) * 0.14);
     this.roce.fijar(limitar(e.rozando, 0, 1) * limitar(0.25 + v / 45, 0, 1) * 0.8);
-    this.tonoRoce.fijar(limitar(0.72 + v * 0.006, 0.7, 1.25));
+    this.tonoRoce.fijar(limitar(0.86 + v * 0.004, 0.86, 1.14));
 
     this.chorro.fijar(e.nitro ? 0.85 : 0, e.nitro ? 0.09 : 0.07);
     this.tonoChorro.fijar(e.nitro ? 1900 : 600);
@@ -629,26 +645,31 @@ export class Sonido {
   golpe(tipo: Golpe, fuerza: number, lado: number) {
     const i = this.instrumentos;
     if (!i || !this.libre(tipo, tipo === 'choque' ? 0.25 : 0.11)) return;
-    const f = limitar(Math.abs(fuerza) / 45, 0, 1.25) ** 0.65;
+    // Contra la valla solo cuenta la velocidad de lado, que siempre es menor: con la mitad ya es un golpe serio.
+    const f = limitar(Math.abs(fuerza) / (tipo === 'valla' ? 25 : 45), 0, 1.25) ** 0.65;
     const pan = limitar(lado, -1, 1) * 0.65;
-    const eco = 0.35;
     // El motor se aparta un instante: el golpe manda.
     i.corte.fijar(tipo === 'choque' ? 0.12 : mezclar(0.75, 0.4, limitar(f, 0, 1)), 0.012);
     this.finCorte = this.mesa!.ctx.currentTime + (tipo === 'choque' ? 0.6 : 0.16);
-    if (tipo === 'toque') {
-      this.soltar(this.elegir(i.toques), 0.45 + f, pan, azarEntre(0.92, 1.12), 0, eco);
-      this.soltar(i.grave, 0.15 + 0.5 * f, pan * 0.5, azarEntre(1, 1.2));
-    } else if (tipo === 'valla') {
-      this.soltar(this.elegir(i.vallas), 0.4 + 0.95 * f, pan, azarEntre(0.9, 1.08), 0, eco);
-      this.soltar(this.elegir(i.toques), 0.3 + 0.8 * f, pan * 0.6, azarEntre(0.8, 0.95), 0, eco);
-      this.soltar(i.grave, 0.12 + 0.45 * f, pan * 0.4, azarEntre(0.85, 1));
+    // Flojo es un golpe sordo; cuanto más fuerte, más grave pesa, más claro cruje y más cosas se rompen.
+    const claridad = mezclar(1700, 16000, limitar(tipo === 'choque' ? 0.3 + 0.7 * f : f, 0, 1) ** 2);
+    const rotura = limitar((f - 0.35) / 0.65, 0, 1.2);
+    const dar = (tomas: AudioBuffer[], nivel: number, donde: number, retraso = 0) => {
+      if (nivel > 0.02) this.soltar(this.elegir(tomas), nivel, donde, azarEntre(0.95, 1.06), retraso, 0, claridad);
+    };
+    if (tipo === 'choque') {
+      dar(i.choques, 0.5 + 0.65 * f, pan * 0.5);
+      dar(i.cuerpos, 0.1 + 0.65 * f, pan * 0.2);
+      dar(i.cristales, 0.05 + 0.4 * rotura, pan + azarEntre(-0.3, 0.3), azarEntre(0.03, 0.08));
+      dar(i.restos, 0.06 + 0.3 * rotura, azarEntre(-0.6, 0.6), azarEntre(0.2, 0.4));
+      // La chapa sigue arrugándose mientras el coche rebota.
+      dar(i.crujidos, 0.65 * (rotura - 0.4), pan * 0.3, azarEntre(0.08, 0.14));
+      dar(i.crujidos, 0.35 * (rotura - 0.6), -pan * 0.4, azarEntre(0.32, 0.5));
     } else {
-      this.soltar(this.elegir(i.choques), 1 + 0.8 * f, pan * 0.5, azarEntre(0.9, 1.04), 0, eco);
-      this.soltar(this.elegir(i.toques), 0.7 + 0.7 * f, pan * 0.3, azarEntre(0.7, 0.8), 0, eco);
-      this.soltar(i.grave, 0.45 + 0.6 * f, pan * 0.25, azarEntre(0.7, 0.82));
-      this.soltar(this.elegir(i.cristales), 0.12 + 0.4 * f, pan + azarEntre(-0.3, 0.3), azarEntre(0.9, 1.08), azarEntre(0.03, 0.08), eco);
-      // Segundo impacto: la chapa sigue arrugándose mientras el coche rebota.
-      if (f > 0.5) this.soltar(this.elegir(i.choques), 0.45 * f, -pan * 0.4, azarEntre(0.82, 0.95), azarEntre(0.28, 0.45), eco);
+      dar(tipo === 'toque' ? i.toques : i.vallas, 0.52 + 0.7 * f, pan);
+      dar(i.cuerpos, 0.15 + 0.4 * f, pan * 0.4);
+      dar(i.crujidos, 0.55 * rotura, pan * 0.8, azarEntre(0, 0.015));
+      dar(i.restos, 0.35 * (rotura - 0.5), pan + azarEntre(-0.3, 0.3), azarEntre(0.12, 0.25));
     }
   }
 
@@ -813,10 +834,12 @@ export class Sonido {
   }
 
   /** Lanza un sonido suelto y devuelve su posición entre los dos oídos por si hay que moverlo. */
-  private soltar(bufer: AudioBuffer, nivel: number, pan: number, rapidez: number, retraso = 0, eco = 0) {
+  private soltar(bufer: AudioBuffer, nivel: number, pan: number, rapidez: number, retraso = 0, eco = 0, claridad = 0) {
     const m = this.mesa;
     if (!m || this.sonando >= MAX_SUELTOS) return undefined;
-    const lado = m.lado(limitar(pan, -1, 1), m.sueltos);
+    // Con `claridad` (Hz) es un golpe: va por su propio camino y por encima de ese tono se apaga.
+    const tono = claridad ? m.filtro('lowpass', claridad, 0.5, m.golpes) : undefined;
+    const lado = m.lado(limitar(pan, -1, 1), tono ?? m.sueltos);
     const g = m.ganancia(nivel, lado);
     if (eco) g.connect(m.ganancia(eco, m.eco));
     const f = new AudioBufferSourceNode(m.ctx, { buffer: bufer, playbackRate: rapidez });
@@ -826,6 +849,7 @@ export class Sonido {
       this.sonando--;
       g.disconnect();
       lado.disconnect();
+      tono?.disconnect();
     };
     f.start(m.ctx.currentTime + retraso);
     return lado.pan;

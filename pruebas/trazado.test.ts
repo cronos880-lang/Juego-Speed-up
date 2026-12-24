@@ -201,7 +201,7 @@ describe('conducir en curva', () => {
   it('entrar algo pasado se salva levantando el pie: el coche se cruza y chirría, pero no se estrella', () => {
     const limite = Math.sqrt(COCHE.agarreGiro / Math.max(...Array.from({ length: 170 }, (_, i) => COSTA.empuje(4020 + i))));
     const entrar = (veces: number, gas: number) => teclear(4035, 4185, limite * veces, (c) => ({ gas: c.v > limite * 0.97 ? gas : 0.6 }));
-    const salvado = entrar(1.2, 0);
+    const salvado = entrar(1.3, 0);
     expect(salvado.vallas).toBe(0);
     expect(salvado.angulo).toBeGreaterThan(0.1);
     expect(salvado.chirrido).toBeGreaterThan(0.4);
@@ -264,6 +264,103 @@ describe('conducir en curva', () => {
       }
       expect(entrar(s, 69, { gas: 1 }).maximo, `${s} a fondo`).toBeGreaterThan(0.3);
     }
+  });
+
+  it('un poco pasado y con el volante a tope no se va abriendo sin derrapar', () => {
+    for (const gas of [0, 0.5, 1]) for (const v of [36, 38, 40, 42, 45]) {
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, 4045, 1.8, v, 0.01, { gas: 1 });
+      let [giro, abierto] = [0, 0];
+      while (c.s < 4150) {
+        giro = giroProgresivo(giro, c.x > 4 ? 0 : 1, DT);
+        p.tiempo = 60;
+        p.avanzar({ ...ENTRADA_NULA, gas, giro }, DT);
+        abierto = Math.max(abierto, -c.x);
+      }
+      p.liberar();
+      expect(abierto, `${v} con gas ${gas}`).toBeLessThan(3);
+    }
+  });
+
+  it('pasado, el coche no se frena de lado mucho más que con el freno, y el derrape no se corta y vuelve a empezar', () => {
+    for (const s of [2330, 4048, 4492, 4848]) for (const v of [69, 55]) for (const pedales of [{}, { gas: 1 }, { gas: 1, frenoMano: true }, { freno: 1 }]) {
+      const lado = Math.sign(COSTA.empuje(s + 45));
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, s - 5, 1.8, v, 0.01, { gas: 1 });
+      let [giro, frenazo, cortes, antes] = [0, 0, 0, false];
+      const vs: number[] = [];
+      while (c.s < s + 70 && c.v > 16 && Math.abs(c.x) < CARRETERA.arcen - 1) {
+        giro = giroProgresivo(giro, c.x * lado > 4 ? 0 : lado, DT);
+        p.tiempo = 60;
+        p.avanzar({ ...ENTRADA_NULA, ...pedales, giro }, DT);
+        vs.push(c.v);
+        if (vs.length > 9) frenazo = Math.max(frenazo, (vs.at(-10)! - vs.at(-1)!) / (9 * DT));
+        if (antes && !c.derrapando) cortes++;
+        antes = c.derrapando;
+      }
+      p.liberar();
+      const caso = `${s} a ${v} ${JSON.stringify(pedales)}`;
+      expect(frenazo, caso).toBeLessThan(COCHE.frenada * 1.4);
+      expect(cortes, caso).toBeLessThan(2);
+    }
+  });
+
+  it('salvar una curva con un toque de freno de mano no deja el coche derrapando al acabarla', () => {
+    for (const s of [2330, 4048, 4492, 4848]) for (const v of [48, 56]) {
+      const lado = Math.sign(COSTA.empuje(s + 45));
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, s, 1.8, v, 0.01, { gas: 1 });
+      let [giro, t, derrapo, sobra] = [0, 0, false, 0];
+      while (t < 5) {
+        giro = giroProgresivo(giro, c.x * lado > 3 ? lado * 0.3 : lado, DT);
+        p.tiempo = 60;
+        p.avanzar({ ...ENTRADA_NULA, gas: 1, giro, frenoMano: t > 0.2 && t < 0.55 }, DT);
+        t += DT;
+        derrapo ||= c.derrapando;
+        // La curva ya pide menos de lo que dan las ruedas.
+        if (c.derrapando && t > 0.55 && Math.abs(COSTA.empuje(c.s)) * c.v * c.v < COCHE.agarreGiro * 0.7) sobra += DT;
+      }
+      p.liberar();
+      expect(derrapo, `${s} a ${v}`).toBe(true);
+      expect(sobra, `${s} a ${v}`).toBeLessThan(0.2);
+    }
+  });
+
+  it('pasado y en la tierra, el suelo y el derrape no se suman hasta parar el coche de golpe', () => {
+    for (const s of [2330, 4048, 4492, 4848]) for (const v of [52, 56, 60]) {
+      const lado = Math.sign(COSTA.empuje(s + 45));
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, s + 10, 5.4, v, 0.01, { gas: 1 });
+      let [giro, t, frenazo] = [0, 0, 0];
+      const vs: number[] = [];
+      while (t < 4 && Math.abs(c.x) < 9) {
+        giro = giroProgresivo(giro, t < 0.3 || (c.x - 5.4) * lado > 2.2 ? 0 : lado, DT);
+        p.tiempo = 60;
+        p.avanzar({ ...ENTRADA_NULA, gas: 1, giro }, DT);
+        t += DT;
+        vs.push(c.v);
+        if (vs.length > 12) frenazo = Math.max(frenazo, (vs.at(-13)! - vs.at(-1)!) / (12 * DT));
+      }
+      p.liberar();
+      expect(frenazo, `${s} a ${v}`).toBeLessThan(30);
+    }
+  });
+
+  it('con un gatillo a medias, un poco más de gas no cambia la curva de golpe', () => {
+    const abierto = (gas: number) => {
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, 4045, 1.8, 69, 0.01, { gas: 1 });
+      let [giro, lejos] = [0, 0];
+      while (c.s < 4150) {
+        giro = giroProgresivo(giro, c.x > 4 ? 0 : 1, DT);
+        p.tiempo = 60;
+        p.avanzar({ ...ENTRADA_NULA, gas, giro }, DT);
+        lejos = Math.max(lejos, -c.x);
+      }
+      p.liberar();
+      return lejos;
+    };
+    for (const g of [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) expect(Math.abs(abierto(g + 0.05) - abierto(g)), `gas ${g}`).toBeLessThan(0.8);
   });
 
   it.each([1, 2, 3])('el rival termina la carrera con curvas sin destrozarse contra la valla (%i)', (semilla) => {

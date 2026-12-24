@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   gananciasBanco, medirPico, medirRms, renderizarTodo, RPM_MAX, RPM_MIN,
@@ -17,7 +18,7 @@ const tardanza = performance.now() - inicio;
 const banco = paso.value;
 const bucles: [string, Float32Array][] = [['ruido', banco.ruido], ['tierra', banco.tierra], ['chirrido', banco.chirrido]];
 const sueltos: [string, Float32Array][] = [
-  ['grave', banco.grave], ...banco.pasadas.map((d): [string, Float32Array] => ['pasada', d]), ['encendido', banco.encendido], ['alivio', banco.alivio],
+  ...banco.pasadas.map((d): [string, Float32Array] => ['pasada', d]), ['encendido', banco.encendido], ['alivio', banco.alivio],
 ];
 
 describe('síntesis', () => {
@@ -49,6 +50,16 @@ describe('síntesis', () => {
     }
   });
 
+  it('el eco de los golpes es difuso: sin rebotes sueltos, que suenan a tubo', () => {
+    // Parte de la energía que cae en el milisegundo más fuerte.
+    const rebote = (x: Float32Array) => {
+      let mayor = 0;
+      for (let i = 0; i + 48 <= x.length; i += 12) mayor = Math.max(mayor, x.subarray(i, i + 48).reduce((s, v) => s + v * v, 0));
+      return mayor / x.reduce((s, v) => s + v * v, 0);
+    };
+    for (const x of banco.ecoGolpe) expect(rebote(x)).toBeLessThan(0.08);
+  });
+
   it('se fabrica deprisa, por trozos cortos y con poca memoria', () => {
     // Límites holgados: en los ordenadores de pruebas compartidos el tiempo varía mucho.
     expect(tardanza).toBeLessThan(3000);
@@ -69,13 +80,29 @@ describe('grabaciones', () => {
       rpm.slice(2).forEach((v, i) => expect(v / rpm[i + 1]!, m).toBeLessThan(1.75));
       expect(RPM_MAX / rpm.at(-1)!, m).toBeLessThan(carga === 'con' ? 1.1 : 1.8);
     }
-    for (const tipo of ['choque', 'toque', 'valla']) expect(Object.keys(TOMAS.efectos).filter((n) => n.startsWith(tipo)).length).toBeGreaterThanOrEqual(3);
+    const minimos = { choque: 4, toque: 4, valla: 3, cuerpo: 3, crujido: 3, cristal: 2, resto: 3, petardeo: 2 };
+    for (const [tipo, n] of Object.entries(minimos)) expect(Object.keys(TOMAS.efectos).filter((x) => x.startsWith(tipo)).length, tipo).toBeGreaterThanOrEqual(n);
+  });
+
+  it('un golpe es corto: solo el choque pasa del segundo', () => {
+    for (const [nombre, t] of Object.entries(TOMAS.efectos)) {
+      if (/^(toque|valla|cuerpo|crujido)/.test(nombre)) expect(t.dura, nombre).toBeLessThan(0.8);
+      if (/^(choque|cristal|resto)/.test(nombre)) expect(t.dura, nombre).toBeLessThan(1.3);
+    }
+  });
+
+  it('cada grabación usada está en los créditos, y no sobra ninguna', () => {
+    const leer = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
+    const numeros = (texto: string, forma: RegExp) => [...new Set([...texto.matchAll(forma)].map((x) => x[1]!))].sort();
+    const usadas = numeros(leer('herramientas/preparar-sonido.py'), /'(\d{4,6})'/g);
+    expect(usadas.length).toBeGreaterThan(20);
+    expect(numeros(leer('docs/CREDITOS.md'), /freesound\.org\/s\/(\d+)/g)).toEqual(usadas);
   });
 
   it('las tomas no se pisan y se cortan en puntos exactos con cualquier tarjeta', () => {
     for (const pista of Object.values(TOMAS)) Object.values(pista).sort((a, b) => a.desde - b.desde).forEach((t, i, l) => {
       if (i) expect(t.desde).toBeGreaterThan(l[i - 1]!.desde + l[i - 1]!.dura + 0.1);
-      for (const muestreo of [44100, 48000]) expect((t.dura * muestreo) % 1).toBeCloseTo(0, 6);
+      for (const muestreo of [44100, 48000]) expect(t.dura * muestreo).toBeCloseTo(Math.round(t.dura * muestreo), 6);
     });
   });
 

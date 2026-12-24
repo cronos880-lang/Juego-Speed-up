@@ -4,6 +4,7 @@ import { lienzo } from '../nucleo/geometria';
 import { crearAzar, modulo } from '../nucleo/util';
 import { LAMPARAS, recto } from '../trazado/doblar';
 import { COSTA } from '../trazado/trazado';
+import { actualizarCieloReflejado, cieloFoto } from './cielo-reflejado';
 import { pesos, type Zona } from './zonas';
 
 /**
@@ -43,6 +44,9 @@ const u = {
   altoIzquierda: uniform(0),
   recorrido: uniform(0),
   tunel: uniform(new THREE.Vector2(9999, 9999)),
+  /** Cuánto cielo se ve: 0 dentro de un túnel. Y cuánto disco del sol. */
+  abierto: uniform(1),
+  disco: uniform(1),
 };
 export const GRAVA = u.grava;
 /** El recorrido vuelve a cero aquí: es múltiplo de la separación entre farolas y del dibujo de las sombras. */
@@ -65,7 +69,11 @@ export function actualizarEntorno(s: number) {
   if (dentro > 0.5) { u.lampara.value.set(3.6, 7.6, LAMPARAS, 0); u.fase.value = modulo(s - t![0] - LAMPARAS / 2, LAMPARAS); }
   else { u.lampara.value.set(10.3, 8.9, 60, 30); u.fase.value = modulo(s, 60); }
   u.recorrido.value = modulo(s, VUELTA);
-  const r = COSTA.rumbo(s) + 0.157;
+  const rumbo = COSTA.rumbo(s);
+  actualizarCieloReflejado(p, rumbo);
+  u.abierto.value = 1 - dentro;
+  u.disco.value = (p.costa + p.bosque * 0.7) * (1 - dentro);
+  const r = rumbo + 0.157;
   u.sol.value.set(-Math.sin(r), 0.16, -Math.cos(r)).normalize();
 }
 
@@ -105,9 +113,8 @@ export const luzReflejada = (r: V3, p: V3, borroso: number): V3 => Fn(() => {
   const lado = d.x.sign().toVar();
   const haciaSol = d.dot(u.sol).toVar();
   const cielo = mix(mix(u.detras, u.frente, smoothstep(-0.5, 1, haciaSol)), u.cenit, smoothstep(0, 0.75, d.y)).toVar();
-  // Bancos de nubes alargados: sin ellos el cielo reflejado sería un color liso y la chapa parecería de plástico.
-  const nubes = d.x.mul(5).add(d.y.mul(17)).add(d.z.mul(2.2)).sin().mul(0.5).add(d.x.mul(-9).add(d.y.mul(31)).sin().mul(0.3));
-  cielo.mulAssign(nubes.mul(borroso > 0.4 ? 0.12 : 0.36).add(0.95));
+  // Las nubes de la foto: sin ellas el cielo reflejado sería un color liso y la chapa parecería de plástico.
+  cielo.assign(mix(cielo, cieloFoto(d, borroso * 7), u.abierto));
   cielo.addAssign(u.frente.mul(haciaSol.max(0).pow(borroso > 0.4 ? 5 : 14)).mul(0.8));
   // Se sigue el rayo hasta el plano de las fachadas o de la primera fila de árboles.
   const t = lado.mul(17).sub(p.x).div(d.x.abs().max(0.03).mul(lado)).toVar();
@@ -117,14 +124,31 @@ export const luzReflejada = (r: V3, p: V3, borroso: number): V3 => Fn(() => {
   const perfil = s.mul(w * 34).add(lado).sin().mul(0.5).add(s.mul(w * 83).sin().mul(0.3)).add(s.mul(w * 191).sin().mul(0.2)).mul(u.varia).add(1).mul(mix(u.altoIzquierda, u.alto, lado.step(0).oneMinus()));
   const suave = t.mul(0.04 + borroso * 0.25).add(0.3);
   const tapa = smoothstep(perfil.add(suave), perfil.sub(suave), y).mul(t.div(-150).exp()).toVar();
-  const hueco = smoothstep(0.15, 0.4, s.mul(w * 137).sin().abs());
-  const tienda = smoothstep(4.6, 3.4, y).mul(smoothstep(0.2, 0.9, y)).mul(hueco).mul(u.tiendas);
+  const hueco = borroso > 0.4 ? float(0.6) : smoothstep(0.1, 0.6, s.mul(w * 137).sin().abs());
+  const tienda = smoothstep(5, 2.8, y).mul(smoothstep(-0.2, 1.4, y)).mul(hueco).mul(u.tiendas);
   const muro = u.pared.add(vec3(1, 0.62, 0.3).mul(tienda)).add(vec3(0.9, 0.75, 0.5).mul(u.tiendas).mul(0.09));
   cielo.assign(mix(cielo, muro, tapa));
   cielo.addAssign(lamparas(d, p, borroso));
   const suelo = smoothstep(-0.03 - borroso * 0.3, 0.015 + borroso * 0.12, d.y);
   return mix(u.suelo, cielo, suelo);
 })();
+
+/** El sol visto en un espejo casi perfecto: un punto mucho más vivo que el resto, con su aureola. */
+export const destelloSol = (r: V3): V3 => {
+  const k = r.dot(u.sol).max(0).toVar();
+  return u.frente.mul(k.pow(900).mul(9).add(k.pow(90).mul(0.9))).mul(u.disco);
+};
+
+/** Luz que llega de todo el medio mundo al que mira `n`: el cielo de ese lado por arriba, y el suelo por abajo. */
+export const luzAmbiente = (n: V3): V3 => {
+  const cielo = cieloBorroso(n, 5);
+  // En la calle, los escaparates iluminan los costados.
+  const calle = vec3(1, 0.72, 0.45).mul(u.tiendas).mul(n.x.abs().mul(0.13).add(0.03));
+  return mix(u.suelo.mul(1.6).add(cielo.mul(0.12)), cielo, smoothstep(-0.75, 0.75, n.y)).add(calle);
+};
+
+/** El cielo desenfocado, o el techo si se va por un túnel. */
+export const cieloBorroso = (d: V3, nivel: number): V3 => mix(u.cenit.add(u.frente).mul(0.6), cieloFoto(d, nivel), u.abierto);
 
 /** Lo que devuelve el asfalto mirado de refilón: el horizonte y, si está mojado, las farolas en largas estelas. */
 export const lustreSuelo = (d: V3, mojado: F): V3 => Fn(() => {

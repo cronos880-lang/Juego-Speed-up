@@ -76,10 +76,22 @@ export const DERRAPE = {
   frenadaCruzado: 0.75,
   /** Frenando, las ruedas de delante muerden: cuánto más gira y con qué rapidez le sigue el coche. Al dar gas queda una parte. */
   agarre: [1.6, 2.15], seguimiento: [3.5, 10], mordidaConGas: 0.55,
-  /** Pasado de velocidad en una curva, girar suelta la zaga a partir de este patinazo. A fondo, las ruedas muerden poco y no empujan. */
-  sueltaPasado: 0.4, mordidaPasado: 0.25, empujePasado: 0,
-  /** Lo que frenan entonces las ruedas de lado (m/s²): con gas, sin él y con freno de mano. Muy pasado, hasta `topePasado` veces más. */
-  rocePasado: [12, 22, 26], topePasado: 3,
+  /**
+   * Pasado de velocidad en una curva, girar suelta la zaga a partir de este patinazo. A fondo, el motor no empuja y las
+   * ruedas de delante apenas muerden: de aquí a aquí, según lo pasado que va.
+   */
+  sueltaPasado: 0.12, mordidaPasado: [0.1, 0.2], empujePasado: 0,
+  /**
+   * Lo que frenan entonces las ruedas de lado (m/s²), y lo que añaden si ya se pisa el freno: nunca es mucho más que
+   * frenar a fondo. Llega entero con este exceso y este ángulo.
+   */
+  rocePasado: 22, roceFrenando: 7, excesoCompleto: 0.25, anguloCompleto: 0.32,
+  /** Lo más que puede perder el coche en un derrape así, sumando arcén o tierra (m/s²). */
+  frenadaTotal: 28,
+  /** Cuánto muerden de más las ruedas de delante cuanto más pasado, en partes de su agarre. */
+  agarrePasado: 1,
+  /** Cuánto se cruza justo en el límite y muy pasado: así se endereza solo al ir perdiendo velocidad. */
+  cruce: [0.5, 1.15], excesoCruce: 0.7,
   /** Segundos de contravolante para pasar el derrape al otro lado. */
   tiempoCambioLado: 0.3,
 } as const;

@@ -21,7 +21,7 @@
 - **Las reglas deciden qué es un choque; la física, cómo acaba.** Se mantienen los márgenes a favor del jugador: un roce lateral nunca es un choque. En un choque los coches salen despedidos con sus masas reales.
 - **El tráfico cercano tiene cuerpo físico.** Lo lleva su conductor hasta que recibe un golpe; después vuelve a su carril si no ha quedado averiado.
 - **Derrape:** se inicia con freno de mano y giro, y se mantiene con gas y giro. Contravolantear lo cierra; si se insiste con el freno de mano, cambia de lado. Solo da nitro con velocidad y ángulo.
-- **Motor y golpes con grabaciones reales** (0.2.1). El sonido calculado de la 0.2.0 resultaba retro y metálico. Ahora se cortan ciclos completos de aceleraciones reales a varias vueltas y se encadenan en desorden, todos en la misma fase. El derrape, que gustó, el viento, la tierra y el nitro siguen siendo calculados. Un eco corto de exterior da distancia.
+- **Motor y golpes con grabaciones reales** (0.2.1). El sonido calculado de la 0.2.0 resultaba retro y metálico. Ahora se cortan ciclos completos de aceleraciones reales a varias vueltas y se encadenan en desorden, todos en la misma fase. El derrape, que gustó, el viento, la tierra y el nitro siguen siendo calculados. Un eco corto de exterior da distancia. Los golpes se rehicieron en la 0.9.0: los primeros duraban demasiado, sonaban igual flojos que fuertes y el eco, hecho de rebotes sueltos, los volvía de tubo. Ahora son capas de choques, puertas y capós de coche reales, con plástico y chapa rotos de otros objetos, cortas y sin notas sostenidas, y la fuerza decide cuánto cruje, se rompe y cae; el eco de los golpes es difuso.
 - **Coches parecidos a modelos reales** (0.2.1), pedido por el propietario: el juego es para uso personal. Los modelos son de otros autores, con licencia CC BY 4.0, y se aligeran con los programas de `herramientas/`. Esa licencia cubre el modelo, no las marcas ni los emblemas de los fabricantes: si algún día el juego se difunde o se vende, habrá que sustituirlos.
 - **Tráfico en dos niveles de detalle:** cada vehículo usa la versión ligera a partir de 42 m.
 - **Tres motores para elegir en el menú** (0.3.0). El de la 0.2.1 no convencía. Cada uno sale de grabaciones distintas y se oye una muestra al elegirlo. Las vueltas y la fuerza varían un poco todo el tiempo, y a ritmo constante el motor se relaja, para que no suene a bucle. El rival lleva siempre otro motor, que se oye según su distancia y su lado.
@@ -86,7 +86,7 @@
 ## Costa, bosque y coches fotorrealistas (0.8)
 
 - **La costa sale de fotografías:** cielo, sierras, laderas, acantilado, matorral y cortezas. Las palmeras son modelos propios fotografiados, porque no hay ninguna libre en Poly Haven ni ambientCG.
-- **Los reflejos se calculan, no se leen** (`src/ambiente/entorno.ts`): cielo, horizonte, laderas o fachadas y cada farola en su sitio. Cuesta menos que el mapa de reflejos del motor y las luces recorren la chapa al avanzar. El brillo del sol está limitado: antes daba un destello blanco sobre el coche. Si cambia el cielo de un ambiente, hay que ajustar `AIRES`.
+- **Los reflejos se calculan, no se leen** (`src/ambiente/entorno.ts`): cielo, horizonte, laderas o fachadas y cada farola en su sitio. Cuesta menos que el mapa de reflejos del motor y las luces recorren la chapa al avanzar. El brillo del sol está limitado: antes daba un destello blanco sobre el coche. Si cambia el cielo de un ambiente, hay que ajustar `AIRES`. Desde la 0.9, el cielo reflejado sale de la propia fotografía.
 - **El asfalto pinta su propia luz:** charcos de farola, lámparas del túnel y sombras de árboles van en su material, sin láminas encima.
 - **Techo de copas** (`src/decorado/manto.ts`): donde no llegan los árboles sueltos se ve más bosque, no tierra pelada ni abetos flotando.
 - **Los rivales cercanos no se desenfocan** con la velocidad: se pasa a la etapa final dónde está cada uno.
@@ -103,3 +103,24 @@
 - **Pasado en una curva cerrada, el coche derrapa, 0.8.4.** La conducción no había cambiado desde la 0.7.1, pero a 250 km/h solo derrapaba y entraba si se frenaba: con gas, soltando gas o con freno de mano acababa en la valla en 7 u 8 de 8 curvas. Ahora girar suelta la zaga y las ruedas de lado frenan. Soltando gas o con freno de mano entra en 8 de 8; a fondo sin levantar se abre (4 de 8) y el puerto se hace más despacio que frenando. Frenar en curva, lo aprobado, da los mismos números. Los rivales no lo usan.
 - **Parones, 0.8.4.** El registro del portátil da el procesador al 16 y al 39 % durante los tirones: es el portátil el que se frena. El juego lo empeoraba: con el procesador frenado a propósito, la física pasaba de 0,6 a 46-66 ms por imagen por querer recuperar el tiempo perdido. Ahora recupera 0,05 s como mucho y, por debajo de 20 imágenes por segundo, va a cámara lenta.
 - **Modo fresco:** 30 imágenes por segundo a elección, la mitad de trabajo y de calor. La nitidez se ajusta entonces con el doble de tiempo por imagen.
+
+## Coches y golpes (0.9)
+
+- **Los coches parecían de plástico** porque no tenían sombra en juntas, tomas de aire ni pasos de rueda, y reflejaban un cielo liso. Ahora cada vértice lleva calculado cuánta luz le llega (`herramientas/deportivos/oclusion.mjs`) y la chapa refleja las nubes de verdad.
+- **Pintura por capas** (`src/vehiculo/acabados.ts`): color, escamas metálicas y barniz. La luz del cielo se calcula ahí y la del motor se apaga con `aoNode`; la del sol sigue siendo la del motor.
+- **El cielo reflejado** (`src/ambiente/cielo-reflejado.ts`) es la misma foto del fondo, doblada en un disco de 128 puntos: una sola imagen pequeña, sin costura, con copias borrosas para la luz ambiente. Solo se envía a la tarjeta al cambiar de paisaje.
+- **Pilotos y faros con forma:** cada vértice sabe en qué punto de su lámpara está (`herramientas/deportivos/luces.mjs`), y con eso se dibujan la guía de luz, el fondo y el filo.
+- **Llantas girando:** un disco con lo que tapan de media los radios de ese coche en cada anillo, medido por la misma herramienta en `src/datos/llantas.json`. A partir de 72 km/h los radios de verdad no se dibujan: cuatro órdenes menos por coche.
+- **Orden de las herramientas:** `preparar-deportivo.mjs`, `oclusion.mjs` y `luces.mjs`. Si se cambia un coche hay que pasar las tres.
+- **Los colores que cambian de un coche a otro van con `tinte`,** no con `tono`: así todos comparten programa en la tarjeta y la carga no crece.
+
+## Conducción afinada (0.9)
+
+- **Entrar pasado ya no es un frenazo invisible.** En la 0.8.4, sin tocar el freno, las ruedas de lado frenaban hasta 5,8 g; frenar a fondo son 2,4. Era lo «poco realista» que notó el propietario. Ahora el roce depende de lo cruzado y lo pasado que se va y queda en unos 2,2 g. Para no perder facilidad, las ruedas de delante muerden más cuanto más pasado.
+- **Sin zona muerta.** Entre 130 y 144 km/h, con medio gas y el volante a tope en una curva cerrada, el coche se abría hasta 7,6 m sin agarrar ni derrapar. Pasaba desde la 0.7.1 y era parte del «sale recto». La zaga se suelta ahora con menos exceso.
+- **El derrape no parpadea.** Si dos ruedas perdían apoyo un instante, se cortaba y volvía a empezar hasta ocho veces en una curva. Ese corte ayudaba, sin querer, a salir al dar gas; ahora es una regla: el derrape que viene de frenar o de entrar pasado acaba cuando el coche ya va a la velocidad de la curva, también si se toca el freno de mano para salvarla. Solo el que se busca con el freno de mano sin ir pasado sigue mientras haya gas y giro. Al principio bastaba cualquier toque de freno de mano para que siguiera, y al salir de la curva el coche cruzaba la carretera hasta la valla de enfrente.
+- **La frenada total tiene tope** (`frenadaTotal`): en el arcén y en la tierra el roce se sumaba al del suelo y volvía a parecer un frenazo.
+- **Gas a medias, sin escalones:** con gatillo o pedal, el coche pasa poco a poco de ir levantado a ir a fondo.
+- **A fondo se muerde poco a propósito** (`mordidaPasado`): con más mordida se choca menos, pero en el puerto dejaría de convenir frenar. Entrando muy tarde y muy rápido, levantar o tirar del freno de mano salva algo menos que en la 0.8.4: es el precio de quitar el frenazo.
+- **Lo que no cambia:** recta, curvas amplias, frenar en recta, freno de mano en recta y rivales. El piloto automático da los mismos números que en la 0.8.4.
+- **Descartado:** freno de aire al levantar el pie. Apenas ayudaba a entrar en curva y quitaba valor al nitro.

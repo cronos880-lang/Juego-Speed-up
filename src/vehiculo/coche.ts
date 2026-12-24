@@ -162,6 +162,8 @@ export class Coche {
   /** Si frenar girando suelta la zaga. Los rivales frenan antes y no lo usan. */
   derrapaFrenando = true;
   private zaga = 0;
+  /** Si el derrape se ha buscado con el freno de mano, y no para salvar una curva. */
+  private conMano = false;
   /** Cuánto pide la curva de más, en partes del agarre. */
   private exceso = 0;
   /** De 0 a 1: cuánto se mete en la curva un derrape hecho frenando. */
@@ -192,7 +194,8 @@ export class Coche {
 
     // Dirección: cuanto más rápido, menos gira.
     const normal = agarreA(r);
-    const agarre = this.derrapando ? Math.max(COCHE.agarreGiro * mezclar(...DERRAPE.agarre, this.mordida), normal * 1.25) : normal;
+    const pasado = this.derrapaFrenando ? DERRAPE.agarrePasado * this.mordida * limitar(this.exceso, 0, 1) : 0;
+    const agarre = this.derrapando ? Math.max(COCHE.agarreGiro * (mezclar(...DERRAPE.agarre, this.mordida) + pasado), normal * 1.25) : normal;
     const giroMax = Math.min(COCHE.giroMaximo, agarre / Math.max(r, 1)) * limitar(r / 7, 0, 1);
     let rumbo = this.rumbo + e.giro * giroMax * Math.sign(v) * dt;
     // Al soltar el volante, el coche se alinea solo con la carretera.
@@ -255,8 +258,13 @@ export class Coche {
     if (v > maxima) v = Math.max(maxima, v - (this.enTierra ? 26 : this.enArcen ? 14 : 7) * dt);
     if (this.derrapando) {
       v -= (e.frenoMano ? DERRAPE.frenoConMano : DERRAPE.frenoSinMano) * dt;
-      // Pasado, las ruedas de lado frenan mucho: es lo que mete el coche en la curva. Con el freno pisado ya frena él.
-      if (this.derrapaFrenando && e.freno === 0 && v > 0) v -= DERRAPE.rocePasado[e.frenoMano ? 2 : gas > 0 ? 0 : 1] * limitar(this.exceso / PATINAZO.recorrido, 0, DERRAPE.topePasado) * dt;
+      // Pasado, las ruedas de lado frenan según lo cruzadas que van: es lo que mete el coche en la curva.
+      if (this.derrapaFrenando && v > 0) {
+        const roce = mezclar(DERRAPE.rocePasado, DERRAPE.roceFrenando, e.freno);
+        const frena = roce * limitar(this.exceso / DERRAPE.excesoCompleto, 0, 1) * limitar(Math.abs(this.derrape) / DERRAPE.anguloCompleto, 0, 1);
+        // En el arcén y en la tierra ya frena el suelo: la suma tiene un tope, o el coche se pararía de golpe.
+        v -= Math.min(frena, Math.max(0, DERRAPE.frenadaTotal - (this.v - v) / dt)) * dt;
+      }
     }
     else if (e.frenoMano) v = acercar(v, 0, 9 * dt);
     v -= Math.sign(v) * PATINAZO.freno * this.patinazo * dt;
@@ -265,15 +273,18 @@ export class Coche {
 
   /**
    * El derrape empieza girando con el freno de mano, o frenando en plena curva. Se mantiene con cualquiera de los dos
-   * frenos, o solo con gas mientras se siga girando hacia el mismo lado. Contravolantear lo cierra; insistir, cambia de lado.
+   * frenos, o solo con gas (véase `conGas`) mientras se siga girando hacia el mismo lado. Contravolantear lo cierra; insistir, cambia de lado.
    */
   private decidirDerrape(e: Entrada, gas: number, dt: number) {
-    const puede = this.v > COCHE.velocidadMinimaDerrape && this.apoyo > 0.5 && this.aturdido === 0
+    // Un derrape para salvar una curva no se corta por un bote. Uno buscado con el freno de mano, sí.
+    const salvando = this.derrapando && this.derrapaFrenando && (!this.conMano || this.exceso > -0.1);
+    const puede = this.v > COCHE.velocidadMinimaDerrape && this.apoyo > (salvando ? 0.2 : 0.5) && this.aturdido === 0
       // Contra la valla no se puede seguir derrapando hacia ella: el coche se quedaría clavado.
       && !((this.derrapando ? this.ladoDerrape : e.giro) * this.x > 0 && this.juntoAValla());
     if (!this.derrapando) {
       this.derrapando = puede && ((e.frenoMano && Math.abs(e.giro) > 0.25) || this.sueltaZaga(e, dt) || this.vaPasado(e));
       if (this.derrapando) this.ladoDerrape = Math.sign(e.giro);
+      this.conMano = e.frenoMano && this.exceso <= 0;
       this.contravolante = 0;
     } else {
       const hacia = e.giro * this.ladoDerrape;
@@ -281,21 +292,25 @@ export class Coche {
       const frenando = this.derrapaFrenando && e.freno > 0.3 && this.v > DERRAPE.velocidadFrenando * 0.75 && hacia > 0.1;
       // Al levantar el pie en plena curva no se endereza de golpe.
       const levantado = this.derrapaFrenando && e.freno <= 0.3 && hacia > 0.15 && this.exceso > -0.1;
-      this.derrapando = puede && (e.frenoMano || frenando || levantado || (e.freno < 0.5 && gas > 0 && hacia > 0.15));
+      // Con gas sigue, si se buscó con el freno de mano. Si no, dura hasta que el coche ya va a la velocidad de la curva.
+      const conGas = e.freno < 0.5 && gas > 0 && hacia > 0.15 && (this.conMano || !this.derrapaFrenando || this.exceso > -0.1);
+      this.derrapando = puede && (e.frenoMano || frenando || levantado || conGas);
       this.contravolante = hacia < -0.7 ? this.contravolante + dt : 0;
       if (this.contravolante > DERRAPE.tiempoCambioLado) {
         this.ladoDerrape *= -1;
         this.contravolante = 0;
       }
     }
+    // Con un gatillo o un pedal a medias, el coche pasa poco a poco de ir levantado a ir a fondo.
+    const pisado = limitar((gas - 0.1) / 0.8, 0, 1);
     const cerrada = this.derrapaFrenando && this.exceso > 0;
     let muerde = 0;
     if (this.derrapando) {
       if (e.frenoMano) muerde = cerrada ? 1 : 0;
       else if (e.freno > 0.3) muerde = this.curvaPide(this.ladoDerrape) ? 1 : 0.3;
-      else if (cerrada && gas === 0) muerde = 1;
       // A fondo desde el principio se abre mucho; si antes se ha frenado o levantado, el coche ya va metido en la curva.
-      else muerde = Math.max(Math.min(this.mordida, DERRAPE.mordidaConGas), cerrada ? DERRAPE.mordidaPasado : 0);
+      else muerde = Math.max(Math.min(this.mordida, DERRAPE.mordidaConGas), cerrada ? mezclar(...DERRAPE.mordidaPasado, limitar(this.exceso, 0, 1)) : 0);
+      if (cerrada && !e.frenoMano && e.freno <= 0.3) muerde = mezclar(1, muerde, pisado);
     }
     this.mordida = acercar(this.mordida, muerde, 6 * dt);
     // Pasado de velocidad, la cola se va hacia fuera sin que nadie lo pida.
@@ -303,6 +318,8 @@ export class Coche {
     if (this.derrapando) {
       const [medio, extra] = e.frenoMano ? DERRAPE.anguloConMano : e.freno > 0.3 ? DERRAPE.anguloFrenando : DERRAPE.anguloSinMano;
       objetivo = this.ladoDerrape * (medio + extra * e.giro * this.ladoDerrape);
+      // Sin pisar nada, cuanto más pasado, más cruzado: al volver a ir a su velocidad, el coche se endereza solo.
+      if (this.derrapaFrenando && !e.frenoMano && e.freno <= 0.3) objetivo *= mezclar(mezclar(...DERRAPE.cruce, limitar(this.exceso / DERRAPE.excesoCruce, 0, 1)), 1, pisado);
     }
     this.derrape = suavizar(this.derrape, objetivo, this.derrapando || this.patinazo > 0.2 ? DERRAPE.entrada : DERRAPE.salida, dt);
   }

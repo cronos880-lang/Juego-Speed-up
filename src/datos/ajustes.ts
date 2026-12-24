@@ -44,11 +44,15 @@ export const COCHE = {
   aceleracionNitro: 22,
   frenada: 24,
   rozamiento: 1.6,
-  /** Aceleración lateral que limita el giro al ganar velocidad. */
+  /** Aceleración lateral que limita el giro. Al correr, el aire aprieta el coche contra el suelo y agarra más. */
   agarreGiro: 15,
+  agarreAlto: 22,
+  /** Velocidades entre las que pasa de uno a otro: las curvas cerradas quedan por debajo y siguen pidiendo freno. */
+  carga: [38, 72],
   giroMaximo: 1.5,
   /** Velocidad lateral máxima, normal y derrapando. */
   lateralMaxima: 13,
+  lateralAlta: 17,
   lateralDerrape: 19,
   velocidadMinimaDerrape: 13,
   /** Aceleración máxima que transmiten los neumáticos, y con la que corrigen el ángulo. */
@@ -64,6 +68,14 @@ export const DERRAPE = {
   salida: 4.2,
   frenoConMano: 5.5,
   frenoSinMano: 2.5,
+  /** Frenar girando descarga la zaga y la suelta. En recta hay que girar del todo y más rato que en una curva. */
+  anguloFrenando: [0.14, 0.3],
+  esperaCurva: 0.09, esperaRecta: 0.3,
+  velocidadFrenando: 17,
+  /** Parte de la frenada que queda con el coche cruzado. */
+  frenadaCruzado: 0.75,
+  /** Frenando, las ruedas de delante muerden: cuánto más gira y con qué rapidez le sigue el coche. Al dar gas queda una parte. */
+  agarre: [1.6, 2.15], seguimiento: [3.5, 10], mordidaConGas: 0.55,
   /** Segundos de contravolante para pasar el derrape al otro lado. */
   tiempoCambioLado: 0.3,
 } as const;

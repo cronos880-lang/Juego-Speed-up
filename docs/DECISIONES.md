@@ -64,3 +64,9 @@
 - **Todos los coches se conducen igual.** Elegir coche cambia el aspecto, no la conducción, para no tocar lo ya aprobado.
 - **De lejos, cada rival es una sola pieza ligera.** A más de unos 45 m se dibuja con una versión de unos 2.000 triángulos y una única orden, para que seis coches no bajen el ritmo.
 - **Equilibrio medido con el piloto automático** usando el carril contrario, en siete carreras de prueba por dificultad: gana cuatro en Normal y una en Difícil, casi siempre entre los primeros. La última palabra la tiene quien juega.
+
+## Curvas a alta velocidad y frenar girando (0.7.1)
+
+- **Más agarre al correr.** Entre 137 y 260 km/h el agarre lateral sube de 15 a 22 m/s², como si el aire apretara el coche contra el suelo. Con el agarre fijo, a fondo apenas quedaba volante. Las curvas cerradas quedan por debajo de esa velocidad y siguen pidiendo freno. Vale igual para los rivales.
+- **Frenar en plena curva suelta la zaga.** El coche se cruza y se mete hacia dentro, sin freno de mano; si luego se da gas sin soltar el volante, el derrape sigue. Antes el freno cortaba cualquier derrape y el coche seguía recto. En recta hay que girar del todo y mantenerlo, para que esquivar frenando no lo cruce. Los rivales no usan esta técnica.
+- **El volante del teclado responde un 30 % antes.**

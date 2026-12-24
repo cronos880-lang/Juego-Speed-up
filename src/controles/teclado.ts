@@ -15,7 +15,7 @@ const CONDUCCION = new Set([
 export function giroProgresivo(actual: number, objetivo: number, dt: number): number {
   // Volver al centro o cambiar de lado es más rápido que empezar a girar.
   const volviendo = objetivo === 0 || actual * objetivo < 0;
-  return acercar(actual, objetivo, (volviendo ? 7 : 3.4) * dt);
+  return acercar(actual, objetivo, (volviendo ? 8 : 4.4) * dt);
 }
 
 export class Teclado {

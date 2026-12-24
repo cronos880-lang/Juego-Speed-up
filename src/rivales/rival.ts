@@ -59,6 +59,7 @@ export class Rival {
     this.nivel = caracter(nivel, piloto);
     this.coche = new Coche(mundo, salida.s, salida.x, false);
     this.coche.pericia = this.nivel.curvas;
+    this.coche.derrapaFrenando = false;
     this.hastaDespiste = this.entre(this.nivel.entreDespistes) * 0.7;
     this.apuntar();
   }

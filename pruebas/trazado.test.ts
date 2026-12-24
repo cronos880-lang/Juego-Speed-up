@@ -206,6 +206,36 @@ describe('conducir en curva', () => {
     expect(entrar(1.8, 0).vallas).toBeGreaterThan(0);
   });
 
+  it('frenar girando en una curva cerrada cruza el coche y lo mete en ella, sin freno de mano', () => {
+    const entrar = (freno: number) => {
+      let [t0, maximo] = [-1, 0];
+      const p = new Partida(1, 'tiempo', 'dificil', COSTA);
+      const c = correr(p, 3940, 1.8, 65, 0.01, { gas: 1 });
+      const e = { ...ENTRADA_NULA };
+      let vallas = 0;
+      let cruzado = 0;
+      for (let t = 0; t < 4; t += DT) {
+        const dentro = COSTA.empuje(c.s + 6) > 0.003;
+        if (dentro && t0 < 0) t0 = t;
+        const frena = t0 >= 0 && t - t0 < freno;
+        Object.assign(e, { giro: giroProgresivo(e.giro, dentro && c.x < 6 ? 1 : 0, DT), freno: Number(frena), gas: Number(!frena) });
+        p.tiempo = 60;
+        p.avanzar(e, DT);
+        vallas += p.recogerSucesos().filter((q) => q.tipo === 'valla').length;
+        if (c.derrapando) cruzado += DT;
+        maximo = Math.max(maximo, c.derrape);
+      }
+      p.liberar();
+      return { vallas, cruzado, maximo };
+    };
+    const [bien, sin] = [entrar(0.9), entrar(0)];
+    expect(bien.vallas).toBe(0);
+    expect(bien.cruzado).toBeGreaterThan(0.6);
+    expect(bien.maximo).toBeGreaterThan(0.3);
+    // Sin tocar el freno, a esa velocidad se sale.
+    expect(sin.vallas).toBeGreaterThan(0);
+  });
+
   it.each([1, 2, 3])('el rival termina la carrera con curvas sin destrozarse contra la valla (%i)', (semilla) => {
     const p = new Partida(semilla, 'carrera', 'dificil', COSTA);
     let [valla, pasos] = [0, 0];

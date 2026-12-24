@@ -19,7 +19,7 @@ En el menú se elige también el sonido del motor.
 | S / ↓ | Frenar y marcha atrás |
 | A, D / ←, → | Girar |
 | Espacio | Nitro |
-| Mayús / X | Freno de mano; con giro, derrapa. Después basta con gas y giro para seguir de lado |
+| Mayús / X | Freno de mano; con giro, derrapa. Frenar en plena curva también cruza el coche. Después basta con gas y giro para seguir de lado |
 | C | Cambiar de cámara |
 | R | Volver al carril |
 | M | Quitar o poner el sonido |

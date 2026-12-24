@@ -63,6 +63,20 @@ describe('coche', () => {
     expect(c.x).toBeLessThan(x);
   });
 
+  it('a fondo gira más rápido que a media velocidad, y frenar en recta con un toque de volante no lo cruza', () => {
+    const desvio = (v: number) => {
+      const c = crearCoche(0, -8);
+      c.v = v;
+      simular(c, { gas: 1, giro: 1 }, 0.8);
+      return c.vx;
+    };
+    expect(desvio(COCHE.velocidadMaxima)).toBeGreaterThan(desvio(35) * 1.15);
+    const c = crearCoche(0, 0);
+    c.v = 60;
+    simular(c, { freno: 1, giro: 0.6 }, 0.6);
+    expect(c.derrapando).toBe(false);
+  });
+
   it('no gira en parado', () => {
     const c = simular(crearCoche(0, 0), { giro: 1 }, 2);
     expect(c.x).toBeCloseTo(0, 4);

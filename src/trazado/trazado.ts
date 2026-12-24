@@ -124,12 +124,16 @@ export class Trazado {
   }
 
   /** Velocidad a la que se puede tomar lo que viene, frenando a tiempo con `frenada` m/s². */
-  velocidadPosible(s: number, v: number, agarre: number, frenada: number): number {
+  velocidadPosible(s: number, v: number, agarre: (v: number) => number, frenada: number): number {
     let maxima = Infinity;
     const vista = (v * v) / (2 * frenada) + 30;
     for (let d = 0; d <= vista; d += 15) {
       const k = Math.abs(this.empuje(s + d));
-      if (k > 1e-4) maxima = Math.min(maxima, Math.sqrt(agarre / k + 2 * frenada * d));
+      if (k < 1e-4) continue;
+      // El agarre depende de la propia velocidad en la curva: en un par de vueltas se ajusta.
+      let c = Math.sqrt(agarre(0) / k);
+      for (let i = 0; i < 3; i++) c = Math.sqrt(agarre(c) / k);
+      maxima = Math.min(maxima, Math.sqrt(c * c + 2 * frenada * d));
     }
     return maxima;
   }

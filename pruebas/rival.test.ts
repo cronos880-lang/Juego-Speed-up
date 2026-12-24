@@ -3,13 +3,14 @@ import { Partida, type Suceso } from '../src/carrera/partida';
 import { ENTRADA_NULA } from '../src/controles/entrada';
 import { CARRERA, CARRETERA, COCHE, DUELO, NIVELES, PASO_FISICA as DT } from '../src/datos/ajustes';
 import { prepararFisica } from '../src/fisica/mundo';
+import { COSTA, RECTO } from '../src/trazado/trazado';
 import { conducir } from './conductor';
 
 await prepararFisica();
 
 /** Una carrera entera; devuelve lo que ha pasado en ella. */
-const correr = (semilla: number, conduce: (p: Partida) => Parameters<Partida['avanzar']>[0], vigilar?: (p: Partida) => void) => {
-  const p = new Partida(semilla, 'carrera');
+const correr = (semilla: number, conduce: (p: Partida) => Parameters<Partida['avanzar']>[0], vigilar?: (p: Partida) => void, trazado = RECTO) => {
+  const p = new Partida(semilla, 'carrera', 'dificil', trazado);
   const sucesos: Suceso[] = [];
   let t = 0;
   while (p.estado !== 'fin' && t < 400) {
@@ -40,7 +41,7 @@ describe('carrera contra el rival', () => {
       expect(Math.abs(r.x)).toBeLessThan(CARRETERA.valla);
       expect(r.pose.y).toBeGreaterThan(-0.6);
       expect(Number.isFinite(r.s + r.pose.qw)).toBe(true);
-    }));
+    }, COSTA));
     const ganadas = l.filter((r) => r.puesto === 1).length;
     expect(ganadas).toBeGreaterThanOrEqual(1);
     expect(ganadas).toBeLessThanOrEqual(8);

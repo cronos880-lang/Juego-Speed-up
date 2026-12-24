@@ -10,7 +10,18 @@ export interface Medible {
 }
 
 const SITIOS = [['Costa', 1000], ['Ciudad', 2640], ['Bosque', 4400]] as const;
-const CUADROS = 24;
+/** Milisegundos de calentamiento y de medida en cada paisaje. */
+const [CALENTAR, MEDIR] = [250, 700];
+/** Imágenes que la tarjeta puede tener pendientes a la vez, como en el juego. */
+const PENDIENTES = 2;
+const VUELTAS = 2;
+
+interface Medida { ms: number; cpu: number }
+
+/** Las dos vueltas por separado: si se parecen, la medida es de fiar. */
+export function resumir(m: readonly Medida[]): string {
+  return `${m.map((x) => x.ms.toFixed(1)).join(' / ')} [${(m.reduce((t, x) => t + x.cpu, 0) / m.length).toFixed(1)}]`;
+}
 
 /**
  * Mide cuánto tarda de verdad cada imagen, sin el tope de 60 de la pantalla, en cada paisaje y quitando cosas una a una.
@@ -26,22 +37,30 @@ export async function medirRendimiento(j: Medible, avisar: (texto: string) => vo
   // Three dibuja el pase una vez por refresco de pantalla. Aquí se piden imágenes más deprisa: sin avisar de cada una,
   // unas repetirían la escena anterior y solo se mediría la composición (así fallaba la prueba hasta la 0.7).
   const renderer = pantalla.renderer as unknown as { updateFrame(): void };
-  const sitio = async (s: number) => {
-    const tiempos: number[] = [];
-    let ordenes = 0;
-    const inicio = performance.now();
-    // En un equipo muy lento bastan unas pocas imágenes.
-    for (let i = -2; i < CUADROS && !(tiempos.length >= 3 && performance.now() - inicio > 2500); i++) {
-      const t = performance.now();
-      renderer.updateFrame();
-      j.situar(s + i * 0.8);
-      pantalla.dibujar(1 / 60, false, 50);
-      const c = performance.now();
-      await espera();
-      if (i >= 0) { tiempos.push(performance.now() - t); ordenes += c - t; }
-    }
-    tiempos.sort((a, b) => a - b);
-    return `${tiempos[tiempos.length >> 1]!.toFixed(1)} (${(ordenes / tiempos.length).toFixed(1)})`;
+  // Procesador y tarjeta trabajan a la vez, como al jugar. Esperar a que acabe cada imagen sumaba los dos tiempos y dejaba
+  // descansar a la tarjeta, que baja de velocidad: así medía hasta la 0.8.0 y las filas no eran comparables.
+  const sitio = async (s: number): Promise<Medida> => {
+    const cola: Promise<void>[] = [];
+    let n = 0;
+    const tanda = async (duracion: number, minimo: number) => {
+      const inicio = performance.now();
+      let ordenes = 0;
+      let hechas = 0;
+      while (hechas < minimo || performance.now() - inicio < duracion) {
+        const t = performance.now();
+        renderer.updateFrame();
+        j.situar(s + (n++ % 60) * 0.8);
+        pantalla.dibujar(1 / 60, false, 50);
+        ordenes += performance.now() - t;
+        hechas++;
+        cola.push(espera());
+        if (cola.length >= PENDIENTES) await cola.shift();
+      }
+      await Promise.all(cola.splice(0));
+      return { ms: (performance.now() - inicio) / hechas, cpu: ordenes / hechas };
+    };
+    await tanda(CALENTAR, 2);
+    return tanda(MEDIR, 3);
   };
   // Cada fila cambia una sola cosa respecto a la calidad completa, para saber qué se lleva el tiempo.
   const con = (c: Calidad, cambios: Pantalla['variante'] = {}) => async () => {
@@ -51,25 +70,29 @@ export async function medirRendimiento(j: Medible, avisar: (texto: string) => vo
   };
   const casos: [string, () => Promise<void> | void][] = [
     ['Alta', con('alta')],
-    ['Alta, mitad de resolución', () => pantalla.fijarEscala(0.5)],
-    ['Alta, sin sombras', () => { pantalla.fijarEscala(1); j.sombras(false); }],
+    ['Alta, mitad de resolución', async () => { await con('alta')(); pantalla.fijarEscala(0.5); }],
+    ['Alta, sin sombras', async () => { await con('alta')(); j.sombras(false); }],
     ['Alta, sin efectos', con('alta', { resplandor: false, rayos: false, estela: 0, nitidez: 0 })],
-    ['Alta, sin ampliar (todos los puntos)', con('alta', { escala: 1 })],
     ['Alta, con suavizado ligero', con('alta', { muestras: 0, suavizar: true })],
-    ['Alta, con suavizado ligero al 85 %', con('alta', { muestras: 0, suavizar: true, escala: 0.85, nitidez: 0.5 })],
     ['Media', con('media')],
     ['Baja', con('baja')],
     ['Ultra', con('ultra')],
     ['Ultra, sin penumbra', con('ultra', { oclusion: false })],
   ];
-  const lineas: string[] = [];
-  for (const [nombre, preparar] of casos) {
-    avisar(`Midiendo: ${nombre}…`);
-    await new Promise((r) => setTimeout(r, 60));
-    await preparar();
-    const partes: string[] = [];
-    for (const [donde, s] of SITIOS) partes.push(`${donde} ${await sitio(s)}`);
-    lineas.push(`${nombre} (${pantalla.tamano}): ${partes.join(' · ')}`);
+  // Dos vueltas, la segunda al revés: si el equipo se calienta o cambia de ritmo, no perjudica siempre a las mismas filas.
+  const datos = casos.map(() => SITIOS.map((): Medida[] => []));
+  const tamanos: string[] = [];
+  for (let vuelta = 0; vuelta < VUELTAS; vuelta++) {
+    for (let k = 0; k < casos.length; k++) {
+      const c = vuelta % 2 ? casos.length - 1 - k : k;
+      const [nombre, preparar] = casos[c]!;
+      avisar(`Midiendo ${vuelta * casos.length + k + 1} de ${VUELTAS * casos.length}: ${nombre}…`);
+      await new Promise((r) => setTimeout(r, 60));
+      await preparar();
+      tamanos[c] = pantalla.tamano;
+      for (const [d, [, s]] of SITIOS.entries()) datos[c]![d]!.push(await sitio(s));
+    }
   }
-  return [pantalla.grafica, 'Milisegundos por imagen (parte del procesador). Con 16,6 o menos hay 60 imágenes por segundo.', ...lineas].join('\n');
+  const lineas = casos.map(([nombre], c) => `${nombre} (${tamanos[c]}): ${SITIOS.map(([donde], d) => `${donde} ${resumir(datos[c]![d]!)}`).join(' · ')}`);
+  return [pantalla.grafica, 'Milisegundos por imagen en cada vuelta [parte del procesador]. Con 16,6 o menos hay 60 imágenes por segundo.', ...lineas].join('\n');
 }

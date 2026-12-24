@@ -93,3 +93,4 @@
 - **Los materiales que se oscurecen en los túneles se marcan** con `conTunel` (`userData.tunel`) o tienen `roughness`.
 - **Carga:** una textura hecha por programa no debe usar `filter` en cada trazo. La de sombras de árboles bloqueaba medio minuto; se desenfoca una vez al final.
 - **Coste** respecto a la 0.7.1, por software y en WebGPU (Alta, 1000×467): costa −27 %, ciudad −24 %, bosque −17 %. Es un indicio, no una medida en una tarjeta real.
+- **La tabla de `?medir` de la 0.8.0 no era fiable:** en el portátil, Baja (23,5 ms) salía más lenta que Alta con suavizado ligero al 85 % (16,9 ms). Esperaba a que acabara cada imagen antes de empezar la siguiente, así que sumaba procesador y tarjeta. Desde la 0.8.1 hay dos imágenes en vuelo, calentamiento y dos vueltas en orden inverso, con los dos resultados a la vista. No sacar conclusiones de tablas anteriores.

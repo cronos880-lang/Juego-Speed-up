@@ -16,7 +16,7 @@ export const MEDIO_FIRME = CARRETERA.valla;
 /** Calzada y arcén, de `largo` metros. `humedad`: de 0, seco, a 1, la calle mojada de la ciudad. */
 export function materialFirme(largo: number, humedad: THREE.Node<'float'>): THREE.Material {
   const repetida = (url: string, ancho: number, porTramo: number, nitidez: number, color = false) => {
-    const t = foto(url, { color, repetir: true, nitidez });
+    const t = foto(url, { color, repetir: true, nitidez, propia: true });
     t.repeat.set(ancho, (largo / TRAMO) * porTramo);
     return t;
   };

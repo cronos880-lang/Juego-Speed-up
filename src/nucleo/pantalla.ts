@@ -33,6 +33,9 @@ export class Pantalla {
   private pase: ReturnType<typeof pass> | null = null;
   private imagen: Imagen | null = null;
   private ajuste: Ajuste = AJUSTES.baja;
+  private lienzo = '';
+  /** La nitidez ha cambiado en la última imagen. */
+  cambiada = false;
   private pesos: Pesos = { costa: 1, ciudad: 0, bosque: 0 };
   /** Solo para la prueba de rendimiento: cambios sobre la calidad que se ponga después. */
   variante: Partial<Ajuste> = {};
@@ -107,8 +110,13 @@ export class Pantalla {
     if (!w || !h) return;
     // Nunca se dibujan más puntos de los que tiene la pantalla. El lienzo no cambia: al bajar la resolución se amplía aquí, con realce.
     const puntos = Math.min(this.ajuste.altura / h, devicePixelRatio);
-    this.renderer.setPixelRatio(puntos);
-    this.renderer.setSize(w, h);
+    // Volver a dar el mismo tamaño al lienzo lo rehace entero: solo si ha cambiado de verdad.
+    const tamano = `${w} ${h} ${puntos}`;
+    if (tamano !== this.lienzo) {
+      this.lienzo = tamano;
+      this.renderer.setPixelRatio(puntos);
+      this.renderer.setSize(w, h);
+    }
     const { width, height } = this.renderer.domElement;
     this.pase?.setResolutionScale(this.escala);
     this.imagen?.ajustar(width, height, this.escala);
@@ -140,7 +148,8 @@ export class Pantalla {
 
   /** `medir` solo durante la partida, para que los menús no falseen el ritmo. */
   dibujar(dt: number, medir: boolean, velocidad: number) {
-    if (medir && this.resolucion.medir(dt)) this.ajustar();
+    this.cambiada = medir && this.resolucion.medir(dt);
+    if (this.cambiada) this.ajustar();
     const i = this.imagen;
     if (!i) return;
     // Despacio no hay estela; a partir de unos 100 km/h crece con la velocidad.

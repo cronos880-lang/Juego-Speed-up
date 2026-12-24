@@ -166,6 +166,20 @@ describe('resolución dinámica', () => {
     expect(probar(() => 30, 40)).toBe(1);
     expect(probar(() => 50, 40)).toBe(1);
   });
+  it('un tirón suelto no cambia la nitidez', () => {
+    const r = new ResolucionDinamica();
+    let cambios = 0;
+    // Uno cada diez segundos, de los que antes la dejaban a la mitad.
+    for (let i = 0; i < 60 * 60; i++) if (r.medir(i % 600 === 300 ? 0.2 : 1 / 60)) cambios++;
+    expect(r.escala).toBe(1);
+    expect(cambios).toBe(0);
+  });
+  it('si bajar no sirve, no lo prueba sin parar', () => {
+    const r = new ResolucionDinamica();
+    let cambios = 0;
+    for (let t = 0; t < 120; t += 0.04) if (r.medir(0.04)) cambios++;
+    expect(cambios).toBeLessThan(13);
+  });
   it('no se queda atascada al pasar de una zona ligera a otra pesada', () => {
     // La mitad del trabajo no depende de la resolución, como en un ordenador de verdad.
     const r = new ResolucionDinamica();

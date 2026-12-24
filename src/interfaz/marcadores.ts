@@ -8,8 +8,10 @@ export function buscar<T extends HTMLElement = HTMLElement>(id: string): T {
   return e as T;
 }
 
+/** Crear un formateador es caro y se usan varias veces por imagen: uno para cada número de decimales. */
+const formatos: Intl.NumberFormat[] = [];
 export const numero = (n: number, decimales = 0) =>
-  n.toLocaleString('es-ES', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+  (formatos[decimales] ??= new Intl.NumberFormat('es-ES', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })).format(n);
 
 /** Cómo se llama cada puesto. */
 export const ordinal = (n: number) => ['Primero', 'Segundo', 'Tercero', 'Cuarto', 'Quinto', 'Sexto'][n - 1] ?? `${n}.º`;

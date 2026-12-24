@@ -5,6 +5,13 @@ const [LENTO, HOLGADO] = [18.4, 17.2];
 /** Lo que se busca al bajar: 60 imágenes por segundo, con un poco de margen. */
 const META = 16.4;
 
+/** Media sin contar los parones sueltos: un tirón aislado no es falta de potencia, y rehacer la imagen por él trae otros. */
+function tipico(t: readonly number[]): number {
+  const medio = [...t].sort((a, b) => a - b)[t.length >> 1]!;
+  const normales = t.filter((x) => x < medio * 2.5);
+  return normales.reduce((a, b) => a + b, 0) / normales.length;
+}
+
 /**
  * Ajusta la resolución interna para mantener 60 imágenes por segundo.
  * Aprende qué parte del tiempo depende de los puntos dibujados (`parte`) y con ella salta de una vez a la escala que hace
@@ -14,7 +21,7 @@ const META = 16.4;
 export class ResolucionDinamica {
   escala = 1;
   private suma = 0;
-  private cuadros = 0;
+  private tiempos: number[] = [];
   private descartar = false;
   /** De 0 a 1: parte del tiempo de cada imagen que depende de la resolución. */
   private parte = 0.7;
@@ -23,6 +30,8 @@ export class ResolucionDinamica {
   /** Bajar no sirvió: no se insiste mientras no se pase de `tope` milisegundos ni hasta que venza el descanso. */
   private descanso = 0;
   private tope = 0;
+  /** Lo que dura el próximo descanso: crece cada vez que bajar no sirve. */
+  private pausa = 12;
   /** Segundos con holgura, y cuántos hacen falta para probar a subir. */
   private holgura = 0;
   private paciencia = 5;
@@ -30,6 +39,8 @@ export class ResolucionDinamica {
   private techo = 2;
   private memoria = 0;
   private subiendo = false;
+  /** Escala desde la que se subió por última vez. */
+  private anterior = 1;
 
   /** Escala por debajo de la cual ya no compensa bajar. */
   minima = 0.5;
@@ -38,11 +49,11 @@ export class ResolucionDinamica {
   medir(dt: number): boolean {
     if (dt > 0.25) return false;
     this.suma += dt;
-    this.cuadros++;
-    const ms = (this.suma / this.cuadros) * 1000;
+    this.tiempos.push(dt);
+    const ms = tipico(this.tiempos) * 1000;
     if (this.suma < (ms > 21 ? 0.35 : 0.7)) return false;
     const duracion = this.suma;
-    this.suma = this.cuadros = 0;
+    this.suma = this.tiempos.length = 0;
     // La primera medida tras cambiar de tamaño incluye el propio cambio: no cuenta.
     if (this.descartar) return this.descartar = false;
     const antes = this.escala;
@@ -60,7 +71,8 @@ export class ResolucionDinamica {
           // Con menos de la mitad de los puntos sigue igual: el freno no es la tarjeta gráfica y se recupera la nitidez.
           this.escala = this.previa.escala;
           this.previa = null;
-          this.descanso = 12;
+          this.descanso = this.pausa;
+          this.pausa = Math.min(this.pausa * 2, 60);
           this.tope = ms * 1.1;
           return this.descartar = this.escala !== antes;
         }
@@ -76,7 +88,7 @@ export class ResolucionDinamica {
       // Tras probar a subir y no aguantar, se vuelve justo a la escala anterior y se tarda más en repetirlo.
       if (this.subiendo) this.paciencia = Math.min(this.paciencia * 1.7, 40);
       const sobra = (ms - META) / (ms * this.parte);
-      this.escala = limitar(this.escala * Math.sqrt(limitar(1 - sobra, 0.45, 0.9)), this.minima, 1);
+      this.escala = this.subiendo && ms < 24 ? this.anterior : limitar(this.escala * Math.sqrt(limitar(1 - sobra, 0.45, 0.9)), this.minima, 1);
       if (this.escala !== antes) {
         this.previa ??= { ms, escala: antes };
         this.techo = antes;
@@ -89,6 +101,7 @@ export class ResolucionDinamica {
       if (this.subiendo && this.holgura > 4) this.subiendo = false;
       if (this.holgura >= (siguiente < this.techo - 0.01 ? 3 : this.paciencia)) {
         this.holgura = 0;
+        this.anterior = this.escala;
         this.escala = siguiente;
         this.subiendo = true;
       }
@@ -99,9 +112,10 @@ export class ResolucionDinamica {
   reiniciar() {
     this.escala = 1;
     this.previa = null;
-    this.suma = this.cuadros = this.descanso = this.holgura = this.memoria = 0;
+    this.suma = this.tiempos.length = this.descanso = this.holgura = this.memoria = 0;
     this.techo = 2;
     this.paciencia = 5;
+    this.pausa = 12;
     this.parte = 0.7;
     this.subiendo = false;
     this.descartar = true;

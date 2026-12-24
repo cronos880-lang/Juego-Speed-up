@@ -180,6 +180,8 @@ export class Tuneles {
       const cerro = new THREE.Mesh(montana(largo - VUELO * 2 + 2, 61 + i * 7), piedra);
       cerro.position.z = -VUELO + 1;
       o.add(new THREE.Mesh(interior(largo), liso), entrada, salida, cerro, new THREE.Mesh(luces(largo, separacion), brillo));
+      // Tapa casi todo lo de detrás: se dibuja antes que el decorado para no pintarlo en balde.
+      for (const m of o.children) m.renderOrder = -7;
       this.grupo.add(o);
       this.lista.push({ o, inicio, fin });
     });

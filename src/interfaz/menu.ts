@@ -124,6 +124,9 @@ export class Menu {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
+  /** Parones de la última carrera, para saber dónde mirar si algo va mal. */
+  tirones(resumen: string) { buscar('tirones').textContent = resumen; }
+
   private abrir(boton: string, texto: string, reiniciar: boolean) {
     this.raiz.hidden = false;
     this.portada = false;

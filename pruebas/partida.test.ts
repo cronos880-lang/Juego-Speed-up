@@ -166,6 +166,20 @@ describe('resolución dinámica', () => {
     expect(probar(() => 30, 40)).toBe(1);
     expect(probar(() => 50, 40)).toBe(1);
   });
+  it('no se queda atascada al pasar de una zona ligera a otra pesada', () => {
+    // La mitad del trabajo no depende de la resolución, como en un ordenador de verdad.
+    const r = new ResolucionDinamica();
+    const fps = (carga: number) => Math.min(60, 1000 / (carga * (0.35 + 0.65 * r.escala ** 2)));
+    const lento: number[] = [];
+    for (let t = 0; t < 180;) {
+      const carga = [17.5, 40, 22][Math.floor(t / 20) % 3]!;
+      const dt = 1 / fps(carga);
+      if (t % 20 > 4) lento.push(fps(carga));
+      r.medir(dt);
+      t += dt;
+    }
+    expect(Math.min(...lento)).toBeGreaterThan(44);
+  });
   it('sigue bajando si el paisaje se vuelve más pesado mientras prueba', () => {
     let t = 0;
     const carga = () => 1 + Math.min(t / 6, 1);

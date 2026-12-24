@@ -35,10 +35,10 @@ Todo con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.e
 
 | Recurso | Uso | Origen |
 |---|---|---|
-| Facade020C a Facade025C | Fachadas y ventanas encendidas | [ambientCG](https://ambientcg.com) |
+| Facade009, 018A, 020C, 021C, 022C, 023C y 025C | Fachadas y ventanas encendidas | [ambientCG](https://ambientcg.com) |
 | fir_tree_01, fir_sapling_medium, tree_small_02 | Árboles, fotografiados de lado | [Poly Haven](https://polyhaven.com/models) |
 | grass_medium_01, fern_02 | Hierba y helechos | [Poly Haven](https://polyhaven.com/models) |
-| golden_bay, blaubeuren_church_square, modern_buildings_night | Comercios iluminados (recortes) | [Poly Haven](https://polyhaven.com/hdris) |
+| golden_bay, blaubeuren_church_square, modern_buildings_night, schadowplatz, leadenhall_market, evening_museum_courtyard, cobblestone_street_night, winter_evening, warm_restaurant_night, warm_bar, comfy_cafe, witsand_woolshop | Comercios iluminados (recortes y montajes, sin nombres de negocios) | [Poly Haven](https://polyhaven.com/hdris) |
 | kloppenheim_06_puresky, industrial_sunset_02_puresky | Cielos del bosque y de la ciudad | [Poly Haven](https://polyhaven.com/hdris) |
 | forest_leaves_02, concrete_pavement, mossy_rock | Suelo del bosque, aceras y rocas | [Poly Haven](https://polyhaven.com/textures) |
 

@@ -3,6 +3,7 @@ import { texture, uniform } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { crearBosque } from '../decorado/bosque';
+import { avanzarReflejos, cruceCercano, reflejosCalle } from '../decorado/calle';
 import { crearCiudad } from '../decorado/ciudad';
 import { type Anadir, DELANTE, DETRAS, Fila, quitar } from '../decorado/fila';
 import { alturaTerreno, Terreno } from '../decorado/terreno';
@@ -120,7 +121,8 @@ function dibujarAsfalto(): { color: THREE.CanvasTexture; rugosidad: THREE.Canvas
   for (const t of [color, rugosidad, grano]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1, LARGO / TRAMO);
-    t.anisotropy = 16;
+    // La nitidez extrema solo se nota en las líneas pintadas.
+    t.anisotropy = t === color ? 16 : 4;
   }
   grano.repeat.set(9, LARGO / 2);
   return { color, rugosidad, grano };
@@ -336,13 +338,14 @@ export class Carretera {
   /** Decorado que solo se dibuja en Media y Alta, o solo en Alta. */
   private readonly extras: { fila: Fila; desde: Calidad }[] = [];
 
-  constructor() {
+  constructor(trafico: THREE.Group) {
     const asfalto = dibujarAsfalto();
     const g = new THREE.PlaneGeometry(CARRETERA.bordeAsfalto * 2, LARGO, 1, CORTES).rotateX(-Math.PI / 2);
     const firme = new THREE.MeshStandardNodeMaterial({ map: asfalto.color, bumpMap: asfalto.grano, bumpScale: 0.6, metalness: 0.04 });
     // En la ciudad el asfalto está húmedo: más oscuro y con más brillo.
     firme.colorNode = texture(asfalto.color).rgb.mul(this.humedad.mul(-0.3).add(1));
     firme.roughnessNode = texture(asfalto.rugosidad).g.mul(this.humedad.mul(-0.42).add(1));
+    firme.emissiveNode = reflejosCalle(this.humedad, texture(asfalto.rugosidad).g.mul(-1.3).add(1.35));
     this.asfalto = new THREE.Mesh(g, firme);
     this.asfalto.receiveShadow = true;
     this.grupo.add(this.asfalto);
@@ -351,10 +354,15 @@ export class Carretera {
     this.acantilado = this.crearAcantilado();
     this.grupo.add(this.terreno.grupo, this.acantilado);
     this.mar = this.crearMar();
+    // De delante a atrás: decorado, asfalto, laderas, mar y cielo. Así casi nada se pinta dos veces.
+    this.asfalto.renderOrder = -5;
+    this.terreno.grupo.traverse((o) => { o.renderOrder = 2; });
+    this.acantilado.renderOrder = 2;
+    this.mar.renderOrder = 3;
     this.crearFilas();
     this.crearExtras();
     crearBosque(this.anadir);
-    crearCiudad(this.anadir);
+    crearCiudad(this.anadir, firme, LARGO, trafico);
     this.cartel = crearCarteles();
     this.arco = this.crearArco();
     this.grupo.add(this.arco);
@@ -399,7 +407,9 @@ export class Carretera {
     return m;
   }
 
-  private readonly anadir: Anadir = (fila, { desde, sombra = false } = {}) => {
+  private readonly anadir: Anadir = (fila, { desde, sombra = false, orden } = {}) => {
+    // Lo transparente queda en 0: tiene que ir después de los cielos.
+    fila.malla.renderOrder = orden ?? ((fila.malla.material as THREE.Material).transparent ? 0 : -6);
     fila.malla.castShadow = sombra;
     if (desde) this.extras.push({ fila, desde }); else this.filas.push(fila);
     this.grupo.add(fila.malla);
@@ -465,7 +475,7 @@ export class Carretera {
       pintar(caja(3.2, 0.09, 0.12, -1.5, 9, 0), 0x4a4c57), pintar(caja(0.95, 0.12, 0.34, -2.9, 8.96, 0), 0x33353e),
     ]);
     const ladoFarola = (i: number, m: THREE.Matrix4) => {
-      if (enTunel(i * 30)) quitar(m);
+      if (enTunel(i * 30) || cruceCercano(i * 30, 5) !== null) quitar(m);
       else if (modulo(i, 2)) m.makeTranslation(v + 1, 0, 0); else m.makeRotationY(Math.PI).setPosition(-v - 1, 0, 0);
     };
     anadir(new Fila(farola, metal, 30, ladoFarola));
@@ -568,6 +578,7 @@ export class Carretera {
     this.asfalto.position.z = -(DELANTE - DETRAS) / 2 + modulo(s, TRAMO);
     this.terreno.actualizar(s);
     this.humedad.value = pesos(s).ciudad;
+    avanzarReflejos(s);
     // Lejos del mar no se dibujan ni el agua ni el acantilado.
     const mar = [-DETRAS, 0, DELANTE / 2, DELANTE].some((d) => pesos(s + d).costa > 0);
     this.mar.visible = this.acantilado.visible = mar;

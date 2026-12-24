@@ -133,11 +133,16 @@ def matas():
 
 
 def fachadas():
-    for f in ('020C', '021C', '022C', '023C', '024C', '025C'):
+    for f in ('020C', '021C', '022C', '023C', '025C', '018A', '009'):
         z = zipfile.ZipFile(O / f'zip/{f if f.startswith("F") else "Facade" + f}-2K.zip')
         leer = lambda k: Image.open(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(f'_{k}.jpg'))))).convert('RGB')
-        lado = 1024 if f in ('023C', '024C') else 1536
-        guardar(leer('Color').resize((lado, lado), Image.LANCZOS), f'fachada-{f[:3]}', 78)
+        lado = {'023C': 1024, '009': 256}.get(f, 1536)
+        color = leer('Color').resize((lado, lado), Image.LANCZOS)
+        if f == '009':
+            # Rascacielos de cristal: la foto solo trae las luces; el vidrio es casi liso, con el canto de cada piso.
+            y = np.mgrid[0:256, 0:256][0] / 16 % 1
+            color = Image.fromarray((np.where(y > 0.86, 74, 34)[..., None] * np.array([0.8, 0.95, 1.15])).astype(np.uint8))
+        guardar(color, f'fachada-{f[:3]}', 78)
         e = np.asarray(leer('Emission').resize((1024, 1024), Image.LANCZOS)).astype(np.float32) / 255
         if f == '020C':
             # Sus ventanas vienen quemadas: se apaga la mitad y el resto queda cálido, con más luz arriba.
@@ -149,6 +154,16 @@ def fachadas():
             tono = np.array([[1, 0.72, 0.42], [1, 0.84, 0.62], [0.86, 0.92, 1]])[azar.integers(0, 3, 36)][celda]
             baja = 1.1 - 0.75 * ((y * 6 + 0.5) % 1)
             e = (luz * fuerza * baja)[..., None] * tono
+        if f == '018A':
+            # Viene sin luces: se encienden algunas ventanas, con visillo y más claras arriba.
+            y, x = np.mgrid[0:1024, 0:1024] / 1024 * 6 + 0.5
+            celda = x.astype(int) % 6 + 6 * (y.astype(int) % 6)
+            fx, fy = np.abs(x % 1 - 0.5), y % 1
+            hueco = (fx < 0.325) & (fx > 0.025) & (fy > 0.19) & (fy < 0.8)
+            fuerza = np.where(azar.random(36) < 0.45, azar.uniform(0.3, 0.9, 36), 0.02)[celda]
+            tono = np.array([[1, 0.7, 0.4], [1, 0.82, 0.6], [0.8, 0.88, 1], [1, 0.62, 0.34]])[azar.integers(0, 4, 36)][celda]
+            visillo = np.where(fx > azar.uniform(0.12, 0.4, 36)[celda], 1, 0.55) * (1.15 - 0.7 * fy)
+            e = (borroso((hueco * fuerza * visillo).astype(np.float32), 1.5))[..., None] * tono
         guardar(Image.fromarray((np.clip(e, 0, 1) * 255).astype(np.uint8)).resize((768, 768), Image.LANCZOS), f'fachada-{f[:3]}-luz', 80)
 
 
@@ -182,7 +197,16 @@ def comercios():
     T[3] = T[3] ** 1.7 * [0.95, 0.86, 1.02]
     for k, gris in ((2, 0.45), (3, 0.6)):
         T[k] = T[k] * (1 - gris) + T[k].mean(-1, keepdims=True) * gris * [1.08, 1, 0.88]
-    guardar(Image.fromarray((np.clip(np.concatenate([T[0], T[2], T[1], T[3]], 1), 0, 1) * 255).astype(np.uint8)), 'comercios', 84)
+    # Locales fotografiados de frente; ver herramientas/montar-bajos.py. `luz` y `gris` igualan unos con otros.
+    def bajo(f, luz, gris, x0=0):
+        q = np.asarray(Image.open(O / f'bajos/{f}.png').convert('RGB').crop((x0, 0, 1024, 512)).resize((1024, 512), Image.LANCZOS)).astype(np.float32) / 255
+        return (q * (1 - gris) + q.mean(-1, keepdims=True) * gris) ** 1.15 * luz
+    B = [
+        [bajo('07_cristalera_restaurante', 1.1, 0.15), bajo('06_regalos_guirnaldas', 1.7, 0), bajo('02_bar_madera', 0.95, 0.15), T[2]],
+        [bajo('08_arcos_cristal', 1.25, 0.15, 8), bajo('01_boutique_maniquies', 1.05, 0.2), T[3], bajo('09_escaparate_lanas', 0.85, 0.5)],
+        [bajo('10_portal_madera', 0.55, 0.6, 240), bajo('03_cafe_puerta_roja', 0.9, 0.15), T[1], bajo('07_cristalera_restaurante', 0.85, 0.55)[:, ::-1]],
+    ]
+    guardar(Image.fromarray((np.clip(np.concatenate([np.concatenate(f, 1) for f in B], 0), 0, 1) * 255).astype(np.uint8)), 'comercios', 82)
 
 
 def cielos():
@@ -208,7 +232,7 @@ def horizontes():
     """Bandas lejanas: edificios de verdad y laderas de abetos de verdad, en varias capas."""
     W, H = 4096, 256
     ciudad = Image.new('RGBA', (W, H))
-    F = [(Image.open(D / f'fachada-{f}.webp').convert('RGB').resize((1024, 1024)), Image.open(D / f'fachada-{f}-luz.webp').convert('RGB').resize((1024, 1024))) for f in ('021', '022', '023', '024', '025')]
+    F = [(Image.open(D / f'fachada-{f}.webp').convert('RGB').resize((1024, 1024)), Image.open(D / f'fachada-{f}-luz.webp').convert('RGB').resize((1024, 1024))) for f in ('021', '022', '023', '009', '025')]
     for capa, (alto, bruma) in enumerate(((200, 0.72), (160, 0.5), (110, 0.3))):
         x = 0
         while x < W:

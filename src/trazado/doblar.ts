@@ -19,7 +19,7 @@ const [nodoPlano, nodoAlzado] = [uniformArray(plano, 'vec4'), uniformArray(alzad
  * Este nodo lleva cada vértice a su sitio en la carretera curva: dibujos, tráfico y sombras a la vez.
  */
 /** Posición antes de doblar la carretera, para saber en cada punto si está en un túnel. */
-const recto = varyingProperty('vec3', 'rectoCarretera');
+export const recto = varyingProperty('vec3', 'rectoCarretera');
 
 /** Metros a cada lado que no se tocan, y ancho que queda después en un puerto. */
 const LIBRE = 14;

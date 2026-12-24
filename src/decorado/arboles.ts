@@ -58,7 +58,7 @@ function materialPlanta(color: THREE.Texture, relieve: THREE.Texture, celdas: TH
 }
 
 export function materialArboles(): { coniferas: THREE.Material; frondoso: THREE.Material } {
-  const [color, relieve] = [foto(arbolesUrl), foto(arbolesRelieve, { color: false })];
+  const [color, relieve] = [foto(arbolesUrl, { nitidez: 1 }), foto(arbolesRelieve, { color: false, nitidez: 1 })];
   return {
     coniferas: materialPlanta(color, relieve, new THREE.Vector2(4, 2), 0.36, (c, p) => vec2(floor(mod(c, 4)).add(p.x), floor(c.div(4)).oneMinus().add(p.y))),
     frondoso: materialPlanta(color, relieve, new THREE.Vector2(2, 2), 0.42, (_, p) => vec2(p.x.add(1), p.y)),
@@ -67,6 +67,6 @@ export function materialArboles(): { coniferas: THREE.Material; frondoso: THREE.
 
 /** Cuatro grupos distintos de hierba y helechos. */
 export const materialMatas = () => materialPlanta(
-  foto(matasUrl), foto(matasRelieve, { color: false }), new THREE.Vector2(2, 2), 0.4,
+  foto(matasUrl, { nitidez: 1 }), foto(matasRelieve, { color: false, nitidez: 1 }), new THREE.Vector2(2, 2), 0.4,
   (c, p) => vec2(floor(mod(c, 2)).add(p.x), floor(c.div(2)).oneMinus().add(p.y)),
 );

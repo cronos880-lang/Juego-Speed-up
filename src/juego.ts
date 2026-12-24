@@ -16,6 +16,7 @@ import { Menu } from './interfaz/menu';
 import { PanelMando } from './interfaz/panel-mando';
 import { orientacion } from './fisica/mundo';
 import { Bucle } from './nucleo/bucle';
+import { medirRendimiento } from './nucleo/medicion';
 import { guardar, type Guardado } from './nucleo/memoria';
 import { Pantalla, type Calidad } from './nucleo/pantalla';
 import { limitar, mezclar } from './nucleo/util';
@@ -44,7 +45,7 @@ export class Juego {
   private readonly marcadores = new Marcadores();
   private readonly menu: Menu;
   private readonly bucle = new Bucle(PASO_FISICA);
-  private readonly carretera = new Carretera();
+  private readonly carretera: Carretera;
   private readonly coche: ModeloCoche;
   private readonly oponente: Oponente;
   private readonly ambiente: Atardecer;
@@ -67,6 +68,7 @@ export class Juego {
 
   constructor(contenedor: HTMLElement, coches: Modelos, trafico: THREE.Group, private readonly datos: Guardado) {
     this.partida = new Partida(Date.now(), datos.modo, datos.nivel, COSTA);
+    this.carretera = new Carretera(trafico);
     this.trafico = new VistaTrafico(trafico);
     this.coche = new ModeloCoche(coches.jugador, COCHES.jugador);
     this.oponente = new Oponente(coches.rival);
@@ -74,6 +76,11 @@ export class Juego {
     this.sombra.position.y = 0.02;
     const enCarretera = [this.coche.grupo, this.coche.haz, this.sombra, this.trafico.grupo, this.oponente.grupo, this.efectos.grupo];
     for (const o of enCarretera) seguirCarretera(o);
+    // El coche tapa buena parte de la carretera: va el primero.
+    this.coche.grupo.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m && !m.transparent) o.renderOrder = -9;
+    });
     this.escena.add(this.carretera.grupo, this.carretera.mar, ...enCarretera);
     this.camara.efectos = this.datos.efectos;
     this.sonido.volumen = this.datos.volumen;
@@ -112,6 +119,24 @@ export class Juego {
     this.listo = true;
     this.menu.inicio(this.pantalla.grafica);
     await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
+  }
+
+  /** Prueba de rendimiento: ver `medicion.ts`. */
+  async medir(avisar: (texto: string) => void): Promise<string> {
+    await this.pantalla.renderer.setAnimationLoop(null);
+    const p = this.partida = new Partida(1, 'carrera', 'normal', COSTA);
+    while (p.estado === 'salida') p.avanzar(ENTRADA_NULA, PASO_FISICA);
+    return medirRendimiento({
+      pantalla: this.pantalla,
+      situar: (s) => {
+        if (Math.abs(p.coche.s - s) > 20) p.trafico.reiniciar(s - 60);
+        p.coche.colocar(s, 1.8, 50);
+        this.camara.colocar(1.8);
+        this.pintar(0, 1);
+      },
+      calidad: async (c) => { this.aplicarCalidad(c); await this.pantalla.precargar(); },
+      sombras: (si) => { this.ambiente.sol.castShadow = si; },
+    }, avisar);
   }
 
   private aplicarCalidad(c: Calidad) {
@@ -232,7 +257,7 @@ export class Juego {
       if (this.partida.estado === 'fin' && (this.esperaFin += dtVista) > 1.6) this.acabar();
     }
     this.pintar(dtVista, alfa);
-    this.marcadores.medir(dt, this.pantalla.tamano);
+    this.marcadores.medir(dt, `${this.pantalla.tamano} · nitidez ${this.pantalla.nitidez} %`);
     const v = this.modo === 'jugando' && this.datos.efectos ? this.partida.coche.v : 0;
     this.pantalla.dibujar(dt, this.modo === 'jugando', v);
   }

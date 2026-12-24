@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, float, length, luminance, max, pass, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, float, length, luminance, max, pass, rtt, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Atardecer } from '../ambiente/atardecer';
 import { ResolucionDinamica } from './resolucion';
@@ -19,6 +19,8 @@ export class Pantalla {
   private readonly punto = new THREE.Vector3();
   private readonly pase: ReturnType<typeof pass>;
   private calidad: Calidad = 'baja';
+  /** Solo para la prueba de rendimiento: dibuja la escena sin resplandor ni desenfoque. */
+  sinEfectos = false;
 
   constructor(
     contenedor: HTMLElement, private readonly escena: THREE.Scene,
@@ -41,7 +43,8 @@ export class Pantalla {
   /** Resplandor, desenfoque de velocidad, viñeta y, en Alta, rayos de sol. */
   private crearEfectos(alta: boolean): THREE.RenderPipeline {
     const imagen = this.pase.getTextureNode('output');
-    const muestras = alta ? 10 : 6;
+    const muestras = 6;
+    const rayos = alta ? this.crearRayos(imagen) : null;
     const resplandor = bloom(imagen, alta ? 0.38 : 0.32, 0.5, 0.95);
     const composicion = Fn(() => {
       const centro = vec2(0.5, 0.46);
@@ -49,31 +52,43 @@ export class Pantalla {
       // El centro, donde se mira para conducir, queda siempre nítido.
       const borde = smoothstep(0.16, 0.62, length(haciaCentro.mul(vec2(1, 0.8))));
       const paso = haciaCentro.mul(this.desenfoque).mul(borde).div(muestras);
-      let suma: THREE.Node<'vec3'> = vec3(imagen.sample(screenUV).rgb);
-      for (let i = 1; i < muestras; i++) suma = suma.add(imagen.sample(screenUV.add(paso.mul(i))).rgb);
-      let color: THREE.Node<'vec3'> = suma.div(muestras).add(resplandor.rgb);
-      if (alta) {
-        // Rayos: la luz que dejan pasar palmeras, farolas y coches entre cada punto y el sol.
-        const n = 14;
-        const haciaSol = vec2(this.solEnPantalla).sub(screenUV);
-        const salto = haciaSol.mul(0.85 / n);
-        const luz = float(0).toVar();
-        // Con el sol fuera de la vista no se calcula nada.
-        If(this.fuerzaRayos.greaterThan(0.01), () => {
-          for (let i = 1; i <= n; i++) {
-            const m = luminance(imagen.sample(screenUV.add(salto.mul(i))).level(float(0)).rgb);
-            luz.addAssign(smoothstep(0.75, 1.15, m).mul(1 - i / (n + 6)));
-          }
-        });
-        const cerca = max(float(1).sub(length(haciaSol).mul(1.25)), 0);
-        color = color.add(vec3(1, 0.62, 0.32).mul(luz.div(n)).mul(cerca).mul(this.fuerzaRayos).mul(0.55));
-      }
+      const suma = vec3(imagen.sample(screenUV).level(float(0)).rgb).toVar();
+      // Donde no hay nada que desenfocar basta con leer un punto.
+      If(borde.mul(this.desenfoque).greaterThan(0.002), () => {
+        for (let i = 1; i < muestras; i++) suma.addAssign(imagen.sample(screenUV.add(paso.mul(i))).level(float(0)).rgb);
+        suma.divAssign(muestras);
+      });
+      let color: THREE.Node<'vec3'> = suma.add(resplandor.rgb);
+      if (rayos) color = color.add(rayos.rgb);
       const vineta = float(1).sub(smoothstep(0.42, 0.95, length(screenUV.sub(0.5))).mul(0.42));
       return vec4(color.mul(vineta), 1);
     });
     const tuberia = new THREE.RenderPipeline(this.renderer);
     tuberia.outputNode = composicion();
     return tuberia;
+  }
+
+  /**
+   * Rayos: la luz que dejan pasar árboles, farolas y coches entre cada punto y el sol. Son manchas suaves: se calculan
+   * en una imagen de 480×224 y se amplían, con una parte mínima del trabajo de hacerlo punto a punto.
+   */
+  private crearRayos(imagen: ReturnType<ReturnType<typeof pass>['getTextureNode']>) {
+    const n = 14;
+    const calculo = Fn(() => {
+      const haciaSol = vec2(this.solEnPantalla).sub(screenUV);
+      const salto = haciaSol.mul(0.85 / n);
+      const luz = float(0).toVar();
+      // Con el sol fuera de la vista no se calcula nada.
+      If(this.fuerzaRayos.greaterThan(0.01), () => {
+        for (let i = 1; i <= n; i++) {
+          const m = luminance(imagen.sample(screenUV.add(salto.mul(i))).level(float(0)).rgb);
+          luz.addAssign(smoothstep(0.75, 1.15, m).mul(1 - i / (n + 6)));
+        }
+      });
+      const cerca = max(float(1).sub(length(haciaSol).mul(1.25)), 0);
+      return vec4(vec3(1, 0.62, 0.32).mul(luz.div(n)).mul(cerca).mul(this.fuerzaRayos).mul(0.55), 1);
+    });
+    return rtt(calculo(), 480, 224, { depthBuffer: false });
   }
 
   async iniciar(calidad: Calidad) {
@@ -85,6 +100,12 @@ export class Pantalla {
     this.calidad = calidad;
     this.ambiente.sol.castShadow = calidad !== 'baja';
     this.resolucion.reiniciar();
+    this.ajustar();
+  }
+
+  /** Para la prueba de rendimiento. */
+  fijarEscala(e: number) {
+    this.resolucion.escala = e;
     this.ajustar();
   }
 
@@ -102,7 +123,7 @@ export class Pantalla {
   /** `medir` solo durante la partida, para que los menús no falseen el ritmo. */
   dibujar(dt: number, medir: boolean, velocidad: number) {
     if (medir && this.resolucion.medir(dt)) this.ajustar();
-    if (this.calidad === 'baja') {
+    if (this.calidad === 'baja' || this.sinEfectos) {
       this.renderer.render(this.escena, this.camara);
       return;
     }
@@ -119,9 +140,12 @@ export class Pantalla {
   /** Prepara los materiales antes de empezar, para evitar tirones. */
   async precargar() {
     // Lo oculto o fuera de cámara (llamas, freno, arco) no se prepararía: se muestra solo para esto.
-    const antes: [THREE.Object3D, boolean, boolean][] = [];
+    const antes: [THREE.Object3D, boolean, boolean, number][] = [];
     this.escena.traverse((o) => {
-      antes.push([o, o.visible, o.frustumCulled]);
+      // Una fila sin copias en este tramo no se dibujaría: se le deja una.
+      const copias = o as THREE.InstancedMesh;
+      antes.push([o, o.visible, o.frustumCulled, copias.isInstancedMesh ? copias.count : -1]);
+      if (copias.isInstancedMesh && !copias.count) copias.count = 1;
       o.visible = true;
       o.frustumCulled = false;
     });
@@ -133,12 +157,16 @@ export class Pantalla {
       if (this.calidad === 'baja') this.renderer.render(this.escena, this.camara); else this.efectos[this.calidad].render();
       await (this.renderer.backend as unknown as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
     } finally {
-      for (const [o, visible, recorte] of antes) {
+      for (const [o, visible, recorte, copias] of antes) {
+        if (copias >= 0) (o as THREE.InstancedMesh).count = copias;
         o.visible = visible;
         o.frustumCulled = recorte;
       }
     }
   }
+
+  /** Parte de la resolución que usa ahora el ajuste automático, en tanto por ciento. */
+  get nitidez(): number { return Math.round(this.resolucion.escala * 100); }
 
   get tamano(): string {
     const c = this.renderer.domElement;

@@ -32,7 +32,7 @@ export async function cargarTrafico(): Promise<THREE.Group> {
  * Un solo material por modelo. La textura de datos dice, punto a punto, cuánto se tiñe con el color
  * de cada coche (rojo), la rugosidad (verde) y la luz propia de pilotos y faros (azul).
  */
-function materialVehiculo(original: THREE.MeshStandardMaterial): THREE.Material {
+function materialVehiculo(original: THREE.MeshStandardMaterial, luces = 2.6): THREE.Material {
   const color = texture(original.map!).rgb;
   const datos = texture(original.roughnessMap!);
   const m = new THREE.MeshStandardNodeMaterial();
@@ -40,7 +40,7 @@ function materialVehiculo(original: THREE.MeshStandardMaterial): THREE.Material 
   m.colorNode = color.mul(mix(vec3(1), instanceColor, datos.r)).div(instanceColor);
   m.roughnessNode = datos.g;
   m.metalnessNode = datos.r.mul(0.25);
-  m.emissiveNode = color.mul(datos.b).mul(2.6);
+  m.emissiveNode = color.mul(datos.b).mul(luces);
   return m;
 }
 
@@ -70,6 +70,21 @@ export class VistaTrafico {
   private readonly q = new THREE.Quaternion();
   private readonly q2 = new THREE.Quaternion();
 
+  /** Un modelo del tráfico, en metros. */
+  private static pieza(modelos: THREE.Group, nombre: string) {
+    const o = modelos.getObjectByName(nombre);
+    if (!(o instanceof THREE.Mesh)) throw new Error(`Falta el modelo ${nombre}`);
+    o.updateMatrixWorld();
+    // El archivo guarda las medidas comprimidas: se devuelven a metros.
+    return { geometria: enMetros(o.geometry as THREE.BufferGeometry, o.matrixWorld), original: o.material as THREE.MeshStandardMaterial };
+  }
+
+  /** Modelo ligero con las luces apagadas, para los coches aparcados. */
+  static aparcado(modelos: THREE.Group, modelo: Modelo) {
+    const { geometria, original } = VistaTrafico.pieza(modelos, `${modelo}-lejos`);
+    return { geometria, material: materialVehiculo(original, 0) };
+  }
+
   constructor(modelos: THREE.Group) {
     const instancias = (g: THREE.BufferGeometry, m: THREE.Material, n = MAXIMO) => {
       const x = new THREE.InstancedMesh(g, m, n);
@@ -79,18 +94,12 @@ export class VistaTrafico {
       return x;
     };
     const lote = (aspecto: Modelo): Lote => {
-      const pieza = (nivel: string) => {
-        const o = modelos.getObjectByName(`${aspecto}-${nivel}`);
-        if (!(o instanceof THREE.Mesh)) throw new Error(`Falta el modelo ${aspecto}-${nivel}`);
-        o.updateMatrixWorld();
-        // El archivo guarda las medidas comprimidas: se devuelven a metros.
-        const g = enMetros(o.geometry as THREE.BufferGeometry, o.matrixWorld);
-        return { g, material: o.material as THREE.MeshStandardMaterial };
-      };
+      const pieza = (nivel: string) => VistaTrafico.pieza(modelos, `${aspecto}-${nivel}`);
       const [cerca, lejos] = [pieza('cerca'), pieza('lejos')];
-      const material = materialVehiculo(cerca.material);
-      const r = { cerca: instancias(cerca.g, material), lejos: instancias(lejos.g, material) };
-      r.cerca.castShadow = r.lejos.castShadow = true;
+      const material = materialVehiculo(cerca.original);
+      const r = { cerca: instancias(cerca.geometria, material), lejos: instancias(lejos.geometria, material) };
+      // La sombra real solo alcanza a los cercanos; los demás llevan una mancha debajo.
+      r.cerca.castShadow = true;
       for (const x of [r.cerca, r.lejos]) x.setColorAt(0, COLORES[0]!);
       return r;
     };

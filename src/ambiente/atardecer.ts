@@ -157,7 +157,7 @@ function sierras(): THREE.Group {
 /** Horizonte fotografiado, en una banda alrededor: edificios lejanos o laderas de abetos. */
 function horizonte(radio: number, alto: number, url: string): THREE.Mesh {
   const g = new THREE.CylinderGeometry(radio, radio, alto, 64, 1, true).scale(-1, 1, 1);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { repetir: true }), transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { repetir: true }), transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   m.position.y = alto / 2 - 45;
   m.renderOrder = -1;
   return m;
@@ -166,7 +166,7 @@ function horizonte(radio: number, alto: number, url: string): THREE.Mesh {
 /** Cielo fotografiado, de lo más alto a 6 grados bajo el horizonte. En la foto el sol está justo al frente. */
 function cieloReal(url: string): THREE.Mesh {
   const g = new THREE.SphereGeometry(1880, 64, 32, 0, Math.PI * 2, 0, (96 / 180) * Math.PI).scale(1, 1, -1);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { reducidas: false }), transparent: true, side: THREE.DoubleSide, fog: false, depthWrite: false }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { reducidas: false }), transparent: true, side: THREE.DoubleSide, forceSinglePass: true, fog: false, depthWrite: false }));
   m.rotation.y = THREE.MathUtils.degToRad(SOL.giro);
   m.renderOrder = -2.5;
   m.frustumCulled = false;
@@ -194,7 +194,8 @@ export class Atardecer {
     // Una esfera, y no `background`: el motor convertiría la imagen en un cubo enorme y más borroso.
     this.boveda = new THREE.MeshBasicMaterial({ map: cielo, side: THREE.DoubleSide, fog: false, depthWrite: false });
     const boveda = new THREE.Mesh(new THREE.SphereGeometry(1900, 64, 48).scale(1, 1, -1), this.boveda);
-    boveda.renderOrder = -3;
+    // Al final de lo opaco: donde ya hay algo delante no se vuelve a pintar.
+    boveda.renderOrder = 5;
     boveda.frustumCulled = false;
     this.cieloDibujado = boveda;
     this.lejano.add(boveda);
@@ -213,6 +214,7 @@ export class Atardecer {
     this.niebla = new THREE.Fog(0xffffff, 60, 500);
     escena.fog = this.niebla;
     this.sierras = sierras();
+    this.sierras.traverse((o) => { o.renderOrder = 4; });
     this.fondos = [
       { malla: cieloReal(cieloCiudad), zona: 'ciudad' }, { malla: cieloReal(cieloBosque), zona: 'bosque' },
       { malla: horizonte(960, 260, horizonteCiudad), zona: 'ciudad' }, { malla: horizonte(950, 250, horizonteBosque), zona: 'bosque' },

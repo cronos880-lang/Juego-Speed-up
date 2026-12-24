@@ -26,6 +26,12 @@ async function arrancar() {
   const juego = new Juego(buscar('escena'), coches, trafico, datos);
   if (new URLSearchParams(location.search).has('prueba')) Object.assign(window, { juego });
   await juego.iniciar();
+  if (new URLSearchParams(location.search).has('medir')) {
+    buscar('jugar').hidden = true;
+    const texto = buscar('texto');
+    texto.style.cssText = 'white-space:pre-line;font-size:17px;max-width:none';
+    texto.textContent = await juego.medir((t) => { texto.textContent = t; });
+  }
 }
 
 arrancar().catch((e: unknown) => {

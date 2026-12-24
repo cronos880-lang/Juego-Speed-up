@@ -50,19 +50,19 @@ export function crearBosque(anadir: Anadir) {
   const abetos = (separacion: number, cerca: number, lejos: number, sal: number) => fila(alto, coniferas, { separacion, cerca, lejos, sal, talla: [0.85, 1.3], plantas: ABETOS, tenir: verde });
   const brotes = (separacion: number, cerca: number, lejos: number, sal: number, talla: readonly [number, number] = [0.6, 1.25]) => fila(brote, coniferas, { separacion, cerca, lejos, sal, talla, plantas: BROTES, celda: 4, tenir: verde });
 
-  anadir(abetos(3, 16.5, 28, 0), { sombra: true });
-  anadir(brotes(2.6, 15.5, 30, 3), { sombra: true });
-  anadir(fila(hoja, frondoso, { separacion: 11, cerca: 15.5, lejos: 26, sal: 9, talla: [1.2, 2.1], plantas: [FRONDOSO], tenir: (azar, t) => { t.copy(OTONO[Math.floor(azar() * OTONO.length)]!); } }), { sombra: true });
-  anadir(abetos(1.25, 26, 62, 5));
-  anadir(brotes(1.5, 24, 64, 11));
+  anadir(abetos(3, 16.5, 28, 0), { sombra: true, orden: -3 });
+  anadir(brotes(2.6, 15.5, 30, 3), { sombra: true, orden: -3 });
+  anadir(fila(hoja, frondoso, { separacion: 11, cerca: 15.5, lejos: 26, sal: 9, talla: [1.2, 2.1], plantas: [FRONDOSO], tenir: (azar, t) => { t.copy(OTONO[Math.floor(azar() * OTONO.length)]!); } }), { sombra: true, orden: -3 });
+  anadir(abetos(1.25, 26, 62, 5), { orden: -2 });
+  anadir(brotes(1.5, 24, 64, 11), { orden: -2 });
   // Al fondo, los de ramas hasta el suelo: de lejos los troncos desnudos se pierden y las copas parecerían flotar.
-  anadir(brotes(0.6, 50, 120, 7, [1.3, 2.1]));
-  anadir(brotes(0.45, 100, 215, 17, [1.5, 2.6]));
+  anadir(brotes(0.75, 50, 120, 7, [1.4, 2.3]), { orden: -1 });
+  anadir(brotes(0.6, 100, 215, 17, [1.7, 2.9]), { orden: 0 });
 
   const hierba = (separacion: number, cerca: number, lejos: number, sal: number, alcance: number) => fila(mata, materialMata, {
     separacion, cerca, lejos, sal, alcance, talla: [1.1, 2], hundir: 0.06, plantas: [[1, 1], [1, 1], [1, 1], [1, 1]], tenir: verde,
   });
   const materialMata = materialMatas();
-  anadir(hierba(0.55, 14.2, 16.6, 1, 240));
-  anadir(hierba(0.8, 16, 34, 13, 240), { desde: 'media' });
+  anadir(hierba(0.55, 14.2, 16.6, 1, 240), { orden: -4 });
+  anadir(hierba(0.8, 16, 34, 13, 240), { desde: 'media', orden: -4 });
 }

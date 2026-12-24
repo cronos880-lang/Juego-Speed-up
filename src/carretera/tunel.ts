@@ -5,6 +5,8 @@ import { caja, pintar, unir } from '../nucleo/geometria';
 import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
 import rocaUrl from '../recursos/decorado/roca-costa.webp?url';
+import { type Zona, zonaEn } from '../ambiente/zonas';
+import { NOMBRE_RUTA } from '../trazado/rutas';
 import { seguirCarretera } from '../trazado/doblar';
 import type { Tunel } from '../trazado/trazado';
 
@@ -95,13 +97,20 @@ function materialHormigon(): THREE.Material {
   return m;
 }
 
-/** Montaña que atraviesa el túnel: baja hasta el mar por la izquierda y se une a la ladera por la derecha. */
-function montana(largo: number, semilla: number): THREE.BufferGeometry {
+/** Roca, roca en sombra y lo que crece o cuaja en los llanos. */
+const COLORES: Partial<Record<Zona, readonly [number, number, number]>> = {
+  desierto: [0xb0623c, 0x7a3d28, 0xb98a5c], nieve: [0x6d7788, 0x434b59, 0xe6f2ff],
+};
+
+/** Montaña que atraviesa el túnel: en la costa baja hasta el mar por la izquierda; en lo demás se une a la ladera por los dos lados. `inicio`: metro en el que empieza. */
+function montana(largo: number, semilla: number, inicio: number): THREE.BufferGeometry {
   const ruido = crearRuido(semilla);
   const { ancho, alto } = FRENTE;
-  const xs = [-115, -92, -72, -56, -44, -35, -28, -22.5, -18, -ancho + 0.3, -9, 0, 9, ancho - 0.3, 18, 22, 27, 34, 43, 55, 70, 90, 115, 145, 180];
+  const mar = NOMBRE_RUTA === 'costa';
+  const derecha = [18, 22, 27, 34, 43, 55, 70, 90, 115, 145, 180];
+  const xs = [...(mar ? [-115, -92, -72, -56, -44, -35, -28, -22.5, -18] : derecha.map((x) => -x).reverse()), -ancho + 0.3, -9, 0, 9, ancho - 0.3, ...derecha];
   const filas = Math.round(largo / 7);
-  const base = (x: number) => (x < 0 ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : Math.max(-1, (x - 15) * 0.13 - 1.5));
+  const base = (x: number) => (x < 0 && mar ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : Math.max(-1, (Math.abs(x) - 15) * 0.13 - 1.5));
   const p: number[] = [];
   const indices: number[] = [];
   for (let i = 0; i <= filas; i++) {
@@ -110,7 +119,8 @@ function montana(largo: number, semilla: number): THREE.BufferGeometry {
     for (const x of xs) {
       const r = ruido.fractal((x + 200) / 26, z / 26 + semilla, 4);
       const r2 = ruido.fractal((x + 200) / 8, z / 8 + semilla, 3);
-      const cima = x < 0 ? 34 - Math.max(0, -x - 6) * 1.05 : 34 + 10 * suave(x / 50) - 44 * suave((x - 70) / 110);
+      const l = Math.abs(x);
+      const cima = x < 0 && mar ? 34 - Math.max(0, -x - 6) * 1.05 : 34 + 10 * suave(l / 50) - 44 * suave((l - 70) / 110);
       const lejos = cima + (r - 0.5) * 34 + (r2 - 0.5) * 7;
       const centro = Math.abs(x) <= ancho;
       // Sobre el frontal arranca a la altura del hormigón; a los lados sube desde el suelo.
@@ -133,14 +143,20 @@ function montana(largo: number, semilla: number): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setIndex(indices);
   g.computeVertexNormals();
-  const [roca, oscura, hierba] = [new THREE.Color(0x7d5f4a), new THREE.Color(0x553d36), new THREE.Color(0x877a48)];
+  const paleta = (z: Zona) => (COLORES[z] ?? [0x7d5f4a, 0x553d36, 0x877a48] as const).map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color];
+  // A cada boca, los colores del ambiente al que da.
+  const [aqui, alli] = [paleta(zonaEn(inicio)), paleta(zonaEn(inicio + largo))];
   const tono = new THREE.Color();
   const n = g.getAttribute('normal');
   const c: number[] = [];
   for (let i = 0; i < n.count; i++) {
     const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
+    const [roca, oscura, hierba] = -z < largo / 2 ? aqui : alli;
     tono.copy(oscura).lerp(roca, limitar(ruido.fractal((x + 200) / 9, (y + 80) / 5 - z / 13, 3) * 1.9 - 0.4, 0, 1));
-    tono.lerp(hierba, limitar((n.getY(i) - 0.62) * 3.2, 0, 1) * 0.85);
+    // La nieve cuaja en más pendiente que la hierba, y lo tapa todo.
+    const nieve = hierba.b > 0.9;
+    tono.lerp(hierba, limitar((n.getY(i) - (nieve ? 0.5 : 0.62)) * 3.2, 0, 1) * 0.85);
+    if (nieve) tono.multiplyScalar(1 + limitar((n.getY(i) - 0.5) * 3, 0, 1) * 1.6);
     c.push(tono.r, tono.g, tono.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
@@ -177,7 +193,7 @@ export class Tuneles {
       const salida = new THREE.Mesh(frente, hormigon);
       salida.rotation.y = Math.PI;
       salida.position.z = -largo;
-      const cerro = new THREE.Mesh(montana(largo - VUELO * 2 + 2, 61 + i * 7), piedra);
+      const cerro = new THREE.Mesh(montana(largo - VUELO * 2 + 2, 61 + i * 7, inicio), piedra);
       cerro.position.z = -VUELO + 1;
       o.add(new THREE.Mesh(interior(largo), liso), entrada, salida, cerro, new THREE.Mesh(luces(largo, separacion), brillo));
       // Tapa casi todo lo de detrás: se dibuja antes que el decorado para no pintarlo en balde.

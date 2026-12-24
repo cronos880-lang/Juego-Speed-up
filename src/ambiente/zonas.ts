@@ -1,37 +1,33 @@
-import { COSTA } from '../trazado/trazado';
 import { limitar, modulo } from '../nucleo/util';
+import { RUTA, VIA, type Zona } from '../trazado/rutas';
 
-export type Zona = 'costa' | 'ciudad' | 'bosque';
+export type { Zona };
 /** Cuánto hay de cada ambiente en un punto de la carretera. Suman 1. */
 export type Pesos = Readonly<Record<Zona, number>>;
-
-/**
- * Cambios de ambiente: dónde empieza y acaba cada uno. Los dos primeros ocurren dentro de un túnel,
- * donde no se ven; el último, a cielo abierto, es más largo: el bosque se va aclarando hasta el mar.
- */
-const CAMBIOS: readonly [inicio: number, fin: number, zona: Zona][] = [
-  [2090, 2190, 'ciudad'],
-  [3715, 3815, 'bosque'],
-  [5300, 5640, 'costa'],
-];
 
 const suave = (t: number) => t * t * (3 - 2 * t);
 
 export function pesos(s: number): Pesos {
-  const m = modulo(s, COSTA.largo);
-  let [antes, ahora, t]: [Zona, Zona, number] = ['costa', 'costa', 1];
-  for (const [inicio, fin, zona] of CAMBIOS) {
+  const m = modulo(s, VIA.largo);
+  let [antes, ahora, t]: [Zona, Zona, number] = [RUTA.inicial, RUTA.inicial, 1];
+  for (const [inicio, fin, zona] of RUTA.cambios) {
     if (m <= inicio) break;
     [antes, ahora, t] = [ahora, zona, suave(limitar((m - inicio) / (fin - inicio), 0, 1))];
   }
-  const p = { costa: 0, ciudad: 0, bosque: 0 };
+  const p = { costa: 0, ciudad: 0, bosque: 0, desierto: 0, nieve: 0 };
   p[antes] += 1 - t;
   p[ahora] += t;
   return p;
 }
 
+/** El ambiente que manda en un punto. */
+export const zonaEn = (s: number): Zona => {
+  const p = pesos(s);
+  return (Object.keys(p) as Zona[]).reduce((a, b) => (p[b] > p[a] ? b : a));
+};
+
 /** Lo que hay entre las bocas de un túnel lo tapa la montaña. */
 export const enTunel = (s: number, margen = 12) => {
-  const m = modulo(s, COSTA.largo);
-  return COSTA.tuneles.some(([a, b]) => m > a - margen && m < b + margen);
+  const m = modulo(s, VIA.largo);
+  return VIA.tuneles.some(([a, b]) => m > a - margen && m < b + margen);
 };

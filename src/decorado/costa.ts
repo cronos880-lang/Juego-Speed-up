@@ -1,10 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { floor, mod, vec2 } from 'three/tsl';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { foto } from '../nucleo/fotos';
 import { crearRuido } from '../nucleo/util';
-import { COSTA } from '../trazado/trazado';
-import { materialPlanta, silueta } from './arboles';
+import { VIA } from '../trazado/rutas';
+import { clasesDePlanta, silueta } from './arboles';
 import { type Anadir, type Colocar, Fila, quitar } from './fila';
 import { alturaTerreno, borde } from './terreno';
 import plantasUrl from '../recursos/decorado/plantas-costa.webp?url';
@@ -19,19 +18,15 @@ const PALMERAS = [[2.72, 16.24], [2.72, 13.68], [3.77, 9.26], [4.5, 12.45]] as c
 const ruido = crearRuido(63);
 /** Dónde se juntan las plantas: valores altos y bajos que cambian despacio a lo largo de la carretera. */
 const rodal = (s: number, metros: number, sal: number) => {
-  const n = Math.round(COSTA.largo / metros);
-  return ruido.fractal((s / COSTA.largo) * n + sal * 37 * n, sal * 3.7, 2, n);
+  const n = Math.round(VIA.largo / metros);
+  return ruido.fractal((s / VIA.largo) * n + sal * 37 * n, sal * 3.7, 2, n);
 };
 
 const giro = new THREE.Matrix4();
 
 /** Palmeras, matorral, hierba alta y rocas. Las plantas son fotografías recortadas que miran a la cámara. */
 export function crearCosta(anadir: Anadir) {
-  const [color, relieve] = [foto(plantasUrl, { nitidez: 1 }), foto(plantasRelieve, { color: false, nitidez: 1 })];
-  /** Cada clase de planta ocupa una parte de la lámina: tamaño de su celda, columnas, y dónde empieza contando desde abajo. */
-  const material = (ancho: number, alto: number, columnas: number, x0: number, y0: number, recorta: number) => materialPlanta(
-    color, relieve, new THREE.Vector2(ancho, alto), recorta, (n, p) => vec2(floor(mod(n, columnas)).add(x0).add(p.x), floor(n.div(columnas)).negate().add(y0).add(p.y)), 170,
-  );
+  const material = clasesDePlanta(plantasUrl, plantasRelieve);
   const palmera = material(4, 2, 4, 0, 1, 0.4);
   const monte = material(2, 4, 1, 0, 1, 0.4);
   const mata = material(4, 8, 2, 2, 3, 0.42);
@@ -108,7 +103,7 @@ export function crearCosta(anadir: Anadir) {
 }
 
 /** Peñasco de cantos vivos. */
-function crearRoca(): THREE.BufferGeometry {
+export function crearRoca(): THREE.BufferGeometry {
   const ruidoRoca = crearRuido(88);
   const g = new THREE.IcosahedronGeometry(1, 3);
   const [q, t] = [g.getAttribute('position'), g.getAttribute('uv')];

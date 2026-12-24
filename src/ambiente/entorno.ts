@@ -3,7 +3,7 @@ import { Fn, If, cameraPosition, float, mix, normalWorld, positionWorld, reflect
 import { lienzo } from '../nucleo/geometria';
 import { crearAzar, modulo } from '../nucleo/util';
 import { LAMPARAS, recto } from '../trazado/doblar';
-import { COSTA } from '../trazado/trazado';
+import { RUTA, VIA, ZONAS } from '../trazado/rutas';
 import { actualizarCieloReflejado, cieloFoto } from './cielo-reflejado';
 import { pesos, type Zona } from './zonas';
 
@@ -23,12 +23,16 @@ interface Aire {
   farolas: number; charcos: number;
   /** Color de la grava del arcén y cuánto sol tapan los árboles. */
   grava: Trio; hojas: number;
+  /** Cuánto se ve el disco del sol en un espejo. */
+  disco: number;
 }
 const AIRES: Record<Zona | 'tunel', Aire> = {
-  costa: { cenit: [0.17, 0.22, 0.34], frente: [1, 0.64, 0.4], detras: [0.4, 0.29, 0.26], suelo: [0.045, 0.034, 0.029], pared: [0.19, 0.14, 0.085], alto: 22, izquierda: 1.5, varia: 0.5, tiendas: 0, farolas: 0.5, charcos: 0.3, grava: [0.5, 0.41, 0.33], hojas: 0 },
-  ciudad: { cenit: [0.07, 0.1, 0.19], frente: [0.2, 0.2, 0.27], detras: [0.16, 0.18, 0.26], suelo: [0.018, 0.017, 0.017], pared: [0.05, 0.042, 0.038], alto: 24, varia: 0.35, tiendas: 0.95, farolas: 3, charcos: 1, grava: [0.115, 0.113, 0.11], hojas: 0 },
-  bosque: { cenit: [0.34, 0.45, 0.62], frente: [1.1, 0.88, 0.58], detras: [0.74, 0.68, 0.6], suelo: [0.045, 0.038, 0.028], pared: [0.035, 0.05, 0.025], alto: 15, varia: 0.45, tiendas: 0, farolas: 0.3, charcos: 0, grava: [0.5, 0.42, 0.32], hojas: 1 },
-  tunel: { cenit: [0.05, 0.038, 0.028], frente: [0.12, 0.08, 0.05], detras: [0.1, 0.068, 0.045], suelo: [0.02, 0.016, 0.013], pared: [0.2, 0.135, 0.08], alto: 5, varia: 0, tiendas: 0, farolas: 3.4, charcos: 0, grava: [0.4, 0.36, 0.32], hojas: 0 },
+  costa: { cenit: [0.17, 0.22, 0.34], frente: [1, 0.64, 0.4], detras: [0.4, 0.29, 0.26], suelo: [0.045, 0.034, 0.029], pared: [0.19, 0.14, 0.085], alto: 22, izquierda: 1.5, varia: 0.5, tiendas: 0, farolas: 0.5, charcos: 0.3, grava: [0.5, 0.41, 0.33], hojas: 0, disco: 1 },
+  ciudad: { cenit: [0.07, 0.1, 0.19], frente: [0.2, 0.2, 0.27], detras: [0.16, 0.18, 0.26], suelo: [0.018, 0.017, 0.017], pared: [0.05, 0.042, 0.038], alto: 24, varia: 0.35, tiendas: 0.95, farolas: 3, charcos: 1, grava: [0.115, 0.113, 0.11], hojas: 0, disco: 0 },
+  bosque: { cenit: [0.34, 0.45, 0.62], frente: [1.1, 0.88, 0.58], detras: [0.74, 0.68, 0.6], suelo: [0.045, 0.038, 0.028], pared: [0.035, 0.05, 0.025], alto: 15, varia: 0.45, tiendas: 0, farolas: 0.3, charcos: 0, grava: [0.5, 0.42, 0.32], hojas: 1, disco: 0.7 },
+  desierto: { cenit: [0.2, 0.32, 0.6], frente: [0.95, 0.9, 0.82], detras: [0.5, 0.56, 0.68], suelo: [0.15, 0.1, 0.065], pared: [0.27, 0.15, 0.085], alto: 3, varia: 0.6, tiendas: 0, farolas: 0, charcos: 0, grava: [0.62, 0.42, 0.27], hojas: 0, disco: 1 },
+  nieve: { cenit: [0.38, 0.42, 0.49], frente: [0.74, 0.74, 0.74], detras: [0.4, 0.44, 0.5], suelo: [0.2, 0.22, 0.25], pared: [0.3, 0.34, 0.38], alto: 9, varia: 0.5, tiendas: 0, farolas: 0, charcos: 0, grava: [0.95, 1.02, 1.12], hojas: 0, disco: 0.15 },
+  tunel: { cenit: [0.05, 0.038, 0.028], frente: [0.12, 0.08, 0.05], detras: [0.1, 0.068, 0.045], suelo: [0.02, 0.016, 0.013], pared: [0.2, 0.135, 0.08], alto: 5, varia: 0, tiendas: 0, farolas: 3.4, charcos: 0, grava: [0.4, 0.36, 0.32], hojas: 0, disco: 0 },
 };
 const COLORES = ['cenit', 'frente', 'detras', 'suelo', 'pared', 'grava'] as const;
 const NUMEROS = ['alto', 'varia', 'tiendas', 'farolas', 'charcos', 'hojas'] as const;
@@ -49,6 +53,8 @@ const u = {
   disco: uniform(1),
 };
 export const GRAVA = u.grava;
+/** Altura del sol que se refleja: el que está a ras del horizonte se sube un poco para que se vea en la chapa. */
+const ALTO_SOL = Math.max(0.16, Math.tan(THREE.MathUtils.degToRad(RUTA.sol.altura)));
 /** El recorrido vuelve a cero aquí: es múltiplo de la separación entre farolas y del dibujo de las sombras. */
 const VUELTA = 960;
 const DOS_PI = Math.PI * 2;
@@ -56,25 +62,26 @@ const DOS_PI = Math.PI * 2;
 /** Pone el entorno del punto `s` de la carretera. Dentro de un túnel manda el túnel. */
 export function actualizarEntorno(s: number) {
   const p = pesos(s);
-  const dentro = COSTA.cubierto(s);
-  const partes = [...(Object.keys(p) as Zona[]).map((z) => [AIRES[z], p[z] * (1 - dentro)] as const), [AIRES.tunel, dentro] as const];
+  const dentro = VIA.cubierto(s);
+  const partes = [...ZONAS.map((z) => [AIRES[z], p[z] * (1 - dentro)] as const), [AIRES.tunel, dentro] as const];
   for (const k of COLORES) u[k].value.fromArray([0, 1, 2].map((i) => partes.reduce((t, [a, w]) => t + a[k][i]! * w, 0)));
   for (const k of NUMEROS) u[k].value = partes.reduce((t, [a, w]) => t + a[k] * w, 0);
   u.altoIzquierda.value = partes.reduce((t, [a, w]) => t + (a.izquierda ?? a.alto) * w, 0);
   // El suelo no depende de dónde esté el coche: las bocas del túnel se ven desde fuera.
-  u.charcos.value = AIRES.costa.charcos * p.costa + p.ciudad + AIRES.bosque.charcos * p.bosque;
-  u.hojas.value = p.bosque;
-  const t = COSTA.tunelCercano(s);
+  const suma = (k: 'charcos' | 'hojas' | 'disco') => ZONAS.reduce((t, z) => t + AIRES[z][k] * p[z], 0);
+  u.charcos.value = suma('charcos');
+  u.hojas.value = suma('hojas');
+  const t = VIA.tunelCercano(s);
   u.tunel.value.set(t ? t[0] - s : 9999, t ? t[1] - s : 9999);
   if (dentro > 0.5) { u.lampara.value.set(3.6, 7.6, LAMPARAS, 0); u.fase.value = modulo(s - t![0] - LAMPARAS / 2, LAMPARAS); }
   else { u.lampara.value.set(10.3, 8.9, 60, 30); u.fase.value = modulo(s, 60); }
   u.recorrido.value = modulo(s, VUELTA);
-  const rumbo = COSTA.rumbo(s);
+  const rumbo = VIA.rumbo(s);
   actualizarCieloReflejado(p, rumbo);
   u.abierto.value = 1 - dentro;
-  u.disco.value = (p.costa + p.bosque * 0.7) * (1 - dentro);
+  u.disco.value = suma('disco') * (1 - dentro);
   const r = rumbo + 0.157;
-  u.sol.value.set(-Math.sin(r), 0.16, -Math.cos(r)).normalize();
+  u.sol.value.set(-Math.sin(r), ALTO_SOL, -Math.cos(r)).normalize();
 }
 
 type V3 = THREE.Node<'vec3'>;

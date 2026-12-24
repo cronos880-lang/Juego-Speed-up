@@ -25,7 +25,7 @@ import { Pantalla, type Calidad } from './nucleo/pantalla';
 import { limitar, mezclar } from './nucleo/util';
 import { materialSombra, VistaTrafico } from './trafico/modelos';
 import { actualizarTrazado, doblarPunto, seguirCarretera } from './trazado/doblar';
-import { COSTA } from './trazado/trazado';
+import { NOMBRE_RUTA, VIA } from './trazado/rutas';
 import type { NombreCoche } from './vehiculo/coches';
 import { ModeloCoche, type Modelos } from './vehiculo/modelo-coche';
 import type { Coche } from './vehiculo/coche';
@@ -91,7 +91,8 @@ export class Juego {
     this.sombra.position.y = 0.02;
     const enCarretera = [this.sombra, this.trafico.grupo, ...this.oponentes.map((o) => o.grupo), this.efectos.grupo];
     for (const o of enCarretera) seguirCarretera(o);
-    this.escena.add(this.carretera.grupo, this.carretera.mar, ...enCarretera);
+    this.escena.add(this.carretera.grupo, ...enCarretera);
+    if (this.carretera.mar) this.escena.add(this.carretera.mar);
     this.ponerCoche(datos.coche);
     this.camara.efectos = this.datos.efectos;
     this.sonido.volumen = this.datos.volumen;
@@ -110,6 +111,13 @@ export class Juego {
         this.silencio = false;
         this.sonido.volumen = v;
         guardar(this.datos);
+      },
+      ruta: (r) => {
+        this.datos.ruta = r;
+        const u = new URL(location.href);
+        if (guardar(this.datos)) u.searchParams.delete('ruta'); else u.searchParams.set('ruta', r);
+        history.replaceState(null, '', u);
+        location.reload();
       },
       modo: (m) => { this.datos.modo = m; guardar(this.datos); },
       nivel: (n) => { this.datos.nivel = n; guardar(this.datos); },
@@ -138,16 +146,19 @@ export class Juego {
     await this.pantalla.renderer.setAnimationLoop((t: number) => this.cuadro(t));
   }
 
+  /** Las mejores marcas en esta ruta. */
+  private get marca() { return this.datos.marcas[NOMBRE_RUTA]; }
+
   /** La física y los pilotos tardan mucho más la primera vez: se estrenan en una carrera que nadie ve, y no en la salida. */
   private estrenar() {
-    const p = new Partida(1, 'carrera', 'normal', COSTA, 5);
+    const p = new Partida(1, 'carrera', 'normal', VIA, 5);
     for (let i = 0; i < 720; i++) p.avanzar({ ...ENTRADA_NULA, gas: 1 }, PASO_FISICA);
     p.liberar();
   }
 
   private nuevaPartida(semilla: number) {
     const { modo, nivel, rivales } = this.datos;
-    return new Partida(semilla, modo, nivel, COSTA, rivales);
+    return new Partida(semilla, modo, nivel, VIA, rivales);
   }
 
   /** Cambia el coche del jugador. Falso si ya lo llevaba. */
@@ -176,7 +187,7 @@ export class Juego {
   /** Prueba de rendimiento: ver `medicion.ts`. */
   async medir(avisar: (texto: string) => void): Promise<string> {
     await this.pantalla.renderer.setAnimationLoop(null);
-    const p = this.partida = new Partida(1, 'carrera', 'normal', COSTA, 5);
+    const p = this.partida = new Partida(1, 'carrera', 'normal', VIA, 5);
     while (p.estado === 'salida') p.avanzar(ENTRADA_NULA, PASO_FISICA);
     return medirRendimiento({
       pantalla: this.pantalla,
@@ -237,7 +248,7 @@ export class Juego {
     this.camara.colocar(this.partida.coche.x);
     this.efectos.reiniciar(0);
     this.esperaFin = 0;
-    this.recordInicial = this.datos.record;
+    this.recordInicial = this.marca.record;
     this.continuar();
   }
 
@@ -374,8 +385,8 @@ export class Juego {
   }
 
   private guardarRecord() {
-    if (this.partida.modo !== 'tiempo' || this.partida.distancia <= this.datos.record) return;
-    this.datos.record = this.partida.distancia;
+    if (this.partida.modo !== 'tiempo' || this.partida.distancia <= this.marca.record) return;
+    this.marca.record = this.partida.distancia;
     guardar(this.datos);
   }
 
@@ -387,9 +398,9 @@ export class Juego {
     this.guardarRecord();
     const p = this.partida;
     let nuevo = p.modo === 'tiempo' && p.distancia > this.recordInicial;
-    if (p.motivo === 'meta' && p.puesto === 1 && (!this.datos.mejorTiempo || p.tiempoJugado < this.datos.mejorTiempo)) {
+    if (p.motivo === 'meta' && p.puesto === 1 && (!this.marca.mejorTiempo || p.tiempoJugado < this.marca.mejorTiempo)) {
       nuevo = true;
-      this.datos.mejorTiempo = p.tiempoJugado;
+      this.marca.mejorTiempo = p.tiempoJugado;
       guardar(this.datos);
     }
     this.marcadores.mostrar(false);

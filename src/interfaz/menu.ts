@@ -4,6 +4,7 @@ import { DUELO, NIVELES, type NombreNivel } from '../datos/ajustes';
 import type { Guardado } from '../nucleo/memoria';
 import type { Calidad } from '../nucleo/pantalla';
 import { RIVALES } from '../nucleo/memoria';
+import { NOMBRE_RUTA, type NombreRuta, RUTA, RUTAS } from '../trazado/rutas';
 import { COCHES, type NombreCoche } from '../vehiculo/coches';
 import { buscar, crono, numero, ordinal } from './marcadores';
 
@@ -14,6 +15,8 @@ export interface OrdenesMenu {
   efectos(si: boolean): void;
   fresco(si: boolean): void;
   volumen(v: number): void;
+  /** Vuelve a cargar la página con la otra ruta. */
+  ruta(r: NombreRuta): void;
   modo(m: Modo): void;
   nivel(n: NombreNivel): void;
   coche(c: NombreCoche): void;
@@ -45,6 +48,11 @@ export class Menu {
     }
     // Con el modo recién elegido, Intro también empieza.
     buscar('modos').onkeydown = (e) => { if (e.key === 'Enter' && !e.repeat) this.botonJugar.click(); };
+    const ruta = buscar<HTMLSelectElement>('ruta');
+    ruta.replaceChildren(...Object.entries(RUTAS).map(([valor, r]) => new Option(r.nombre, valor)));
+    ruta.value = NOMBRE_RUTA;
+    ruta.onchange = () => { ruta.disabled = true; this.preparando(true); this.texto.textContent = 'Cargando…'; ordenes.ruta(ruta.value as NombreRuta); };
+    buscar('paisaje').textContent = RUTA.paisaje;
     const nivel = buscar<HTMLSelectElement>('nivel');
     nivel.replaceChildren(...Object.entries(NIVELES).map(([valor, n]) => new Option(n.nombre, valor)));
     nivel.value = opciones.nivel;
@@ -59,7 +67,7 @@ export class Menu {
     coche.value = opciones.coche;
     coche.onchange = () => ordenes.coche(coche.value as NombreCoche);
     // Hasta que todo esté cargado no se puede preparar otra cosa.
-    calidad.disabled = coche.disabled = true;
+    calidad.disabled = coche.disabled = ruta.disabled = true;
     const motor = buscar<HTMLSelectElement>('motor');
     motor.replaceChildren(...Object.entries(MOTORES).map(([valor, nombre]) => new Option(nombre, valor)));
     motor.value = opciones.motor;
@@ -154,14 +162,15 @@ export class Menu {
   /** La dificultad solo cuenta en carrera y se elige antes de empezar. */
   private mostrarNivel() {
     // El coche tampoco se cambia a media partida.
-    buscar('grupoCoche').hidden = buscar('modos').hidden;
+    buscar('grupoRuta').hidden = buscar('grupoCoche').hidden = buscar('modos').hidden;
     buscar('grupoNivel').hidden = buscar('modos').hidden || this.opciones.modo !== 'carrera';
   }
 
   /** Texto y mejor marca del modo elegido. Solo en la portada: al acabar se ve el resultado. */
   private explicar() {
     if (!this.portada) return;
-    const { modo, record, mejorTiempo } = this.opciones;
+    const { modo } = this.opciones;
+    const { record, mejorTiempo } = this.opciones.marcas[NOMBRE_RUTA];
     const nitro = 'Arriesgar carga el nitro: pasar rozando, derrapar, ir a rebufo o en sentido contrario.';
     this.texto.textContent = (modo === 'carrera'
       ? `Llega a la meta antes que ${this.opciones.rivales === 1 ? 'tu rival' : 'los demás'}. `
@@ -173,7 +182,7 @@ export class Menu {
 
   inicio(grafica: string) {
     this.titulo.innerHTML = 'Speed<em>-up</em>';
-    for (const id of ['calidad', 'coche']) buscar<HTMLSelectElement>(id).disabled = false;
+    for (const id of ['calidad', 'coche', 'ruta']) buscar<HTMLSelectElement>(id).disabled = false;
     this.abrir('Jugar', '', false);
     this.portada = true;
     this.explicar();
@@ -187,7 +196,7 @@ export class Menu {
 
   fin(p: Partida, nuevo: boolean) {
     const gana = p.motivo === 'meta' && p.puesto === 1;
-    const { record, mejorTiempo } = this.opciones;
+    const { record, mejorTiempo } = this.opciones.marcas[NOMBRE_RUTA];
     this.titulo.textContent = p.modo === 'carrera' ? (gana ? '¡Has ganado!' : ordinal(p.puesto)) : nuevo ? '¡Récord!' : 'Fin';
     this.abrir('Jugar otra vez', {
       tiempo: 'Se acabó el tiempo.', reintentos: 'Has gastado todos los reintentos.',

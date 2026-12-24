@@ -7,6 +7,8 @@ import { crearBosque } from '../decorado/bosque';
 import { avanzarReflejos, cruceCercano } from '../decorado/calle';
 import { crearCiudad } from '../decorado/ciudad';
 import { crearCosta } from '../decorado/costa';
+import { crearDesierto } from '../decorado/desierto';
+import { crearNevado, Nevada } from '../decorado/nevado';
 import { type Anadir, DELANTE, DETRAS, Fila, quitar } from '../decorado/fila';
 import { Mar } from '../decorado/mar';
 import { Terreno } from '../decorado/terreno';
@@ -18,7 +20,8 @@ import { LAMPARAS, seguirCarretera } from '../trazado/doblar';
 import { materialFirme, MEDIO_FIRME, TRAMO } from './asfalto';
 import { Tuneles } from './tunel';
 import { frenadas, quitamiedos } from './valla';
-import { COSTA, type Trazado } from '../trazado/trazado';
+import { NOMBRE_RUTA, VIA } from '../trazado/rutas';
+import type { Trazado } from '../trazado/trazado';
 
 const LARGO = DETRAS + DELANTE;
 /** Un corte cada 4 m: en las curvas no se ven esquinas. */
@@ -98,10 +101,11 @@ export class Carretera {
   private readonly asfalto: THREE.Mesh;
   private readonly terreno: Terreno;
   /** El mar es plano y no sigue la carretera: va aparte. */
-  readonly mar: THREE.Mesh;
-  private readonly oceano = new Mar();
+  readonly mar: THREE.Mesh | null;
+  private readonly oceano = NOMBRE_RUTA === 'costa' ? new Mar() : null;
+  private readonly nevada = NOMBRE_RUTA === 'costa' ? null : new Nevada();
   private readonly filas: Fila[] = [];
-  private readonly manto = new Manto();
+  private readonly manto = new Manto(NOMBRE_RUTA === 'costa' ? 'bosque' : 'nieve');
   private readonly tuneles: Tuneles;
   private readonly arco: THREE.Group;
   private portico!: THREE.Mesh;
@@ -109,33 +113,40 @@ export class Carretera {
   private readonly cartel: { control: THREE.Texture; meta: THREE.Texture; material: THREE.MeshBasicMaterial };
   private nivel = 0;
   private readonly humedad = uniform(0);
+  private readonly nieve = uniform(0);
   /** Decorado que solo se dibuja en Media y Alta, o solo en Alta. */
   private readonly extras: { fila: Fila; desde: Calidad }[] = [];
 
   constructor(trafico: THREE.Group) {
     const g = new THREE.PlaneGeometry(MEDIO_FIRME * 2, LARGO, 1, CORTES).rotateX(-Math.PI / 2);
-    const firme = materialFirme(LARGO, this.humedad);
+    const firme = materialFirme(LARGO, this.humedad, NOMBRE_RUTA === 'costa' ? undefined : this.nieve);
     this.asfalto = new THREE.Mesh(g, firme);
     this.asfalto.receiveShadow = true;
     this.grupo.add(this.asfalto);
 
     this.terreno = new Terreno();
     this.grupo.add(this.terreno.grupo);
-    this.mar = this.oceano.malla;
+    this.mar = this.oceano?.malla ?? null;
     // De delante a atrás: decorado, asfalto, laderas, mar y cielo. Así casi nada se pinta dos veces.
     this.asfalto.renderOrder = -5;
-    this.mar.renderOrder = 3;
+    if (this.mar) this.mar.renderOrder = 3;
     this.crearFilas();
-    crearCosta(this.anadir);
-    crearBosque(this.anadir);
     this.grupo.add(this.manto.grupo);
-    crearCiudad(this.anadir, firme, LARGO, trafico);
+    if (NOMBRE_RUTA === 'costa') {
+      crearCosta(this.anadir);
+      crearBosque(this.anadir);
+      crearCiudad(this.anadir, firme, LARGO, trafico);
+    } else {
+      crearDesierto(this.anadir);
+      crearNevado(this.anadir);
+    }
     this.cartel = crearCarteles();
     this.arco = this.crearArco();
     this.grupo.add(this.arco);
-    this.tuneles = new Tuneles(COSTA.tuneles, LAMPARAS, COSTA.largo);
+    this.tuneles = new Tuneles(VIA.tuneles, LAMPARAS, VIA.largo);
     seguirCarretera(this.grupo);
     this.grupo.add(this.tuneles.grupo);
+    if (this.nevada) this.grupo.add(this.nevada.malla);
   }
 
   private readonly anadir: Anadir = (fila, { desde, sombra = false, orden } = {}) => {
@@ -167,7 +178,7 @@ export class Carretera {
       const dibujo = dibujarPanel(sentido);
       const cara = new THREE.MeshStandardMaterial({ map: dibujo, emissiveMap: dibujo, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.6 });
       const colocar = (i: number, m: THREE.Matrix4) => {
-        const k = COSTA.curvatura(i * SEPARACION_PANELES) * sentido;
+        const k = VIA.curvatura(i * SEPARACION_PANELES) * sentido;
         if (k < 1 / 420 || enTunel(i * SEPARACION_PANELES)) quitar(m);
         else m.makeTranslation(-sentido * (v + 0.55), 0, 0);
       };
@@ -177,8 +188,8 @@ export class Carretera {
 
     // Señal de peligro a ambos lados antes de cada curva cerrada.
     for (const sentido of [1, -1] as const) {
-      const sitios = new Set(COSTA.cerradas.filter((c) => c.sentido === sentido).map((c) => Math.round((c.inicio - AVISO) / 10)));
-      const vuelta = COSTA.largo / 10;
+      const sitios = new Set(VIA.cerradas.filter((c) => c.sentido === sentido).map((c) => Math.round((c.inicio - AVISO) / 10)));
+      const vuelta = VIA.largo / 10;
       const dibujo = dibujarPeligro(sentido);
       const cara = new THREE.MeshStandardMaterial({ map: dibujo, emissiveMap: dibujo, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6, alphaTest: 0.5 });
       for (const lado of [1, -1]) {
@@ -190,6 +201,10 @@ export class Carretera {
         anadir(new Fila(pintar(caja(0.1, 2.6, 0.1, 0, 1.3, -0.06), 0x8a8d96), metal, 10, colocar, 400));
       }
     }
+
+    for (const f of frenadas()) anadir(f);
+    // En el desierto y en la nieve no llega el alumbrado.
+    if (NOMBRE_RUTA !== 'costa') return;
 
     // Farolas alternas. Su charco de luz lo pinta el propio asfalto.
     const farola = unir([
@@ -204,7 +219,6 @@ export class Carretera {
     anadir(new Fila(
       pintar(caja(0.8, 0.05, 0.28, -2.9, 8.88, 0), 0xffd9a0, 3.2), new THREE.MeshBasicMaterial({ vertexColors: true }), 30, ladoFarola,
     ));
-    for (const f of frenadas()) anadir(f);
   }
 
   cambiarCalidad(c: Calidad) {
@@ -230,13 +244,16 @@ export class Carretera {
   actualizar(s: number, arco: number, meta: boolean, tiempo: number, trazado: Trazado) {
     this.asfalto.position.z = -(DELANTE - DETRAS) / 2 + modulo(s, TRAMO);
     this.terreno.actualizar(s);
-    this.humedad.value = pesos(s).ciudad;
-    avanzarReflejos(s);
+    const p = pesos(s);
+    this.humedad.value = p.ciudad + p.nieve * 0.4;
+    this.nieve.value = p.nieve;
+    if (NOMBRE_RUTA === 'costa') avanzarReflejos(s);
+    this.nevada?.actualizar(s, tiempo, p.nieve * (1 - Math.max(trazado.cubierto(s), trazado.cubierto(s + 14))));
     actualizarEntorno(s);
     this.manto.actualizar(s);
     // Lejos del mar no se dibuja el agua.
-    this.mar.visible = [-DETRAS, 0, DELANTE / 2, DELANTE].some((d) => pesos(s + d).costa > 0);
-    if (this.mar.visible) this.oceano.actualizar(s, tiempo, trazado);
+    if (this.mar) this.mar.visible = [-DETRAS, 0, DELANTE / 2, DELANTE].some((d) => pesos(s + d).costa > 0);
+    if (this.mar?.visible) this.oceano?.actualizar(s, tiempo, trazado);
     for (const f of this.filas) f.actualizar(s);
     for (const { fila, desde } of this.extras) if (this.nivel >= NIVEL[desde]) fila.actualizar(s);
     this.tuneles.actualizar(s, DELANTE);

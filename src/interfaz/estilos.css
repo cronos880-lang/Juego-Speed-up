@@ -79,6 +79,9 @@ kbd { min-width: 30px; padding: 3px 8px; text-align: center; font: inherit; font
 .opciones { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
 .opciones label { display: flex; align-items: center; gap: 8px; }
 button.pequeno { font-size: 18px; font-weight: 600; padding: 4px 12px; border-width: 1px; }
+.ruta { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-weight: 600; }
+.ruta span { font-weight: 400; color: rgba(255, 246, 236, .86); }
+.ruta[hidden] { display: none; }
 .grupo { display: flex; align-items: center; gap: 8px; }
 select { font: inherit; padding: 5px 8px; background: #2a2140; color: var(--claro); border: 1px solid rgba(255, 246, 236, .4); }
 input[type=range] { width: 130px; accent-color: var(--naranja); }

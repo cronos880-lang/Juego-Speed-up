@@ -1,49 +1,42 @@
 import * as THREE from 'three/webgpu';
-import { attribute, luminance, mix, smoothstep, texture, uv, vec3, vertexColor } from 'three/tsl';
+import { attribute, luminance, mix, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
 import { conTunel } from '../ambiente/entorno';
 import { pesos } from '../ambiente/zonas';
 import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
-import { COSTA } from '../trazado/trazado';
+import { NOMBRE_RUTA, VIA } from '../trazado/rutas';
 import { DELANTE, DETRAS } from './fila';
 import { crearEspuma, MAR, materialEspuma } from './mar';
+import { abierto, alturaDesierto, alturaNieve, bultos, canon, hundido, suave } from './relieve';
+import barroUrl from '../recursos/decorado/barro-desierto.webp?url';
 import hierbaUrl from '../recursos/decorado/hierba-costa.webp?url';
 import rocaUrl from '../recursos/decorado/roca-costa.webp?url';
+import canonUrl from '../recursos/decorado/roca-canon.webp?url';
+import nieveUrl from '../recursos/decorado/nieve.webp?url';
+import nieveHierba from '../recursos/decorado/nieve-hierba.webp?url';
 import tierraUrl from '../recursos/decorado/tierra-costa.webp?url';
+import tierraDesierto from '../recursos/decorado/tierra-desierto.webp?url';
 import sueloBosque from '../recursos/decorado/suelo-bosque.webp?url';
 
 /** Las ondas del terreno se repiten un número entero de veces por vuelta: no hay costura al volver a empezar. */
-const PERIODO = COSTA.largo / 26;
+const PERIODO = VIA.largo / 26;
 const TROZOS = 30;
-const LARGO_TROZO = COSTA.largo / TROZOS;
+const LARGO_TROZO = VIA.largo / TROZOS;
 const PASOS = 74;
-const DERECHA = [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 78, 92, 107, 122, 138, 156, 180, 220];
+const DERECHA = NOMBRE_RUTA !== 'costa' ? [12, 13, 14, 15.5, 17, 18.5, 20, 21, 22, 23.2, 24.6, 26.4, 28.5, 31, 34, 38, 43, 50, 60, 73, 90, 110, 135, 170, 220] : [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 78, 92, 107, 122, 138, 156, 180, 220];
 const IZQUIERDA = DERECHA.map((x) => -x).reverse();
+/** En el aire limpio del desierto, un trozo que aparece a la distancia normal se nota: se pone antes, más velado. */
+const VISTA = NOMBRE_RUTA === 'costa' ? DELANTE : 640;
 /** Hasta dónde llega el suelo llano de la ciudad. */
 const LLANO = 150;
 
-const suave = (t: number) => { const u = limitar(t, 0, 1); return u * u * (3 - 2 * u); };
-
-const relieve = crearRuido(21);
-/** Ruido que da la vuelta entera sin costura: `metros` es el tamaño de sus bultos. */
-const bultos = (x: number, s: number, metros: number, octavas: number, sal = 0) => {
-  const n = Math.round(COSTA.largo / metros);
-  return relieve.fractal(x / metros + n + sal, (s / COSTA.largo) * n, octavas, n);
-};
-/** De 0 a 1: junto a las bocas de los túneles el terreno se allana hasta casar con la montaña. */
-function abierto(s: number): number {
-  const m = ((s % COSTA.largo) + COSTA.largo) % COSTA.largo;
-  let n = 1;
-  for (const [a, b] of COSTA.tuneles) n = Math.min(n, suave((Math.max(a - m, m - b) - 4) / 60));
-  return n;
-}
 /** Lo que solo depende del avance. Se guardan los últimos cortes: cada uno se consulta muchas veces seguidas. */
 interface Corte { libre: number; borde: number; roca: number; alto: number; entra: number; ancho: number }
 const cortes = new Map<number, Corte>();
 function corteEn(s: number): Corte {
   let c = cortes.get(s);
   if (c) return c;
-  const m = ((s % COSTA.largo) + COSTA.largo) % COSTA.largo;
+  const m = ((s % VIA.largo) + VIA.largo) % VIA.largo;
   const libre = abierto(s);
   // Donde se junta con el bosque, la costa todavía no se ha abierto al mar.
   const zona = m > 3000 ? suave((m - 5840) / 120) : 1;
@@ -97,9 +90,12 @@ export function alturaTerreno(x: number, s: number): number {
       ? -0.12 + Math.min(d * 0.36, 26 + d * 0.12) + onda * Math.min(d * 0.2, 9)
       : -0.12 - 6 * suave(d / 26) + 44 * suave((d - 34) / 120) + onda * Math.min(d * 0.13, 7));
   }
+  if (p.desierto) y += p.desierto * alturaDesierto(x, s);
+  if (p.nieve) y += p.nieve * alturaNieve(x, s);
+  if (NOMBRE_RUTA !== 'costa') { const k = hundido(x, s); return y * (1 - k) - 5 * k; }
   // Bajo la montaña del primer túnel el suelo cae al mar: si no, el llano de la ciudad asomaría sobre el agua.
-  const m = ((s % COSTA.largo) + COSTA.largo) % COSTA.largo;
-  const [a0, b0] = COSTA.tuneles[0]!;
+  const m = ((s % VIA.largo) + VIA.largo) % VIA.largo;
+  const [a0, b0] = VIA.tuneles[0]!;
   if (x < -20 && m > a0 - 40 && m < b0) {
     const k = suave((m - a0 + 40) / 110) * suave((b0 - 6 - m) / 90);
     y += (Math.min(y, Math.max(acantilado(l - 14.1, s), -30) - 3) - y) * k;
@@ -110,7 +106,8 @@ export function alturaTerreno(x: number, s: number): number {
 const ruido = crearRuido(9);
 const TONOS = Object.fromEntries(Object.entries({
   seca: 0xf6ecd2, verde: 0xb9b88c, quemada: 0xc8ae88, agujas: 0x9b9c80, musgo: 0x8aa26e, umbria: 0x6f6e62, monte: 0x3c4a2e, cemento: 0x5c5a60,
-  arcenCosta: 0xd8cfc2, arcenBosque: 0x96917f, arcenCiudad: 0xa09a92,
+  arcilla: 0xf2e2d2, rojiza: 0xe2b89c, palida: 0xfff4e2, nevado: 0xffffff, azulada: 0xd4e2f6,
+  arcenDesierto: 0xffe9d6, arcenNieve: 0xeef4ff, arcenCosta: 0xd8cfc2, arcenBosque: 0x96917f, arcenCiudad: 0xa09a92,
 }).map(([k, v]) => [k, new THREE.Color(v)])) as Record<string, THREE.Color>;
 
 /** Los datos de una malla de suelo, punto a punto. */
@@ -125,12 +122,13 @@ class Suelo {
 
   /** `tierra` y `roca`: cuánto hay de cada una sobre la hierba seca. `pared`: altura de la foto de la roca. */
   punto(x: number, y: number, s: number, inicio: number, normal: THREE.Vector3, tono: THREE.Color, q: ReturnType<typeof pesos>, tierra: number, roca: number, pared: number) {
-    const vuelta = (metros: number) => (s / COSTA.largo) * Math.round(COSTA.largo / metros);
+    const vuelta = (metros: number) => (s / VIA.largo) * Math.round(VIA.largo / metros);
     this.p.push(x, y, inicio - s);
     this.n.push(normal.x, normal.y, normal.z);
     this.c.push(tono.r, tono.g, tono.b);
     this.uv.push(x / 5.5, vuelta(5.5));
-    this.monte.push(q.bosque, x / 4.5, vuelta(4.5), q.ciudad);
+    // En la otra ruta, la nieve ocupa el lugar del bosque.
+    this.monte.push(q.bosque + q.nieve, x / 4.5, vuelta(4.5), q.ciudad);
     this.costa.push(tierra, roca, vuelta(11), pared / 11);
   }
 
@@ -156,6 +154,13 @@ function tonoCosta(x: number, s: number, tono: THREE.Color): THREE.Color {
   return tono.multiplyScalar(0.72 + bultos(x, s, 13, 2, 6) * 0.5);
 }
 
+/** Tierra del desierto: ocre, con manchas rojizas y claros blanquecinos. */
+function tonoDesierto(x: number, s: number, tono: THREE.Color): THREE.Color {
+  const m = bultos(x, s, 75, 3, 1);
+  tono.copy(TONOS.arcilla!).lerp(TONOS.rojiza!, limitar((m - 0.48) * 5, 0, 1)).lerp(TONOS.palida!, limitar((0.42 - m) * 5, 0, 1));
+  return tono.multiplyScalar(0.75 + bultos(x, s, 12, 2, 6) * 0.5);
+}
+
 function trozo(xs: readonly number[], inicio: number): THREE.BufferGeometry {
   const suelo = new Suelo();
   const [normal, tono, parcial] = [new THREE.Vector3(), new THREE.Color(), new THREE.Color()];
@@ -175,9 +180,13 @@ function trozo(xs: readonly number[], inicio: number): THREE.BufferGeometry {
         parcial.lerp(TONOS.monte!, suave((Math.abs(x) - 34) / 50) * 0.9);
         tono.add(parcial.multiplyScalar(q.bosque));
       }
+      if (q.desierto) tono.add(tonoDesierto(x, s, parcial).multiplyScalar(q.desierto));
+      if (q.nieve) tono.add(parcial.copy(TONOS.nevado!).lerp(TONOS.azulada!, limitar((bultos(x, s, 26, 3, 5) - 0.4) * 3, 0, 1)).multiplyScalar(q.nieve));
       if (q.ciudad) tono.add(parcial.copy(TONOS.cemento!).multiplyScalar(q.ciudad));
-      const roca = limitar((0.86 - normal.y) * 6 + (bultos(x, s, 15, 2, 8) - 0.55) * 1.6, 0, 1) * suave((Math.abs(x) - 14) / 2);
-      suelo.punto(x, y, s, inicio, normal, tono, q, pelada(x, s, pendiente), roca, y + Math.abs(x) * 0.45);
+      // En el cañón casi todo es piedra; la nieve, en cambio, solo resbala de lo más empinado.
+      const firme = 0.86 + 0.09 * canon(s) * q.desierto - 0.16 * q.nieve;
+      const roca = limitar((firme - normal.y) * 6 + (bultos(x, s, 15, 2, 8) - 0.55) * 1.6, 0, 1) * suave((Math.abs(x) - 14 - 5 * q.nieve) / 2);
+      suelo.punto(x, y, s, inicio, normal, tono, q, pelada(x, s, pendiente) * (1 - q.nieve) + q.nieve * limitar((bultos(x, s, 17, 3, 3) - 0.5) * 4.5, 0, 1), roca, y + Math.abs(x) * 0.45);
     }
   }
   coser(suelo.indices, xs.length);
@@ -204,7 +213,7 @@ function ladoMar(inicio: number): { pared: THREE.BufferGeometry; espuma: THREE.B
     const s = inicio + (i / PASOS) * LARGO_TROZO;
     const q = pesos(s);
     const filo = 14.1 + borde(s);
-    const agua = MAR - COSTA.altura(s);
+    const agua = MAR - VIA.altura(s);
     const xs = [...CAIDA.map((d) => -filo - d), ...[0.75, 0.5, 0.25, 0].map((t) => -14 - (filo - 14) * t), -12];
     let corte = xs[0]!;
     for (const [j, x] of xs.entries()) {
@@ -231,7 +240,7 @@ function arcenes(inicio: number): THREE.BufferGeometry {
     const s = inicio + (i / PASOS) * LARGO_TROZO;
     const q = pesos(s);
     tono.setRGB(0, 0, 0);
-    for (const [k, w] of [['arcenCosta', q.costa * (0.8 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenBosque', q.bosque], ['arcenCiudad', q.ciudad]] as const) {
+    for (const [k, w] of [['arcenCosta', q.costa * (0.8 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenBosque', q.bosque], ['arcenDesierto', q.desierto * (0.75 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenNieve', q.nieve], ['arcenCiudad', q.ciudad]] as const) {
       const t = TONOS[k]!;
       tono.r += t.r * w; tono.g += t.g * w; tono.b += t.b * w;
     }
@@ -239,6 +248,34 @@ function arcenes(inicio: number): THREE.BufferGeometry {
     if (i < PASOS) for (const a of [i * 4, i * 4 + 2]) suelo.indices.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
   }
   return suelo.malla();
+}
+
+/** Tierra pedregosa, barro cuarteado en las hoyas y arenisca donde hay pendiente. */
+function colorDesierto(): THREE.Node<'vec3'> {
+  // Un número entero de repeticiones por vuelta: en la salida no hay costura.
+  const n = Math.round(VIA.largo / 5.5);
+  const cuanto = attribute<'vec4'>('costa', 'vec4');
+  const tierra = texture(foto(tierraDesierto, { repetir: true, nitidez: 6 }), uv()).rgb;
+  const barro = texture(foto(barroUrl, { repetir: true, nitidez: 4 }), uv().mul(vec2(1.37, Math.round(n * 1.37) / n))).rgb;
+  const roca = texture(foto(canonUrl, { repetir: true, nitidez: 2 }), cuanto.zw).rgb;
+  const a = smoothstep(0.4, 0.75, cuanto.x.add(barro.g.sub(tierra.g).mul(1.2)));
+  const b = smoothstep(0.4, 0.62, cuanto.y.add(roca.r.sub(0.25).mul(0.9)));
+  const suelo = mix(tierra, barro, a);
+  // Vetas claras y oscuras en la piedra, siempre a la misma altura.
+  const vetas = cuanto.w.mul(11 * 1.15).add(tierra.g.mul(3)).sin().mul(0.5).add(cuanto.w.mul(11 * 0.43).sin().mul(0.5));
+  const piedra = mix(roca, vec3(luminance(roca)).mul(vec3(1.25, 1.02, 0.85)), 0.42).mul(vetas.mul(0.24).add(1.75));
+  return mix(mix(suelo, vec3(luminance(suelo)).mul(vec3(1.12, 1, 0.84)), 0.42), piedra, b).mul(vertexColor().rgb);
+}
+
+/** Nieve lisa, nieve por la que asoma la hierba y roca en lo más empinado. */
+function colorNieve(): THREE.Node<'vec3'> {
+  const cuanto = attribute<'vec4'>('costa', 'vec4');
+  const lisa = texture(foto(nieveUrl, { repetir: true, nitidez: 6 }), uv()).rgb;
+  const rala = texture(foto(nieveHierba, { repetir: true, nitidez: 6 }), uv().mul(0.83)).rgb;
+  const roca = luminance(texture(foto(rocaUrl, { repetir: true, nitidez: 2 }), cuanto.zw).rgb);
+  const a = smoothstep(0.62, 1, cuanto.x.add(rala.g.oneMinus().mul(0.35)));
+  const b = smoothstep(0.55, 0.72, cuanto.y.add(roca.sub(0.1).mul(1.6)));
+  return mix(mix(lisa, rala, a), vec3(roca).mul(vec3(1.5, 1.6, 1.8)), b).mul(vertexColor().rgb);
 }
 
 /** Hierba seca, tierra y roca fotografiadas. Se mezclan por el relieve de cada foto, no con un borde difuminado. */
@@ -252,31 +289,49 @@ function colorCosta(): THREE.Node<'vec3'> {
   return mix(mix(hierba, tierra, a), roca.mul(1.7), b).mul(vertexColor().rgb);
 }
 
+const suelto = (color: THREE.Node<'vec3'>) => {
+  const m = conTunel(new THREE.MeshLambertNodeMaterial());
+  m.colorNode = color;
+  return m;
+};
+
+/** Cada ruta crea solo sus materiales: crear uno ya pide sus fotografías. */
+function materialesCosta() {
+  const costero = conTunel(new THREE.MeshLambertNodeMaterial());
+  costero.colorNode = colorCosta();
+  const suelo = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
+  // Cuánto bosque hay y dónde cae su foto, que tiene otra escala.
+  const monte = attribute<'vec4'>('monte', 'vec4');
+  // En el bosque, la foto de un suelo de hojas y musgo; fuera, el color del terreno con su detalle.
+  const hojas = texture(foto(sueloBosque, { repetir: true, nitidez: 8 }), monte.yz).rgb;
+  const apagadas = mix(hojas, vec3(luminance(hojas)), 0.35);
+  // En la ciudad, cemento liso.
+  suelo.colorNode = mix(vec3(0.42), apagadas, monte.x).mul(vertexColor().rgb);
+  // Donde un ambiente se convierte en otro hacen falta todas las fotos; en el resto, solo las suyas.
+  const mezcla = conTunel(new THREE.MeshLambertNodeMaterial());
+  mezcla.colorNode = mix(mix(colorCosta(), vec3(0.42).mul(vertexColor().rgb), monte.w), apagadas.mul(vertexColor().rgb), monte.x);
+  return { costero, suelo, mezcla };
+}
+const materialesDesierto = () => ({
+  desierto: suelto(colorDesierto()), nieve: suelto(colorNieve()), mezcla: suelto(mix(colorDesierto(), colorNieve(), attribute<'vec4'>('monte', 'vec4').x)),
+});
+
 /** Suelo de toda la vuelta, en trozos fijos. Solo se dibujan los cercanos. */
 export class Terreno {
   readonly grupo = new THREE.Group();
   private readonly trozos: { mallas: THREE.Mesh[]; inicio: number; llano: THREE.Mesh | null }[] = [];
 
   constructor() {
-    const costero = conTunel(new THREE.MeshLambertNodeMaterial());
-    costero.colorNode = colorCosta();
-    const suelo = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
-    // Cuánto bosque hay y dónde cae su foto, que tiene otra escala.
-    const monte = attribute<'vec4'>('monte', 'vec4');
-    // En el bosque, la foto de un suelo de hojas y musgo; fuera, el color del terreno con su detalle.
-    const hojas = texture(foto(sueloBosque, { repetir: true, nitidez: 8 }), monte.yz).rgb;
-    const apagadas = mix(hojas, vec3(luminance(hojas)), 0.35);
-    // En la ciudad, cemento liso.
-    suelo.colorNode = mix(vec3(0.42), apagadas, monte.x).mul(vertexColor().rgb);
-    // Donde un ambiente se convierte en otro hacen falta todas las fotos; en el resto, solo las suyas.
-    const mezcla = conTunel(new THREE.MeshLambertNodeMaterial());
-    mezcla.colorNode = mix(mix(colorCosta(), vec3(0.42).mul(vertexColor().rgb), monte.w), apagadas.mul(vertexColor().rgb), monte.x);
+    const dela = NOMBRE_RUTA === 'costa' ? materialesCosta() : null;
     const rompiente = materialEspuma();
+    const suelos = dela ? null : materialesDesierto();
     for (let i = 0; i < TROZOS; i++) {
       const inicio = i * LARGO_TROZO;
       const costa = Array.from({ length: PASOS + 1 }, (_, k) => pesos(inicio + (k / PASOS) * LARGO_TROZO).costa);
       const [toda, nada] = [costa.every((q) => q === 1), costa.every((q) => q === 0)];
-      const material = toda ? costero : nada ? suelo : mezcla;
+      const nieve = Array.from({ length: PASOS + 1 }, (_, k) => pesos(inicio + (k / PASOS) * LARGO_TROZO).nieve);
+      const material = dela ? (toda ? dela.costero : nada ? dela.suelo : dela.mezcla)
+        : nieve.every((q) => q === 1) ? suelos!.nieve : nieve.every((q) => q === 0) ? suelos!.desierto : suelos!.mezcla;
       const partes = [arcenes(inicio), trozo(DERECHA, inicio)];
       const mallas: THREE.Mesh[] = [];
       if (toda) {
@@ -299,16 +354,16 @@ export class Terreno {
   }
 
   actualizar(s: number) {
-    const m0 = ((s % COSTA.largo) + COSTA.largo) % COSTA.largo;
+    const m0 = ((s % VIA.largo) + VIA.largo) % VIA.largo;
     for (const { mallas, inicio, llano } of this.trozos) {
-      const v = Math.ceil((s - DETRAS - inicio - LARGO_TROZO) / COSTA.largo) * COSTA.largo;
-      const visible = inicio + v - s < DELANTE;
+      const v = Math.ceil((s - DETRAS - inicio - LARGO_TROZO) / VIA.largo) * VIA.largo;
+      const visible = inicio + v - s < VISTA;
       for (const m of mallas) {
         m.visible = visible;
         m.position.z = s - inicio - v;
       }
       // Desde la costa no se ve el llano de la ciudad, que asomaría por detrás del mar.
-      if (llano && m0 < COSTA.tuneles[0]![0]) llano.visible = false;
+      if (llano && m0 < VIA.tuneles[0]![0]) llano.visible = false;
     }
   }
 }

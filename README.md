@@ -2,7 +2,7 @@
 
 Juego de conducción arcade en 3D: carreras de punto a punto, alta velocidad, tráfico, persecuciones policiales y eventos cinematográficos.
 
-**Estado:** fase 3, tramo de muestra: curvas, cuestas, túneles, mando, volante y tres ambientes: costa, ciudad y bosque. Carreras de hasta seis coches.
+**Estado:** fase 4, rutas. Dos carreteras a elegir en el menú: costa (mar, ciudad y bosque) y desierto y nieve (llanura, cañón y puerto nevado). Carreras de hasta seis coches, con teclado, mando o volante.
 
 ## Modos
 

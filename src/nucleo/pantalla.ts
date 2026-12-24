@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { pass } from 'three/tsl';
 import type { Atardecer } from '../ambiente/atardecer';
-import type { Pesos } from '../ambiente/zonas';
+import { pesos, type Pesos } from '../ambiente/zonas';
 import { Imagen, type Acabado } from './imagen';
 import { juntarEnvios } from './envios';
 import { ResolucionDinamica } from './resolucion';
@@ -37,7 +37,7 @@ export class Pantalla {
   private lienzo = '';
   /** La nitidez ha cambiado en la última imagen. */
   cambiada = false;
-  private pesos: Pesos = { costa: 1, ciudad: 0, bosque: 0 };
+  private pesos: Pesos = pesos(0);
   /** Solo para la prueba de rendimiento: cambios sobre la calidad que se ponga después. */
   variante: Partial<Ajuste> = {};
 

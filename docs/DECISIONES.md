@@ -124,3 +124,16 @@
 - **A fondo se muerde poco a propósito** (`mordidaPasado`): con más mordida se choca menos, pero en el puerto dejaría de convenir frenar. Entrando muy tarde y muy rápido, levantar o tirar del freno de mano salva algo menos que en la 0.8.4: es el precio de quitar el frenazo.
 - **Lo que no cambia:** recta, curvas amplias, frenar en recta, freno de mano en recta y rivales. El piloto automático da los mismos números que en la 0.8.4.
 - **Descartado:** freno de aire al levantar el pie. Apenas ayudaba a entrar en curva y quitaba valor al nitro.
+
+## Rutas y escenarios (0.10)
+
+- **Una ruta, una carretera entera** (`src/trazado/rutas.ts`): trazado, ambientes, posición del sol y lugares de medida. Se elige en el menú y la página se vuelve a cargar: así solo ocupan memoria las fotografías de esa ruta. Todo lo demás lee `VIA` y `RUTA`.
+- **La costa no cambia.** Comparada imagen a imagen con la 0.9.0, la diferencia media no llega a 0,1 niveles de 255.
+- **Los cambios de ambiente van dentro de túneles.** El terreno se hunde bajo la montaña (`hundido`): si no, por encima asomaría la nieve desde el desierto.
+- **La vuelta acaba con el rumbo y la altura del principio.** Al no haber mar, los cielos y horizontes dan la vuelta entera y no hace falta limitar el giro.
+- **El cañón es una pared con espalda:** en las curvas se ve por detrás. Con la meseta plana quedaba cortada en el aire.
+- **Árboles nevados sin fotos nuevas:** la nieve se pone donde el relieve de la foto mira hacia arriba. Fuera de las manchas de bosque quedan laderas limpias.
+- **La nieve no resbala.** Es solo aspecto: la conducción es la misma en todas las rutas.
+- **La nevada** es una sola malla de 2400 copos que mueve la tarjeta gráfica. En los túneles no nieva.
+- **Coste:** con el mismo coche y calidad Alta, dibujar la ruta nueva por software cuesta entre un 8 y un 35 % menos que la costa en los puntos medidos. Falta la medida en el portátil real.
+- **Marcas por ruta:** las que había pasan a la costa.

@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, exp, float, mix, modelWorldMatrixInverse, normalize, positionLocal, reflect, smoothstep, texture, uniform, uv, vec2, vec3, vec4, vertexStage } from 'three/tsl';
 import { DIRECCION_SOL } from '../ambiente/atardecer';
 import { crearAzar, limitar, modulo } from '../nucleo/util';
-import { COSTA, type Trazado } from '../trazado/trazado';
+import { VIA } from '../trazado/rutas';
+import type { Trazado } from '../trazado/trazado';
 
 /** Altura del mar respecto al punto más bajo de la carretera. */
 export const MAR = -7;
@@ -11,7 +12,7 @@ const ORILLA = { hacia: 5, fuera: 13 };
 export function crearEspuma(cortes: readonly { x: number; y: number; s: number }[], inicio: number): THREE.BufferGeometry {
   const [p, t, indices]: number[][] = [[], [], []];
   cortes.forEach(({ x, y, s }, i) => {
-    for (const [d, v] of [[ORILLA.hacia, 0], [-ORILLA.fuera, 1]] as const) { p!.push(x + d, y, inicio - s); t!.push((s / COSTA.largo) * Math.round(COSTA.largo / 22), v); }
+    for (const [d, v] of [[ORILLA.hacia, 0], [-ORILLA.fuera, 1]] as const) { p!.push(x + d, y, inicio - s); t!.push((s / VIA.largo) * Math.round(VIA.largo / 22), v); }
     if (i) { const k = i * 2; indices!.push(k - 2, k, k - 1, k - 1, k, k + 1); }
   });
   const g = new THREE.BufferGeometry();

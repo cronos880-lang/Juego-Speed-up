@@ -1,3 +1,4 @@
+import { RUTA } from '../trazado/rutas';
 import type { Calidad, Pantalla } from './pantalla';
 
 /** Lo que la prueba necesita del juego. */
@@ -9,7 +10,6 @@ export interface Medible {
   sombras(si: boolean): void;
 }
 
-const SITIOS = [['Costa', 1000], ['Ciudad', 2640], ['Bosque', 4400]] as const;
 /** Milisegundos de calentamiento y de medida en cada paisaje. */
 const [CALENTAR, MEDIR] = [250, 700];
 /** Imágenes que la tarjeta puede tener pendientes a la vez, como en el juego. */
@@ -80,7 +80,7 @@ export async function medirRendimiento(j: Medible, avisar: (texto: string) => vo
     ['Ultra, sin penumbra', con('ultra', { oclusion: false })],
   ];
   // Dos vueltas, la segunda al revés: si el equipo se calienta o cambia de ritmo, no perjudica siempre a las mismas filas.
-  const datos = casos.map(() => SITIOS.map((): Medida[] => []));
+  const datos = casos.map(() => RUTA.sitios.map((): Medida[] => []));
   const tamanos: string[] = [];
   for (let vuelta = 0; vuelta < VUELTAS; vuelta++) {
     for (let k = 0; k < casos.length; k++) {
@@ -90,9 +90,9 @@ export async function medirRendimiento(j: Medible, avisar: (texto: string) => vo
       await new Promise((r) => setTimeout(r, 60));
       await preparar();
       tamanos[c] = pantalla.tamano;
-      for (const [d, [, s]] of SITIOS.entries()) datos[c]![d]!.push(await sitio(s));
+      for (const [d, [, s]] of RUTA.sitios.entries()) datos[c]![d]!.push(await sitio(s));
     }
   }
-  const lineas = casos.map(([nombre], c) => `${nombre} (${tamanos[c]}): ${SITIOS.map(([donde], d) => `${donde} ${resumir(datos[c]![d]!)}`).join(' · ')}`);
+  const lineas = casos.map(([nombre], c) => `${nombre} (${tamanos[c]}): ${RUTA.sitios.map(([donde], d) => `${donde} ${resumir(datos[c]![d]!)}`).join(' · ')}`);
   return [pantalla.grafica, 'Milisegundos por imagen en cada vuelta [parte del procesador]. Con 16,6 o menos hay 60 imágenes por segundo.', ...lineas].join('\n');
 }

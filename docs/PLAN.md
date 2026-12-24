@@ -22,7 +22,9 @@ Un juego completo, jugable y de acabado profesional, desarrollado a largo plazo.
 
 ## Fases
 
-**Situación:** fase 0 terminada. Fases 1 y 2 aprobadas. Fase 3 en curso: ver sus entregas más abajo.
+**Situación:** fase 0 terminada. Fases 1, 2 y 3 terminadas. Fase 4 en curso: ver sus entregas más abajo.
+
+**Punto de inflexión:** la rama `punto-de-inflexion-0.9.0` guarda el juego tal como estaba antes de los escenarios nuevos, por si hay que volver.
 
 Cada fase, desde la 1, termina con una versión jugable. No se pasa a la siguiente sin el visto bueno del propietario.
 
@@ -45,9 +47,13 @@ Cada versión se prueba con teclado y con mando simulado; el volante real lo pru
 2. **0.6:** decorados: bosque y ciudad. *La 0.6.0 se veía falsa y bajaba de 60 imágenes por segundo; la 0.6.1 usa fotografías reales y pesa menos. El bosque gusta; la 0.6.2 rehace la ciudad y aligera la calidad Alta. En el portátil, Alta no baja de 54 imágenes por segundo.*
 3. **0.7:** varios rivales y más deportivos: uno, tres o cinco rivales y ocho coches. Con la 0.7.1, más giro a alta velocidad y derrape al frenar en curva. *Aprobado.*
 4. **0.8:** acabado gráfico, con una calidad superior para ordenadores con más tarjeta gráfica. *Aprobado: sin tirones y con mejor conducción desde la 0.8.4.*
-5. **0.9:** coches con mucha más calidad (pintura, luces, llantas y sombras), golpes grabados de verdad y conducción afinada al entrar pasado en curva. *Pendiente de valorar.*
+5. **0.9:** coches con mucha más calidad (pintura, luces, llantas y sombras), golpes grabados de verdad y conducción afinada al entrar pasado en curva. *Con ella se cierra la fase: el propietario pidió guardarla como punto de inflexión.*
 
-Más escenarios (desierto, nieve, ciudad de día, puerto) llegan en la fase 4, con las nuevas rutas.
+### Entregas de la fase 4
+
+1. **0.10:** segunda ruta, desierto y nieve: llanura con mesetas, cañón revirado y puerto nevado, unidos por túneles. La ruta se elige en el menú y cada una guarda sus marcas. *Pendiente de valorar.*
+2. **0.11:** ruta con ciudad de día y puerto.
+3. Después: rivales con personalidad y tráfico más listo.
 
 ### Detalle de la fase 1
 

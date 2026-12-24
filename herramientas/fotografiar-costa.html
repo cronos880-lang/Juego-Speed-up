@@ -54,6 +54,37 @@ window.palmeras=async()=>{ const [c1,c2]=[await cargar('tex/palm_bark.jpg'),awai
   { const o=nueva('cocotera'),K=cintas(),alto=9.6,cv=t=>1.5*t*t*(1.2-.35*t)-.4; o.add(tronco(c2,alto,.19,.12,cv,.13)); for(let i=0;i<26;i++){const f=(i+.5)/26,el=1.35-f*1.9+(azar()-.5)*.2;pluma(K,V(cv(1),alto+.1,0),i*2.399+azar()*.5,el,3.7+azar()*.7,1.35+azar()*.6,i>23?1:0,.95)} o.add(K.malla(blanco)) }
   return medir() };
 
+/** Tubo con nervios que sigue unos puntos. `radio` y `color` dependen del avance (0 a 1) y del ángulo. */
+function tubo(P,radio,color,lados=96){ const p=[],n=[],c=[],ix=[],C=new THREE.CatmullRomCurve3(P),N=Math.max(24,Math.round(C.getLength()*22)); let l=V(1,0,0);
+  for(let i=0;i<=N;i++){ const t=i/N,o=C.getPointAt(t),d=C.getTangentAt(t); l=l.clone().addScaledVector(d,-l.dot(d)).normalize(); const k=d.clone().cross(l); for(let j=0;j<=lados;j++){const a=j/lados*Math.PI*2,r=radio(t,a),q=o.clone().addScaledVector(l,Math.cos(a)*r).addScaledVector(k,Math.sin(a)*r);p.push(q.x,q.y,q.z);c.push(...color(t,a));if(i<N&&j<lados){const b=i*(lados+1)+j;ix.push(b,b+1,b+lados+1,b+1,b+lados+2,b+lados+1)}} }
+  const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(p,3));q.setAttribute('color',new THREE.Float32BufferAttribute(c,3));q.setAttribute('uv',new THREE.Float32BufferAttribute(p.length/3*2,2).copyArray(new Float32Array(p.length/3*2)));q.setIndex(ix);q.computeVertexNormals();return q }
+/** Plantas del desierto americano, hechas a mano por el mismo motivo que las palmeras. */
+window.desierto=async()=>{ const blanco=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);blanco.needsUpdate=true; g=new THREE.Group();
+  const nueva=(n)=>{const o=new THREE.Group();o.name=n;g.add(o);return o}, malla=(q)=>new THREE.Mesh(q,material(blanco,blanco,false));
+  // Saguaro: columnas con nervios; las espinas aclaran las aristas y el pie se vuelve leñoso.
+  const NERVIOS=17, cardon=(P,r,pie)=>{ const L=new THREE.CatmullRomCurve3(P).getLength(),fase=azar()*6; return tubo(P,(t,a)=>{const f=(1-t)*L/r,cap=f<1.25?Math.sqrt(Math.max(0,1-(1-f/1.25)**2)):1,ini=pie?1-.16*Math.exp(-t*L*1.3):Math.min(1,.62+t*L*1.1),w=Math.abs(Math.sin(a*NERVIOS/2+fase*0)); return r*cap*ini*(.86+.15*w+.012*Math.sin(t*L*3+fase))},
+    (t,a)=>{const w=Math.abs(Math.sin(a*NERVIOS/2)),esp=Math.max(0,w-.86)/.14,v=(.55+.5*w)*(.93+.14*Math.sin(t*L*5+a*3)),lena=pie?Math.max(0,1-t*L/1.5)*.8:0,k=[.235*v+.34*esp,.30*v+.32*esp,.145*v+.22*esp],m=[.30*v,.24*v,.17*v];return k.map((x,i)=>x*(1-lena)+m[i]*lena)},NERVIOS*8)};
+  for(const [n,alto,r,brazos] of [['saguaro_a',9.4,.33,[[3.1,.2,1.25,4.1],[4.2,2.6,1.1,2.9],[5.0,4.4,1.0,1.9]]],['saguaro_b',7.2,.3,[[2.7,3.3,1.05,2.7],[3.6,.3,1.0,1.5]]],['saguaro_c',5.2,.28,[]]]){ const o=nueva(n);o.add(malla(cardon([V(0,-.2,0),V(.02,alto*.4,0),V(-.03,alto*.75,.02),V(0,alto,0)],r,true)));
+    for(const [y,az,fuera,sube] of brazos){const d=V(Math.cos(az),0,Math.sin(az)),q=(x,h)=>d.clone().multiplyScalar(x).add(V(0,y+h,0));o.add(malla(cardon([q(r*.4,0),q(fuera*.62,.06),q(fuera*.95,.34),q(fuera*1.03,1.0),q(fuera*1.02,sube*.6+.4),q(fuera,sube)],r*.74,false)))} }
+  /** Roseta de hojas de punta, como las de la yuca. */
+  const roseta=(K,o,eje,largo,hojas,seco,tono=[.23,.29,.15])=>{ for(let i=0;i<hojas;i++){ const f=(i+.5)/hojas,az=i*2.399+azar()*.4,el=1.5-f*(2.0+seco*.9),d=V(Math.cos(az)*Math.cos(el),Math.sin(el),Math.sin(az)*Math.cos(el)).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0,1,0),eje)),L=largo*(.8+azar()*.4),S=[],v=.7+azar()*.6,muerta=f>.72+azar()*.2;
+      for(let k=0;k<=4;k++){const t=k/4;S.push(o.clone().addScaledVector(d,L*t).add(V(0,-.1*L*t*t*(muerta?2:1),0)))} K.cinta(S,[.018,.026,.022,.012,.001].map(w=>w*largo/.42),V(-Math.sin(az),.1,Math.cos(az)),(muerta?[.40,.31,.19]:tono).map(x=>x*v)) } };
+  // Árbol de Josué: ramas gruesas que se bifurcan y acaban en rosetas.
+  for(const [n,s,alto] of [['josue_a',0,1],['josue_b',9,.82]]){ const o=nueva(n),K=cintas(); for(let i=0;i<s;i++)azar();
+    const rama=(p,d,L,r,nivel)=>{ const m=p.clone().addScaledVector(d,L*.5).add(V((azar()-.5)*.16,.05,(azar()-.5)*.16)),f=p.clone().addScaledVector(d,L);
+      o.add(malla(tubo([p,m,f],(t,a)=>r*(1-.22*t)*(1+.09*Math.sin(a*7+t*40)+.05*Math.sin(a*13-t*70)),(t,a)=>{const v=.75+.35*Math.sin(a*9+t*46)*Math.sin(t*60+a*4);return [.27*v,.215*v,.16*v]},28)));
+      if(nivel>=3||(nivel>1&&azar()<.18)){roseta(K,f,d,.4,110,.5);roseta(K,f.clone().addScaledVector(d,-.24),d,.3,50,1,[.36,.29,.18]);return}
+      const c=nivel===0?3:2,a0=azar()*6; for(let i=0;i<c;i++){const az=a0+i*Math.PI*2/c+azar()*.7,ab=.6+azar()*.35,q=d.clone().add(V(Math.cos(az)*ab,.3,Math.sin(az)*ab)).normalize();rama(f,q,L*(nivel?.74+azar()*.2:.58+azar()*.15),r*.76,nivel+1)} };
+    rama(V(0,-.2,0),V(.06,1,0).normalize(),2.1*alto,.24,0); o.add(K.malla(blanco)) }
+  { const o=nueva('yuca'),K=cintas(); roseta(K,V(0,.12,0),V(0,1,0),.85,170,.0,[.27,.32,.2]); roseta(K,V(.62,.08,.1),V(.1,1,0).normalize(),.6,110,0,[.27,.32,.2]); o.add(K.malla(blanco)) }
+  // Chumbera: palas aplastadas, unas sobre otras.
+  { const o=nueva('chumbera'); const pala=(p,d,l,tam,nivel)=>{ const q=new THREE.SphereGeometry(1,28,20).scale(.5,.62,.09).translate(0,.56,0),c=[],u=q.getAttribute('position');const ny=d.clone(),nx=l.clone().addScaledVector(d,-l.dot(d)).normalize(),nz=nx.clone().cross(ny);const v=.8+azar()*.35; for(let i=0;i<u.count;i++){const b=(Math.sin(u.getX(i)*34)*Math.sin(u.getY(i)*30)>.82)?1.5:1;c.push(.25*v*b,.31*v*b,.15*v*b)} q.setAttribute('color',new THREE.Float32BufferAttribute(c,3));q.applyMatrix4(new THREE.Matrix4().makeBasis(nx,ny,nz).scale(V(tam,tam,tam)).setPosition(p));o.add(malla(q));
+      if(nivel<3)for(const s of azar()<.25?[0]:[-1,1]){const a=s*(.55+azar()*.35),e=ny.clone().multiplyScalar(Math.cos(a)).addScaledVector(nx,Math.sin(a)).addScaledVector(nz,(azar()-.5)*.7).normalize();pala(p.clone().addScaledVector(ny,tam*(.62+.5*Math.cos(a))).addScaledVector(nx,tam*.42*Math.sin(a)),e,nx.clone().applyAxisAngle(ny,(azar()-.5)*1.6),tam*(.84+azar()*.1),nivel+1)} };
+    for(let i=0;i<7;i++){const a=i*.9;pala(V(Math.cos(a)*.4*(i%3)*.6,-.05,Math.sin(a)*.3),V((i-3)*.17,1,(azar()-.5)*.5).normalize(),V(1,0,(azar()-.5)*1.4),.34+azar()*.08,0)} }
+  // Ocotillo: varas largas y espinosas que salen del suelo en abanico.
+  { const o=nueva('ocotillo'); for(let i=0;i<22;i++){const az=i*2.399,ab=.12+Math.sqrt(i/22)*.52,L=2.7+azar()*1.2,d=V(Math.cos(az)*Math.sin(ab),Math.cos(ab),Math.sin(az)*Math.sin(ab)),cv=V(Math.cos(az)*.35,-.1,Math.sin(az)*.35);o.add(malla(tubo([V(0,-.1,0),d.clone().multiplyScalar(L*.5),d.clone().multiplyScalar(L).add(cv.multiplyScalar(azar()))],(t,a)=>.026*(1-.6*t)*(1+.5*Math.sin(t*160+a*2)),(t,a)=>{const h=.6+.4*Math.sin(t*170+a*3),fl=t>.95;return fl?[.55,.12,.05]:[.24*h,.25*h,.12*h]},10)))} }
+  return medir() };
+
 window.foto=(i,giro,W,H,medio,alto,luces)=>{ g.children.forEach((o,k)=>o.visible=k===i); g.rotation.y=giro; g.updateMatrixWorld(true); const e=new THREE.Scene().add(g); e.matrixWorldAutoUpdate=true;
   const c=new THREE.OrthographicCamera(-medio,medio,alto,-0.3,-50,50); c.position.set(0,0,1);
   const pon=(k,v)=>g.traverse(o=>{if(o.isMesh)o.material.uniforms[k].value=v}); const gl=r.getContext(); r.setSize(W,H,false);

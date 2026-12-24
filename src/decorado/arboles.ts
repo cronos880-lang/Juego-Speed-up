@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, floor, mod, normalize, positionView, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, floor, luminance, mix, mod, normalize, positionView, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { foto } from '../nucleo/fotos';
 import { cartel } from '../trazado/doblar';
 import arbolesUrl from '../recursos/decorado/arboles.webp?url';
@@ -45,13 +45,17 @@ export const siluetaMata = () => silueta([[0, 1], [1, 1]]);
 
 /**
  * Planta fotografiada que gira hacia la cámara. La luz sale de su relieve, no de una lámina plana.
- * `espesa`: metros a los que el recorte del tronco se vuelve más generoso; sin ello, de lejos desaparecen los finos.
+ * `nieve`: de 0 a 1, la que lleva encima. `espesa`: metros a los que el recorte del tronco se vuelve más generoso; sin ello, de lejos desaparecen los finos.
  */
-export function materialPlanta(color: THREE.Texture, relieve: THREE.Texture, celdas: THREE.Vector2, recorta: number, lugar: (celda: THREE.Node<'float'>, p: THREE.Node<'vec2'>) => THREE.Node<'vec2'>, espesa = 0): THREE.Material {
+export function materialPlanta(color: THREE.Texture, relieve: THREE.Texture, celdas: THREE.Vector2, recorta: number, lugar: (celda: THREE.Node<'float'>, p: THREE.Node<'vec2'>) => THREE.Node<'vec2'>, espesa = 0, nieve = 0): THREE.Material {
   const m = new THREE.MeshLambertNodeMaterial({ alphaTest: recorta, alphaToCoverage: true, side: THREE.DoubleSide });
   const donde = lugar(attribute<'vec2'>('datos', 'vec2').y.add(0.01), uv().clamp(0.012, 0.988)).div(vec2(celdas.x, celdas.y));
   const r = texture(relieve, donde);
-  m.colorNode = vec4(texture(color, donde).rgb.mul(LUZ), espesa ? r.b.mul(positionView.z.div(-espesa).min(1).mul(smoothstep(0.55, 0.72, uv().y).oneMinus()).add(1)).min(1) : r.b);
+  const hojas = texture(color, donde).rgb.mul(LUZ);
+  // La nieve cuaja en lo que mira hacia arriba, y un poco más en la copa.
+  const cuaja = smoothstep(0.47, 0.68, r.g.add(uv().y.mul(0.08))).mul(nieve);
+  const pardas = mix(hojas, vec3(luminance(hojas)).mul(vec3(0.9, 1, 1.02)), 0.5);
+  m.colorNode = vec4(nieve ? mix(pardas, vec3(0.92, 0.98, 1.06).mul(luminance(hojas).mul(0.5).add(0.72)), cuaja) : hojas, espesa ? r.b.mul(positionView.z.div(-espesa).min(1).mul(smoothstep(0.55, 0.72, uv().y).oneMinus()).add(1)).min(1) : r.b);
   // Un poco hacia arriba: las hojas dejan pasar la luz y a contraluz no se ven negras.
   const espejo = attribute<'vec2'>('datos', 'vec2').x.sign();
   m.normalNode = normalize(vec3(r.r.mul(2).sub(1).mul(espejo), r.g.mul(2).sub(1).add(0.95), 0.6));
@@ -60,10 +64,18 @@ export function materialPlanta(color: THREE.Texture, relieve: THREE.Texture, cel
   return m;
 }
 
-export function materialArboles(): { coniferas: THREE.Material; frondoso: THREE.Material } {
+/** Clases de planta de una lámina: cada una con el tamaño de su celda, sus columnas y dónde empieza, contando desde abajo. */
+export const clasesDePlanta = (color: string, relieve: string) => {
+  const [c, r] = [foto(color, { nitidez: 1 }), foto(relieve, { color: false, nitidez: 1 })];
+  return (ancho: number, alto: number, columnas: number, x0: number, y0: number, recorta: number) => materialPlanta(
+    c, r, new THREE.Vector2(ancho, alto), recorta, (n, p) => vec2(floor(mod(n, columnas)).add(x0).add(p.x), floor(n.div(columnas)).negate().add(y0).add(p.y)), 170,
+  );
+};
+
+export function materialArboles(nieve = 0): { coniferas: THREE.Material; frondoso: THREE.Material } {
   const [color, relieve] = [foto(arbolesUrl, { nitidez: 1 }), foto(arbolesRelieve, { color: false, nitidez: 1 })];
   return {
-    coniferas: materialPlanta(color, relieve, new THREE.Vector2(4, 2), 0.36, (c, p) => vec2(floor(mod(c, 4)).add(p.x), floor(c.div(4)).oneMinus().add(p.y))),
+    coniferas: materialPlanta(color, relieve, new THREE.Vector2(4, 2), 0.36, (c, p) => vec2(floor(mod(c, 4)).add(p.x), floor(c.div(4)).oneMinus().add(p.y)), 0, nieve),
     frondoso: materialPlanta(color, relieve, new THREE.Vector2(2, 2), 0.42, (_, p) => vec2(p.x.add(1), p.y)),
   };
 }

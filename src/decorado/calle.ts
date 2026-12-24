@@ -8,7 +8,7 @@ import { foto } from '../nucleo/fotos';
 import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
 import { crearAzar, modulo } from '../nucleo/util';
 import { recto } from '../trazado/doblar';
-import { COSTA } from '../trazado/trazado';
+import { NOMBRE_RUTA, VIA } from '../trazado/rutas';
 import { VistaTrafico } from '../trafico/modelos';
 import type { Modelo } from '../trafico/trafico';
 import { type Anadir, Fila, quitar } from './fila';
@@ -27,12 +27,12 @@ const BORDILLO = 14.5;
 /** Media anchura de las calles que cruzan. */
 const CRUCE = 9;
 /** Manzanas ocupadas por una calle que cruza, contadas desde el principio del trazado. */
-const CRUCES = new Set([79, 85, 90, 95, 100, 105, 110, 116]);
+const CRUCES = new Set(NOMBRE_RUTA === 'costa' ? [79, 85, 90, 95, 100, 105, 110, 116] : []);
 
 export const enCiudad = (s: number, margen: number) => pesos(s).ciudad > 0.5 && !enTunel(s, margen);
 /** `s` del centro del cruce más cercano que esté a menos de `margen` metros. */
 export function cruceCercano(s: number, margen: number): number | null {
-  const m = modulo(s, COSTA.largo);
+  const m = modulo(s, VIA.largo);
   const k = Math.round(m / MANZANA);
   for (const j of [k, k - 1, k + 1]) if (CRUCES.has(j) && Math.abs(j * MANZANA - m) < margen) return j * MANZANA + s - m;
   return null;

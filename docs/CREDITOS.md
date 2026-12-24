@@ -70,6 +70,17 @@ Todo con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.e
 
 Las palmeras son modelos propios, hechos hoja a hoja con `herramientas/fotografiar-costa.html` y fotografiados igual que las demás plantas.
 
+## Decorado del desierto y la nieve
+
+Fotografías con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público), preparadas con `herramientas/preparar-desierto.py` y `herramientas/fotografiar-costa.cjs`. Los saguaros, árboles de Josué, yucas, chumberas y ocotillos, y el relieve de las mesetas y de las montañas, están hechos por estos programas.
+
+| Recurso | Uso | Origen |
+|---|---|---|
+| clarens_midday, snow_field_puresky | Cielos y sus reflejos | [Poly Haven](https://polyhaven.com/hdris) |
+| rocky_trail_02, mud_cracked_dry_03, cliff_side | Tierra, barro y roca del cañón y de las mesetas | [Poly Haven](https://polyhaven.com/textures) |
+| snow_02, snow_03, rock_face_03 | Nieve y roca de las montañas | [Poly Haven](https://polyhaven.com/textures) |
+| searsia_burchellii, searsia_lucida, wild_rooibos_bush, grass_medium_02 | Matorral y hierba seca | [Poly Haven](https://polyhaven.com/models) |
+
 ## Grabaciones
 
 De [Freesound](https://freesound.org), localizadas con su filtro de licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público). Recortadas, filtradas y mezcladas con `herramientas/preparar-sonido.py`. Se indica el autor cuando se ha podido abrir la ficha del sonido, donde también se confirmó la licencia; las demás están pendientes de esa segunda comprobación.

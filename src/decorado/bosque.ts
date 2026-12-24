@@ -9,7 +9,7 @@ const SENALES = 13.7;
 /** Copas de otoño y verdes, para que no haya dos árboles iguales seguidos. */
 const OTONO = [0xe0903a, 0xd8a84a, 0xc87a3c, 0xa8a860, 0x98a870].map((c) => new THREE.Color(c).multiplyScalar(2.6));
 
-interface Siembra {
+export interface Siembra {
   separacion: number; cerca: number; lejos: number;
   talla: readonly [number, number];
   /** Media anchura y altura de cada planta, y en qué hueco de la lámina empieza. */
@@ -20,11 +20,13 @@ interface Siembra {
   alcance?: number;
   /** Parte de la planta que queda bajo tierra. */
   hundir?: number;
+  /** De 0 a 1: probabilidad de que haya planta en ese punto. Sin ella, todo el bosque. */
+  hay?: (x: number, s: number) => number;
 }
 
-const verde = (azar: () => number, tinte: THREE.Color) => { const v = 0.75 + azar() * 0.5; tinte.setRGB(v * (0.9 + azar() * 0.25), v, v * (0.8 + azar() * 0.25)); };
+export const verde = (azar: () => number, tinte: THREE.Color) => { const v = 0.75 + azar() * 0.5; tinte.setRGB(v * (0.9 + azar() * 0.25), v, v * (0.8 + azar() * 0.25)); };
 
-function siembra({ separacion, cerca, lejos, talla, plantas, celda = 0, sal, tenir, hundir = PIE }: Siembra): Colocar {
+export function siembra({ separacion, cerca, lejos, talla, plantas, celda = 0, sal, tenir, hundir = PIE, hay = (_, s) => pesos(s).bosque ** 2 }: Siembra): Colocar {
   return (i, m, azar, tinte, datos) => {
     for (let k = 0; k < sal; k++) azar();
     const s = (i + azar()) * separacion;
@@ -35,7 +37,7 @@ function siembra({ separacion, cerca, lejos, talla, plantas, celda = 0, sal, ten
     // Las ramas bajas no pasan de la valla ni tapan las señales.
     const x = lado * Math.max(cerca + azar() ** 1.3 * (lejos - cerca), SENALES + medio * e * 0.9);
     const espejo = azar() < 0.5 ? -1 : 1;
-    if (azar() >= pesos(s).bosque ** 2 || enTunel(s, 14)) return quitar(m);
+    if (azar() >= hay(x, s) || enTunel(s, 14)) return quitar(m);
     m.makeScale(1, alto * e * (0.9 + azar() * 0.2), 1).setPosition(x, alturaTerreno(x, s) - hundir * e, i * separacion - s);
     datos.set(medio * e * espejo, celda + cual);
     tenir(azar, tinte);

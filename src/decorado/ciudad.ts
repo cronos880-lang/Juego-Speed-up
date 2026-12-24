@@ -6,7 +6,7 @@ import { foto } from '../nucleo/fotos';
 import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
 import { crearAzar, mezclar, modulo } from '../nucleo/util';
 import { cartel } from '../trazado/doblar';
-import { COSTA } from '../trazado/trazado';
+import { VIA } from '../trazado/rutas';
 import { FRONDOSO, materialArboles, PIE, siluetaFrondoso } from './arboles';
 import { BAJOS, comercios, crearCalle, cruceCercano, enCiudad, escaleraIncendios, FACHADA, MANZANA, materialesComercio } from './calle';
 import { type Anadir, Fila, quitar } from './fila';
@@ -228,7 +228,7 @@ export function crearCiudad(anadir: Anadir, firme: THREE.Material, largoFirme: n
       if (lado < 0) m.copy(giro.makeRotationY(Math.PI));
       datos.set(modulo(i * 3, 911), 0);
       // En las curvas cerradas lo lejano se encoge a lo ancho: allí las torres se acercan y se ensanchan.
-      const q = COSTA.puerto(s);
+      const q = VIA.puerto(s);
       return void m.scale(ancho.set(mezclar(1, 2.7, q), 1, 1)).setPosition(lado * mezclar(62 + azar() * 78, 82, q), -0.5, 0);
     };
     anadir(new Fila(mergeGeometries(e.bloques.map((b) => paredes(b, e.estilo, tono)))!, fachadas[e.estilo], 21, colocar, undefined, { datos: true }), { orden: 0 });

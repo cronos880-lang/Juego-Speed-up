@@ -5,7 +5,7 @@ import { CARRETERA } from '../datos/ajustes';
 import { Fila, quitar } from '../decorado/fila';
 import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
 import { crearAzar } from '../nucleo/util';
-import { COSTA } from '../trazado/trazado';
+import { VIA } from '../trazado/rutas';
 
 /** Perfil de doble onda del quitamiedos: cuánto se aparta de la valla y a qué altura. */
 const ONDA: readonly (readonly [number, number])[] = [
@@ -98,7 +98,7 @@ export function frenadas(): Fila[] {
     g.setIndex([...a.index!.array, ...[...b.index!.array].map((i) => i + n)]);
     return new Fila(g, m, SEPARACION, (i, matriz, q) => {
       const s = i * SEPARACION;
-      const k = Math.max(COSTA.curvatura(s) * sentido, COSTA.curvatura(s + 45) * sentido * 0.8);
+      const k = Math.max(VIA.curvatura(s) * sentido, VIA.curvatura(s + 45) * sentido * 0.8);
       if (k < 1 / 260 || enTunel(s, 0) || q() > 0.55) return quitar(matriz);
       return void matriz.setPosition([-5.4, -1.8, 1.8, 5.4][Math.floor(q() * 4)]! + (q() - 0.5) * 1.4, 0, -q() * 8);
     }, 260);

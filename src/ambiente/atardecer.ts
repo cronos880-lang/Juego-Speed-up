@@ -1,25 +1,49 @@
 import * as THREE from 'three/webgpu';
-import type { Pesos, Zona } from './zonas';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RUTA, ZONAS } from '../trazado/rutas';
+import { pesos, type Pesos, type Zona } from './zonas';
 import { mancha } from '../nucleo/geometria';
 import { foto } from '../nucleo/fotos';
 import cieloBosque from '../recursos/decorado/cielo-bosque.webp?url';
 import cieloCiudad from '../recursos/decorado/cielo-ciudad.webp?url';
 import cieloCosta from '../recursos/decorado/cielo-costa.webp?url';
+import cieloDesierto from '../recursos/decorado/cielo-desierto.webp?url';
+import cieloNieve from '../recursos/decorado/cielo-nieve.webp?url';
 import horizonteBosque from '../recursos/decorado/horizonte-bosque.webp?url';
 import horizonteCiudad from '../recursos/decorado/horizonte-ciudad.webp?url';
 import horizonteCosta from '../recursos/decorado/horizonte-costa.webp?url';
+import horizonteDesierto from '../recursos/decorado/horizonte-desierto.webp?url';
+import horizonteNieve from '../recursos/decorado/horizonte-nieve.webp?url';
 import reflejoCosta from '../recursos/decorado/reflejo-costa.webp?url';
+import reflejoDesierto from '../recursos/decorado/reflejo-desierto.webp?url';
 
+interface Aire {
+  niebla: number; cerca: number; lejos: number; brilloCielo: number; sol: number; fuerza: number; alto: number; bajo: number; relleno: number; reflejos: number;
+  /** Cuánto se ven las sombras y el disco del sol. */
+  sombra: number; disco: number;
+}
 /** Luz, cielo y niebla de cada ambiente. */
-const AIRE: Record<Zona, { niebla: number; cerca: number; lejos: number; cielo: number; brilloCielo: number; sol: number; fuerza: number; alto: number; bajo: number; relleno: number; reflejos: number }> = {
-  costa: { niebla: 0xb98463, cerca: 70, lejos: 900, cielo: 0xffffff, brilloCielo: 1.35, sol: 0xffc48c, fuerza: 3.4, alto: 0xa9adc8, bajo: 0x7a6250, relleno: 1.15, reflejos: 0.75 },
+const AIRE: Record<Zona, Aire> = {
+  costa: { niebla: 0xb98463, cerca: 70, lejos: 900, brilloCielo: 1.35, sol: 0xffc48c, fuerza: 3.4, alto: 0xa9adc8, bajo: 0x7a6250, relleno: 1.15, reflejos: 0.75, sombra: 1, disco: 1 },
   // Hora azul: el sol ya no llega a la calle y mandan farolas y escaparates.
-  ciudad: { niebla: 0x47516a, cerca: 60, lejos: 640, cielo: 0xffffff, brilloCielo: 1, sol: 0xa8b4dc, fuerza: 0.4, alto: 0xa3b2cc, bajo: 0xa88456, relleno: 2.3, reflejos: 0.3 },
+  ciudad: { niebla: 0x47516a, cerca: 60, lejos: 640, brilloCielo: 1, sol: 0xa8b4dc, fuerza: 0.4, alto: 0xa3b2cc, bajo: 0xa88456, relleno: 2.3, reflejos: 0.3, sombra: 0, disco: 0 },
   // Tarde de montaña: sol bajo entre los árboles y bruma clara.
-  bosque: { niebla: 0xb0a496, cerca: 35, lejos: 520, cielo: 0xffffff, brilloCielo: 1.15, sol: 0xffd6a0, fuerza: 3.8, alto: 0xbccbdc, bajo: 0x6b6444, relleno: 1.35, reflejos: 0.5 },
+  bosque: { niebla: 0xb0a496, cerca: 35, lejos: 520, brilloCielo: 1.15, sol: 0xffd6a0, fuerza: 3.8, alto: 0xbccbdc, bajo: 0x6b6444, relleno: 1.35, reflejos: 0.5, sombra: 1, disco: 0.55 },
+  // Pleno día: sol blanco y fuerte, sombras azules y la tierra roja devolviendo luz.
+  desierto: { niebla: 0xc9c4c0, cerca: 90, lejos: 960, brilloCielo: 1.12, sol: 0xfff0da, fuerza: 4.3, alto: 0xb4ccf2, bajo: 0xb4845e, relleno: 1.35, reflejos: 0.7, sombra: 1, disco: 0 },
+  // Cielo cubierto: la luz llega de todas partes, también de la nieve.
+  nieve: { niebla: 0xc3cbd6, cerca: 40, lejos: 780, brilloCielo: 1.25, sol: 0xfff3e2, fuerza: 1.7, alto: 0xcfdcf0, bajo: 0xa9b6c8, relleno: 1.9, reflejos: 0.7, sombra: 0.8, disco: 0 },
 };
-/** Dirección del sol en el cielo, en grados a la izquierda del frente y de altura. */
-const SOL = { giro: 9, altura: 5.5 };
+const SOL = RUTA.sol;
+/** Foto del cielo de cada ambiente y banda del horizonte: distancia, altura y grados que abarca. `pronto`: se va antes que lo demás. */
+const FONDOS: Record<Zona, { cielo: string; banda: string; radio: number; alto: number; grados?: number; pronto?: boolean }> = {
+  costa: { cielo: cieloCosta, banda: horizonteCosta, radio: 960, alto: 250, grados: 190 },
+  ciudad: { cielo: cieloCiudad, banda: horizonteCiudad, radio: 960, alto: 260 },
+  // El horizonte del bosque se va antes de que aparezca el mar.
+  bosque: { cielo: cieloBosque, banda: horizonteBosque, radio: 950, alto: 250, pronto: true },
+  desierto: { cielo: cieloDesierto, banda: horizonteDesierto, radio: 960, alto: 260 },
+  nieve: { cielo: cieloNieve, banda: horizonteNieve, radio: 950, alto: 387 },
+};
 
 /** Hacia dónde está el sol en el cielo, con la carretera mirando a su rumbo inicial. */
 export const DIRECCION_SOL = new THREE.Vector3(
@@ -29,8 +53,16 @@ export const DIRECCION_SOL = new THREE.Vector3(
 );
 
 /** Horizonte fotografiado, en una banda alrededor: edificios lejanos o laderas de abetos. */
-function horizonte(radio: number, alto: number, url: string, giro = Math.PI * 2): THREE.Mesh {
-  const g = new THREE.CylinderGeometry(radio, radio, alto, 64, 1, true, Math.PI, giro).scale(-1, 1, 1);
+function horizonte(radio: number, alto: number, url: string, giro = Math.PI * 2, falda = 0): THREE.Mesh {
+  const banda = (h: number) => new THREE.CylinderGeometry(radio, radio, h, 64, 1, true, Math.PI, giro).scale(-1, 1, 1);
+  let g: THREE.BufferGeometry = banda(alto);
+  if (falda) {
+    // El color del pie de la foto sigue hacia abajo: en las cuestas, entre el terreno y ella asomaba el cielo.
+    const f = banda(falda).translate(0, -(alto + falda) / 2, 0);
+    const t = f.getAttribute('uv');
+    for (let i = 0; i < t.count; i++) t.setY(i, 0.02);
+    g = mergeGeometries([g, f])!;
+  }
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { repetir: giro > 6 }), transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   m.position.y = alto / 2 - 45;
   m.renderOrder = -1;
@@ -42,7 +74,7 @@ function cieloReal(url: string, base = false): THREE.Mesh {
   const g = new THREE.SphereGeometry(1880, 64, 32, 0, Math.PI * 2, 0, (96 / 180) * Math.PI).scale(1, 1, -1);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { reducidas: false }), transparent: !base, side: THREE.DoubleSide, forceSinglePass: true, fog: false, depthWrite: false }));
   m.rotation.y = THREE.MathUtils.degToRad(SOL.giro);
-  // El de la costa es opaco y va al final de lo opaco: donde ya hay algo delante no se vuelve a pintar.
+  // El del principio de la ruta es opaco y va al final de lo opaco: donde ya hay algo delante no se vuelve a pintar.
   m.renderOrder = base ? 5 : -2.5;
   m.frustumCulled = false;
   return m;
@@ -54,19 +86,19 @@ export class Atardecer {
   readonly direccionSol = DIRECCION_SOL.clone();
   private readonly lejano = new THREE.Group();
   private readonly boveda: THREE.MeshBasicMaterial;
-  private readonly cieloCosta: THREE.Mesh;
+  private readonly cieloBase: THREE.Mesh;
   private readonly disco: THREE.Mesh;
   private readonly discoSol: THREE.MeshBasicMaterial;
   private readonly cielo: THREE.HemisphereLight;
   private readonly niebla: THREE.Fog;
-  private readonly fondos: { malla: THREE.Mesh; zona: Zona }[];
+  private readonly fondos: { malla: THREE.Mesh; zona: Zona; pronto?: boolean | undefined }[];
   private readonly parcial = new THREE.Color();
   private readonly eje = new THREE.Vector3(0, 1, 0);
 
   constructor(private readonly escena: THREE.Scene) {
-    this.cieloCosta = cieloReal(cieloCosta, true);
-    this.boveda = this.cieloCosta.material as THREE.MeshBasicMaterial;
-    this.lejano.add(this.cieloCosta);
+    this.cieloBase = cieloReal(FONDOS[RUTA.inicial].cielo, true);
+    this.boveda = this.cieloBase.material as THREE.MeshBasicMaterial;
+    this.lejano.add(this.cieloBase);
     // El disco del sol, más intenso de lo que cabe en una imagen normal.
     this.discoSol = new THREE.MeshBasicMaterial({
       map: mancha('rgba(255,238,200,1)', 'rgba(255,190,110,0)', 0.17), color: new THREE.Color(2.4, 2.2, 1.8),
@@ -79,15 +111,17 @@ export class Atardecer {
     this.disco = disco;
     this.lejano.add(disco);
     // Los reflejos usan una copia pequeña: con la grande gastaban demasiada memoria gráfica.
-    const reflejo = foto(reflejoCosta, { reducidas: false });
+    const reflejo = foto(RUTA.inicial === 'desierto' ? reflejoDesierto : reflejoCosta, { reducidas: false });
     reflejo.mapping = THREE.EquirectangularReflectionMapping;
     escena.environment = reflejo;
     this.niebla = new THREE.Fog(0xffffff, 60, 500);
     escena.fog = this.niebla;
     this.fondos = [
-      { malla: cieloReal(cieloCiudad), zona: 'ciudad' }, { malla: cieloReal(cieloBosque), zona: 'bosque' },
-      { malla: horizonte(960, 260, horizonteCiudad), zona: 'ciudad' }, { malla: horizonte(950, 250, horizonteBosque), zona: 'bosque' },
-      { malla: horizonte(960, 250, horizonteCosta, (190 / 180) * Math.PI), zona: 'costa' },
+      ...ZONAS.filter((z) => z !== RUTA.inicial).map((zona) => ({ malla: cieloReal(FONDOS[zona].cielo), zona })),
+      ...ZONAS.map((zona) => {
+        const { radio, alto, banda, grados = 360, pronto } = FONDOS[zona];
+        return { malla: horizonte(radio, alto, banda, THREE.MathUtils.degToRad(grados), RUTA.inicial === 'costa' ? 0 : 160), zona, pronto };
+      }),
     ];
     this.lejano.add(...this.fondos.map((f) => f.malla));
     escena.add(this.lejano);
@@ -104,38 +138,36 @@ export class Atardecer {
     s.bias = -0.0004;
     s.normalBias = 0.05;
     escena.add(this.sol, this.sol.target);
-    this.ambientar({ costa: 1, ciudad: 0, bosque: 0 });
+    this.ambientar(pesos(0));
   }
 
   /** Mezcla la luz, la niebla y el horizonte de los ambientes que tocan ahora. */
   ambientar(p: Pesos) {
-    const zonas = (Object.keys(AIRE) as Zona[]).filter((z) => p[z] > 0);
-    const color = (destino: THREE.Color, k: 'niebla' | 'cielo' | 'sol' | 'alto' | 'bajo') => {
+    const zonas = ZONAS.filter((z) => p[z] > 0);
+    const color = (destino: THREE.Color, k: 'niebla' | 'sol' | 'alto' | 'bajo') => {
       destino.setRGB(0, 0, 0);
       for (const z of zonas) destino.add(this.parcial.set(AIRE[z][k]).multiplyScalar(p[z]));
     };
-    const numero = (k: 'cerca' | 'lejos' | 'brilloCielo' | 'fuerza' | 'relleno' | 'reflejos') => zonas.reduce((t, z) => t + AIRE[z][k] * p[z], 0);
+    const numero = (k: 'cerca' | 'lejos' | 'brilloCielo' | 'fuerza' | 'relleno' | 'reflejos' | 'sombra' | 'disco') => zonas.reduce((t, z) => t + AIRE[z][k] * p[z], 0);
     color(this.niebla.color, 'niebla');
     this.niebla.near = numero('cerca');
     this.niebla.far = numero('lejos');
-    color(this.boveda.color, 'cielo');
-    // En la ciudad el sol ya se ha puesto.
-    this.discoSol.color.setRGB(2.4, 2.2, 1.8).multiplyScalar(p.costa + p.bosque * 0.55);
-    this.boveda.color.multiplyScalar(numero('brilloCielo'));
+    const [disco, sombra] = [numero('disco'), numero('sombra')];
+    this.discoSol.color.setRGB(2.4, 2.2, 1.8).multiplyScalar(disco);
+    this.boveda.color.setScalar(numero('brilloCielo'));
     color(this.sol.color, 'sol');
     this.sol.intensity = numero('fuerza');
     color(this.cielo.color, 'alto');
     color(this.cielo.groundColor, 'bajo');
     this.cielo.intensity = numero('relleno');
     this.escena.environmentIntensity = numero('reflejos');
-    this.cieloCosta.visible = p.costa > 0;
-    this.disco.visible = p.ciudad < 1;
+    this.cieloBase.visible = p[RUTA.inicial] > 0;
+    this.disco.visible = disco > 0;
     // Sin sol directo no hay sombras que calcular: la ciudad se ahorra ese trabajo.
-    this.sol.shadow.autoUpdate = p.ciudad < 1;
-    this.sol.shadow.intensity = 1 - p.ciudad;
-    for (const { malla, zona } of this.fondos) {
-      // El horizonte del bosque se va antes de que aparezca el mar.
-      const v = zona === 'bosque' && malla === this.fondos[3]!.malla ? Math.max(0, p[zona] * 2 - 1) : p[zona];
+    this.sol.shadow.autoUpdate = sombra > 0;
+    this.sol.shadow.intensity = sombra;
+    for (const { malla, zona, pronto } of this.fondos) {
+      const v = pronto ? Math.max(0, p[zona] * 2 - 1) : p[zona];
       malla.visible = v > 0;
       (malla.material as THREE.MeshBasicMaterial).opacity = v;
     }

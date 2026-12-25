@@ -28,7 +28,7 @@ const BORDILLO = 14.5;
 const CRUCE = 9;
 /** Manzanas ocupadas por una calle que cruza, contadas desde el principio del trazado. */
 const CRUCES = new Set({
-  costa: [79, 85, 90, 95, 100, 105, 110, 116], desierto: [],
+  costa: [79, 85, 90, 95, 100, 105, 110, 116], desierto: [], sierra: [],
   urbe: [6, 11, 17, 23, 28, 46, 51, 56, 62, 67, 72, 197, 204, 209, 214, 220, 226, 232, 237],
 }[NOMBRE_RUTA] as number[]);
 

@@ -1,9 +1,12 @@
 import * as THREE from 'three/webgpu';
+import { ARRIMO, arrimar, UN_CARRIL } from '../datos/ajustes';
 import { crearAzar } from '../nucleo/util';
 
 /** Metros que se dibujan por detrás y por delante del coche. */
 export const DETRAS = 40;
 export const DELANTE = 560;
+/** Los montes de los túneles, y el suelo de la montaña. Allí el aire es limpio y se verían aparecer de golpe: salen antes, tapados aún por el relieve. */
+export const LEJOS_TUNELES = UN_CARRIL ? 780 : DELANTE;
 
 /** `datos`: dos números propios de cada copia, para lo que no cabe en su posición. */
 export type Colocar = (indice: number, m: THREE.Matrix4, azar: () => number, tinte: THREE.Color, datos: THREE.Vector2) => void;
@@ -11,11 +14,14 @@ export type Colocar = (indice: number, m: THREE.Matrix4, azar: () => number, tin
 /** Lo que no toca en un sitio se encoge hasta desaparecer. */
 export const quitar = (m: THREE.Matrix4) => { m.makeScale(0, 0, 0); };
 
+let creadas = 0;
 /** Objetos repetidos a los lados, colocados siempre igual para cada posición de la carretera. */
 export class Fila {
   readonly malla: THREE.InstancedMesh;
   private base = Number.NaN;
   private ancla = 0;
+  /** Metros que aguanta un punto fijo. Cada fila tiene los suyos: si se renovaran todas a la vez, habría un tirón. */
+  private readonly renovar = 1400 + ((creadas++ * 137) % 1600);
   private readonly m = new THREE.Matrix4();
   private readonly tinte = new THREE.Color();
   private readonly par = new THREE.Vector2();
@@ -52,7 +58,7 @@ export class Fila {
       const pasos = base - this.base;
       // Al avanzar, las copias que siguen a la vista ya están colocadas: solo se calculan las que entran por el fondo.
       // Las posiciones se cuentan desde un punto fijo, que se renueva antes de que los números pierdan precisión.
-      const sirven = pasos > 0 && pasos < n && (base - this.ancla) * this.separacion < 3000;
+      const sirven = pasos > 0 && pasos < n && (base - this.ancla) * this.separacion < this.renovar;
       if (sirven) {
         this.matrices.copyWithin(0, pasos * 16);
         this.colores.copyWithin(0, pasos * 3);
@@ -64,6 +70,7 @@ export class Fila {
       for (let i = sirven ? n - pasos : 0; i < n; i++) {
         const indice = base + i;
         this.colocar(indice, this.m.identity(), crearAzar(indice * 7919 + 13), this.tinte.set(1, 1, 1), this.par.set(0, 0));
+        if (ARRIMO) this.m.elements[12] = arrimar(this.m.elements[12]!);
         this.m.elements[14]! -= (indice - this.ancla) * this.separacion;
         this.m.toArray(this.matrices, i * 16);
         if (this.opciones.tenir) this.tinte.toArray(this.colores, i * 3);

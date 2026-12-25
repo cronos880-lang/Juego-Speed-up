@@ -53,7 +53,7 @@ Cada versión se prueba con teclado y con mando simulado; el volante real lo pru
 
 1. **0.10:** segunda ruta, desierto y nieve: llanura con mesetas, cañón revirado y puerto nevado, unidos por túneles. La ruta se elige en el menú y cada una guarda sus marcas. *Pendiente de valorar.*
 2. **0.11:** tercera ruta, ciudad y puerto: avenidas a pleno día, muelles con barcos, grúas y contenedores, y un puente atirantado sobre la bahía. *Pendiente de valorar.*
-3. **0.12:** ruta de montaña con un carril por sentido, bosque denso y túneles. Pedida por el propietario.
+3. **0.12:** cuarta ruta, puerto de montaña, pedida por el propietario: un carril por sentido, bosque denso, alta montaña, un viaducto y cinco túneles. *Pendiente de valorar.*
 4. Después: rivales con personalidad y tráfico más listo.
 
 ### Detalle de la fase 1

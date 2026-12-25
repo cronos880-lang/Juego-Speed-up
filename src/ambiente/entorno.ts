@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, cameraPosition, float, mix, normalWorld, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { lienzo } from '../nucleo/geometria';
 import { crearAzar, modulo } from '../nucleo/util';
-import { LAMPARAS, recto } from '../trazado/doblar';
+import { ARRIMO } from '../datos/ajustes';
+import { ALTO_LAMPARAS, LADO_LAMPARAS, LAMPARAS, recto, VARIOS_TUNELES } from '../trazado/doblar';
 import { RUTA, VIA, ZONAS } from '../trazado/rutas';
 import { actualizarCieloReflejado, cieloFoto } from './cielo-reflejado';
 import { pesos, type Zona } from './zonas';
@@ -34,6 +35,8 @@ const AIRES: Record<Zona | 'tunel', Aire> = {
   nieve: { cenit: [0.38, 0.42, 0.49], frente: [0.74, 0.74, 0.74], detras: [0.4, 0.44, 0.5], suelo: [0.2, 0.22, 0.25], pared: [0.3, 0.34, 0.38], alto: 9, varia: 0.5, tiendas: 0, farolas: 0, charcos: 0, grava: [0.95, 1.02, 1.12], hojas: 0, disco: 0.15 },
   centro: { cenit: [0.17, 0.29, 0.58], frente: [0.95, 0.9, 0.82], detras: [0.42, 0.53, 0.72], suelo: [0.1, 0.1, 0.105], pared: [0.17, 0.155, 0.145], alto: 24, varia: 0.35, tiendas: 0, farolas: 0, charcos: 0, grava: [0.2, 0.195, 0.185], hojas: 0, disco: 0.8 },
   puerto: { cenit: [0.17, 0.29, 0.58], frente: [0.95, 0.9, 0.82], detras: [0.42, 0.53, 0.72], suelo: [0.13, 0.13, 0.13], pared: [0.24, 0.2, 0.18], alto: 9, izquierda: 1.2, varia: 0.5, tiendas: 0, farolas: 0, charcos: 0, grava: [0.34, 0.33, 0.31], hojas: 0, disco: 1 },
+  pinar: { cenit: [0.2, 0.32, 0.58], frente: [0.9, 0.9, 0.84], detras: [0.45, 0.55, 0.7], suelo: [0.045, 0.045, 0.03], pared: [0.032, 0.05, 0.026], alto: 16, varia: 0.45, tiendas: 0, farolas: 0, charcos: 0, grava: [0.23, 0.2, 0.15], hojas: 1, disco: 0.7 },
+  alta: { cenit: [0.16, 0.29, 0.6], frente: [0.95, 0.92, 0.85], detras: [0.42, 0.54, 0.74], suelo: [0.08, 0.095, 0.05], pared: [0.17, 0.17, 0.15], alto: 9, izquierda: 1, varia: 0.6, tiendas: 0, farolas: 0, charcos: 0, grava: [0.3, 0.28, 0.24], hojas: 0, disco: 1 },
   tunel: { cenit: [0.05, 0.038, 0.028], frente: [0.12, 0.08, 0.05], detras: [0.1, 0.068, 0.045], suelo: [0.02, 0.016, 0.013], pared: [0.2, 0.135, 0.08], alto: 5, varia: 0, tiendas: 0, farolas: 3.4, charcos: 0, grava: [0.4, 0.36, 0.32], hojas: 0, disco: 0 },
 };
 const COLORES = ['cenit', 'frente', 'detras', 'suelo', 'pared', 'grava'] as const;
@@ -50,6 +53,7 @@ const u = {
   altoIzquierda: uniform(0),
   recorrido: uniform(0),
   tunel: uniform(new THREE.Vector2(9999, 9999)),
+  tunel2: uniform(new THREE.Vector2(9999, 9999)),
   /** Cuánto cielo se ve: 0 dentro de un túnel. Y cuánto disco del sol. */
   abierto: uniform(1),
   disco: uniform(1),
@@ -76,8 +80,10 @@ export function actualizarEntorno(s: number) {
   u.charcos.value = suma('charcos');
   u.hojas.value = suma('hojas');
   const t = VIA.tunelCercano(s);
+  const t2 = VARIOS_TUNELES ? VIA.tunelCercano(s, 1) : null;
   u.tunel.value.set(t ? t[0] - s : 9999, t ? t[1] - s : 9999);
-  if (dentro > 0.5) { u.lampara.value.set(3.6, 7.6, LAMPARAS, 0); u.fase.value = modulo(s - t![0] - LAMPARAS / 2, LAMPARAS); }
+  u.tunel2.value.set(t2 ? t2[0] - s : 9999, t2 ? t2[1] - s : 9999);
+  if (dentro > 0.5) { u.lampara.value.set(LADO_LAMPARAS, ALTO_LAMPARAS, LAMPARAS, 0); u.fase.value = modulo(s - (t2 && s > t2[0] ? t2 : t!)[0] - LAMPARAS / 2, LAMPARAS); }
   else { u.lampara.value.set(10.3, 8.9, 60, 30); u.fase.value = modulo(s, 60); }
   u.recorrido.value = modulo(s, VUELTA);
   const rumbo = VIA.rumbo(s);
@@ -97,7 +103,8 @@ export const hastaOjo = cameraPosition.sub(positionWorld).normalize();
 /** 1 al aire libre y 0 dentro de un túnel, según dónde está cada punto. */
 export const alAire: F = Fn(() => {
   const d = lugar.z.negate();
-  return smoothstep(u.tunel.x.sub(3), u.tunel.x.add(8), d).mul(smoothstep(u.tunel.y.sub(8), u.tunel.y.add(3), d).oneMinus()).oneMinus();
+  const fuera = (t: typeof u.tunel) => smoothstep(t.x.sub(3), t.x.add(8), d).mul(smoothstep(t.y.sub(8), t.y.add(3), d).oneMinus()).oneMinus();
+  return VARIOS_TUNELES ? fuera(u.tunel).mul(fuera(u.tunel2)) : fuera(u.tunel);
 })();
 
 /** Luz de las lámparas del techo en el suelo de un túnel: más clara debajo de cada una, y nunca del todo oscura. */
@@ -128,7 +135,7 @@ export const luzReflejada = (r: V3, p: V3, borroso: number): V3 => Fn(() => {
   cielo.assign(mix(cielo, cieloFoto(d, borroso * 7), u.abierto));
   cielo.addAssign(u.frente.mul(haciaSol.max(0).pow(borroso > 0.4 ? 5 : 14)).mul(0.8));
   // Se sigue el rayo hasta el plano de las fachadas o de la primera fila de árboles.
-  const t = lado.mul(17).sub(p.x).div(d.x.abs().max(0.03).mul(lado)).toVar();
+  const t = lado.mul(17 - ARRIMO).sub(p.x).div(d.x.abs().max(0.03).mul(lado)).toVar();
   const y = p.y.add(d.y.mul(t)).toVar();
   const s = u.recorrido.sub(p.z.add(d.z.mul(t))).toVar();
   const w = DOS_PI / VUELTA;

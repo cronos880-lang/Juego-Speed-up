@@ -1,6 +1,6 @@
 import { clasificar, encimados, separar, solape } from '../carrera/contacto';
 import { ENTRADA_NULA, type Entrada } from '../controles/entrada';
-import { CARRERA, CARRETERA, COCHE, DUELO, NITRO, type Nivel } from '../datos/ajustes';
+import { CARRERA, CARRETERA, COCHE, DUELO, NITRO, type Nivel, UN_CARRIL } from '../datos/ajustes';
 import type { Mundo } from '../fisica/mundo';
 import { limitar, mezclar } from '../nucleo/util';
 import type { Trafico, Vehiculo } from '../trafico/trafico';
@@ -190,7 +190,9 @@ export class Rival {
     this.yo.s = jugador.s;
     this.yo.x = jugador.x;
     this.yo.v = Math.max(0, jugador.v);
-    const entrada = pilotar(c, [...trafico, this.yo, ...this.otros.map((r) => r.obstaculo)], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad) && Math.abs(c.giroCurva) < 0.5, ...(tapar === undefined ? {} : { tapar }) });
+    // Recién vuelto a la carretera atraviesa los coches parados: esquivarlos sin sitio lo dejaría clavado encima.
+    const visto = UN_CARRIL && this.inmunidad > 0 ? trafico.filter((t) => t.v > 2 || Math.abs(t.s - c.s) > 30) : trafico;
+    const entrada = pilotar(c, [...visto, this.yo, ...this.otros.map((r) => r.obstaculo)], { nitro: this.quemando, contrario: ventaja < mezclar(-40, -8, agresividad) && Math.abs(c.giroCurva) < 0.5, ...(tapar === undefined ? {} : { tapar }) });
     if (cazar && ventaja > 1.5 && Math.abs(jugador.x - c.x) > 2.2) {
       entrada.gas = 0;
       entrada.nitro = false;

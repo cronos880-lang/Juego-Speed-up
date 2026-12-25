@@ -68,7 +68,7 @@ export interface Vehiculo {
 
 /**
  * Tráfico civil. Los coches de un mismo sentido nunca se ponen en paralelo:
- * así siempre queda al menos un carril libre en cada sentido.
+ * así siempre queda al menos un carril libre en cada sentido. Con un solo carril, el paso libre es el centro.
  */
 export class Trafico {
   vehiculos: Vehiculo[] = [];
@@ -118,7 +118,7 @@ export class Trafico {
         // Algo lo ha golpeado: a partir de aquí manda la física.
         this.descontrolar(f, desvio > 4);
         f.averiado ||= desvio > 13;
-        t.carril ??= t.sentido * (Math.abs(t.x) < CARRETERA.anchoCarril ? CARRETERA.carrilesPropios[0] : CARRETERA.carrilesPropios[1]);
+        t.carril ??= t.sentido * (Math.abs(t.x) < CARRETERA.anchoCarril ? CARRETERA.carrilesTrafico[0] : CARRETERA.carrilesTrafico[1]);
       }
       if (f.suelto > 0) t.v = Math.max(0, -l.z * t.sentido);
     }
@@ -254,7 +254,7 @@ export class Trafico {
 
   private nuevoHueco(sentido: 1 | -1, s: number): number {
     const densidad = mezclar(1.25, 0.72, limitar(s / 12000, 0, 1));
-    const base = sentido === 1 ? mezclar(48, 125, this.azar()) : mezclar(65, 170, this.azar());
+    const base = mezclar(...CARRETERA.huecos[sentido === 1 ? 0 : 1], this.azar());
     // El mínimo cubre dos camiones seguidos.
     return Math.max(base * densidad, TRAFICO.huecoMinimo + 15);
   }
@@ -262,12 +262,11 @@ export class Trafico {
   private crear(sentido: 1 | -1, s: number): Vehiculo {
     const modelo = elegirModelo(this.azar());
     const { pesado, semiLargo, semiAncho } = MODELOS[modelo];
-    const carriles = sentido === 1 ? CARRETERA.carrilesPropios : CARRETERA.carrilesContrarios;
     // Los camiones van por el carril exterior.
     const carril = pesado || this.azar() < 0.5 ? 1 : 0;
-    const vDeseada = (pesado ? mezclar(74, 86, this.azar()) : mezclar(84, 108, this.azar())) / 3.6;
+    const vDeseada = (pesado ? mezclar(74, 86, this.azar()) : mezclar(84, 108, this.azar())) / 3.6 * CARRETERA.marcha;
     return {
-      id: this.siguienteId++, modelo, sentido, s, sPrevia: s, x: carriles[carril]!,
+      id: this.siguienteId++, modelo, sentido, s, sPrevia: s, x: sentido * CARRETERA.carrilesTrafico[carril],
       v: vDeseada, vDeseada, color: Math.floor(this.azar() * 1024), semiLargo, semiAncho,
     };
   }

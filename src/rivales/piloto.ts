@@ -1,5 +1,5 @@
 import type { Entrada } from '../controles/entrada';
-import { CARRETERA } from '../datos/ajustes';
+import { CARRETERA, UN_CARRIL } from '../datos/ajustes';
 import { limitar } from '../nucleo/util';
 
 /** Lo que un piloto ve de otro vehículo. */
@@ -17,11 +17,21 @@ const [INTERIOR, EXTERIOR] = CARRETERA.carrilesPropios;
 const PROPIOS = [EXTERIOR, INTERIOR];
 const TODOS = [EXTERIOR, INTERIOR, ...CARRETERA.carrilesContrarios];
 
+/** Con un solo carril por sentido se adelanta por el centro. Es incómodo: en cuanto puede, vuelve a su carril. */
+const CENTRO = 14;
+
 /** Conductor automático: elige el carril con más espacio libre y frena lo justo para no alcanzar a nadie. */
 export function pilotar(c: { s: number; x: number; v: number; vx: number; giroCurva?: number; velocidadCurva?: number }, otros: readonly Obstaculo[], quiere: Intencion): Entrada {
   let mejor: number = EXTERIOR;
   let nota = -Infinity;
-  for (const x of quiere.contrario ? TODOS : PROPIOS) {
+  const sitios = [...(quiere.contrario ? TODOS : PROPIOS)];
+  const fijos = sitios.length;
+  // Con un carril, un coche averiado en medio tapa los dos sitios a la vez: también vale pasar justo por sus lados.
+  if (UN_CARRIL) for (const t of otros) if (t.v < 2 && t.s > c.s - 8 && t.s < c.s + 160) for (const l of [-1, 1]) {
+    const x = t.x + l * (t.semiAncho + 1.3);
+    if (Math.abs(x) < CARRETERA.valla - 1.2) sitios.push(x);
+  }
+  for (const [i, x] of sitios.entries()) {
     let libre = 260;
     for (const t of otros) {
       if (Math.abs(t.x - x) > t.semiAncho + 1.2) continue;
@@ -31,7 +41,7 @@ export function pilotar(c: { s: number; x: number; v: number; vx: number; giroCu
       libre = Math.min(libre, d < 9 ? 0 : (d - 9) * (c.v / cierre));
     }
     const tapa = quiere.tapar !== undefined && Math.abs(quiere.tapar - x) < 1.8 ? 32 : 0;
-    const valor = libre + tapa - Math.abs(x - c.x) * 7 - (x < 0 ? 25 : 0);
+    const valor = libre + tapa - Math.abs(x - c.x) * 7 - (x < 0 ? 25 : x === 0 || i >= fijos ? CENTRO : 0);
     if (valor > nota) { nota = valor; mejor = x; }
   }
   const curva = c.giroCurva ?? 0;

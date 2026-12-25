@@ -1,6 +1,8 @@
 """Pinta la calzada: asfalto, roderas, grietas, parches, líneas gastadas y arcén de grava.
 
-Uso: python3 herramientas/preparar-asfalto.py CARPETA_ORIGINALES
+Uso: python3 herramientas/preparar-asfalto.py CARPETA_ORIGINALES [estrecha]
+
+Con `estrecha`, la carretera de montaña: un carril por sentido, más parcheada, y archivos `asfalto-estrecho*`.
 
 En la carpeta: aerial_asphalt_01_diff_1k.jpg, asphalt_01_diff_1k.jpg, asphalt_01_nor_gl_1k.jpg y gravel_floor_02.jpg,
 todos CC0 de Poly Haven. Escribe tres imágenes en `src/recursos/decorado/`:
@@ -14,8 +16,10 @@ from PIL import Image, ImageDraw, ImageFilter
 
 O = Path(sys.argv[1])
 D = Path(__file__).resolve().parent.parent / 'src/recursos/decorado'
-MEDIO, LARGO = 12.2, 48.0  # Metros a cada lado del eje y a lo largo.
-W, H = 2048, 4096
+ESTRECHA = 'estrecha' in sys.argv[2:]
+MEDIO, LARGO = 6.5 if ESTRECHA else 12.2, 48.0  # Metros a cada lado del eje y a lo largo.
+BORDE = 4.9 if ESTRECHA else 9.0  # Hasta dónde hay asfalto.
+W, H = 1152 if ESTRECHA else 2048, 4096
 azar = np.random.default_rng(21)
 px = lambda m: (m + MEDIO) / (2 * MEDIO) * W
 py = lambda m: m / LARGO * H
@@ -79,7 +83,7 @@ brillo = 0.24 + 0.16 * medio + (base - 1) * -0.25
 
 # Roderas: el paso de los coches pule y oscurece, pero no igual en todas partes. En medio del carril gotea aceite.
 ondula = (ruido(4, 6, 3) - 0.5) * 0.5
-for c in (1.8, 5.4, -1.8, -5.4):
+for c in (2.0, -2.0) if ESTRECHA else (1.8, 5.4, -1.8, -5.4):
     for l in (-0.8, 0.8):
         r = np.exp(-((X - c - l - ondula * 0.5) / 0.36) ** 2) * (0.35 + 0.95 * ruido(4, 14, 3))
         tono *= 1 - 0.2 * r
@@ -89,7 +93,8 @@ for c in (1.8, 5.4, -1.8, -5.4):
     brillo += 0.12 * aceite
 
 # Parches: cortes rectos con su cordón de brea, de asfalto más nuevo o más viejo que el resto.
-for x, y, w, l, f in ((3.95, 5, 2.7, 9.5, 0.86), (-7.05, 15, 3.1, 5.2, 0.88), (0.42, 27.5, 2.2, 3.6, 0.9), (-3.3, 33, 2.9, 11, 0.92), (4.4, 38.5, 1.3, 1.6, 0.8), (-6.6, 1.5, 1.2, 2.1, 0.84)):
+PARCHES = ((0.5, 4, 2.9, 7.5, 0.84), (-4.1, 14, 3.4, 9.2, 0.9), (2.9, 21, 1.7, 3.4, 0.8), (-0.6, 29, 1.9, 2.6, 0.88), (0.9, 35, 3.2, 8.5, 0.92), (-4.2, 40, 1.5, 3.8, 0.82)) if ESTRECHA else ((3.95, 5, 2.7, 9.5, 0.86), (-7.05, 15, 3.1, 5.2, 0.88), (0.42, 27.5, 2.2, 3.6, 0.9), (-3.3, 33, 2.9, 11, 0.92), (4.4, 38.5, 1.3, 1.6, 0.8), (-6.6, 1.5, 1.2, 2.1, 0.84))
+for x, y, w, l, f in PARCHES:
     d = np.maximum(np.abs(X - x - w / 2) - w / 2, np.abs(Y - y - l / 2) - l / 2) + (fino - 0.5) * 0.05 + (medio - 0.5) * 0.05
     dentro = suave(0.02, -0.02, d)
     tono = tono * (1 - dentro) + (0.215 * f * (0.92 + 0.16 * medio) * (0.45 + 0.55 * base)) * dentro
@@ -115,12 +120,12 @@ def grieta(x, y, rumbo, pasos, grosor, lista, fuerza=230, ramas=0.05):
 
 for _ in range(17):
     transversal = azar.random() < 0.55
-    grieta(azar.uniform(-8.6, 6), azar.uniform(0, LARGO), 0.06 if transversal else 1.55, int(azar.integers(25, 90)), int(azar.integers(1, 3)), grietas)
+    grieta(azar.uniform(-BORDE + 0.4, BORDE - 3), azar.uniform(0, LARGO), 0.06 if transversal else 1.55, int(azar.integers(25, 90)), int(azar.integers(1, 3)), grietas)
 # Piel de cocodrilo en dos roderas cansadas.
-for cx, cy in ((6.2, 21), (-2.6, 9)):
+for cx, cy in ((2.9, 13), (-2.9, 26), (-1.2, 44)) if ESTRECHA else ((6.2, 21), (-2.6, 9)):
     for _ in range(46):
         grieta(cx + azar.normal(0, 0.32), cy + azar.normal(0, 1.1), azar.uniform(0, 6.28), 7, 1, grietas, 170, 0.2)
-for x, y, r, n in ((-8.4, 12, 0.02, 150), (0.5, 24.5, 0.03, 70), (-1.0, 40, 1.57, 120), (7.0, 30, 1.57, 80)):
+for x, y, r, n in ((-4.6, 10, 0.03, 90), (0.6, 24.5, 0.03, 70), (-1.2, 33, 1.57, 120), (3.4, 28, 1.57, 80)) if ESTRECHA else ((-8.4, 12, 0.02, 150), (0.5, 24.5, 0.03, 70), (-1.0, 40, 1.57, 120), (7.0, 30, 1.57, 80)):
     grieta(x, y, r, n, 6, selladas, 235, 0.02)
 g = trazos(grietas)
 tono *= 1 - 0.62 * g
@@ -129,7 +134,7 @@ g = trazos(selladas) * (0.6 + 0.4 * medio)
 tono = tono * (1 - g * 0.72) + 0.03 * g * 0.72
 brillo += 0.34 * g
 # Juntas entre pasadas de la extendedora, en la división de los carriles.
-for x in (0.0, 3.86, -3.86):
+for x in (0.0,) if ESTRECHA else (0.0, 3.86, -3.86):
     j = np.exp(-((X - x - (ondula * 0.12)) / 0.022) ** 2) * suave(0.3, 0.7, ruido(3, 24, 3))
     tono *= 1 - 0.42 * j
 
@@ -154,34 +159,43 @@ def linea(x, ancho, rgb, tramos, minimo):
 
 trazos_todos = np.clip(trazos(grietas) + trazos(selladas), 0, 1)
 blanco, amarillo = (0.76, 0.74, 0.69), (0.8, 0.55, 0.13)
-linea(-7.2, 0.18, blanco, None, 0.3)
-linea(7.2, 0.18, blanco, None, 0.3)
 rayas = [(2 + 12 * k, 6 + 12 * k) for k in range(4)]
-linea(-3.6, 0.15, blanco, rayas, 0.36)
-linea(3.6, 0.15, blanco, rayas, 0.36)
-linea(-0.17, 0.13, amarillo, None, 0.36)
-linea(0.17, 0.13, amarillo, None, 0.36)
+if ESTRECHA:
+    # Aquí se adelanta por el otro carril: la línea del centro va a trazos.
+    linea(-3.95, 0.14, blanco, None, 0.34)
+    linea(3.95, 0.14, blanco, None, 0.34)
+    linea(0, 0.14, blanco, rayas, 0.36)
+else:
+    linea(-7.2, 0.18, blanco, None, 0.3)
+    linea(7.2, 0.18, blanco, None, 0.3)
+    linea(-3.6, 0.15, blanco, rayas, 0.36)
+    linea(3.6, 0.15, blanco, rayas, 0.36)
+    linea(-0.17, 0.13, amarillo, None, 0.36)
+    linea(0.17, 0.13, amarillo, None, 0.36)
 
 # El asfalto acaba en un canto roto; la grava y el polvo se meten encima.
 grava = gris('gravel_floor_02.jpg')
 grava = losa(grava / grava.mean(), 4)
-canto = np.abs(X) - 9.0 + (ruido(6, 30, 5) - 0.5) * 0.9 + (fino - 0.5) * 0.35
+canto = np.abs(X) - BORDE + (ruido(6, 30, 5) - 0.5) * 0.9 + (fino - 0.5) * 0.35
 tierra = suave(-0.12, 0.05, canto)
 polvo = suave(-1.5, 0.1, canto) * suave(0.35, 0.75, 0.5 * fino + 0.5 * medio) * 0.75
 suelto = suave(1.16, 1.5, grava) * suave(-1.3, 0.1, canto) * 0.9
 tierra = np.clip(tierra + (1 - tierra) * np.maximum(polvo, suelto), 0, 1)
 suelo = 0.5 * (0.35 + 0.65 * grava) * (0.72 + 0.55 * grande) * (0.86 + 0.28 * medio)
 # Rodadas en la grava de quien se ha salido.
-for x in (9.9, -10.2):
+for x in (5.9, -6.1) if ESTRECHA else (9.9, -10.2):
     suelo *= 1 - 0.2 * np.exp(-((np.abs(X - x - ondula) - 0.0) / 0.2) ** 2)
 suelo *= 1 - 0.35 * suave(0.14, 0.02, np.abs(canto - 0.06))
 color = color * (1 - tierra[..., None]) + suelo[..., None] * tierra[..., None]
 brillo = brillo * (1 - tierra)
 
 guardar = lambda a, n, q: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(D / f'{n}.webp', quality=q, method=6)
-guardar(color, 'asfalto', 74)
-datos = Image.fromarray((np.clip(np.stack([tierra, brillo, np.zeros_like(tierra)], -1), 0, 1) * 255).astype(np.uint8)).resize((512, 1024), Image.BOX)
-datos.save(D / 'asfalto-datos.webp', quality=80, method=6)
+nombre = 'asfalto-estrecho' if ESTRECHA else 'asfalto'
+guardar(color, nombre, 74)
+datos = Image.fromarray((np.clip(np.stack([tierra, brillo, np.zeros_like(tierra)], -1), 0, 1) * 255).astype(np.uint8)).resize((W // 4, 1024), Image.BOX)
+datos.save(D / f'{nombre}-datos.webp', quality=80, method=6)
+if ESTRECHA:
+    sys.exit()  # El grano es el mismo.
 
 # Grano: relieve y claridad de la foto, sin sus manchas grandes para que no se vean repetidas.
 n = np.asarray(Image.open(O / 'asphalt_01_nor_gl_1k.jpg').convert('RGB').resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255

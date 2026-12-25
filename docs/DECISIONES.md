@@ -148,3 +148,18 @@
 - **Contenedores:** una sola malla; el alfa de la foto dice qué parte se tiñe, y así el óxido y los rótulos no cambian de color.
 - **Coste:** por software, la avenida cuesta parecido a la ciudad de noche; el muelle y el puente, menos que la costa. Falta la medida en el portátil real.
 - **Reflejo corregido en todas las rutas:** el coche reflejaba la altura de cada lado en el contrario; en la costa, la ladera donde está el mar.
+
+## Puerto de montaña (0.12)
+
+- **El ancho de la carretera depende de la ruta** (`CARRETERA` en `src/datos/ajustes.ts`): física, pilotos, tráfico y dibujo leen las mismas medidas. La ruta se elige en `src/nucleo/eleccion.ts`, antes que nada, porque de ella dependen.
+- **El decorado sigue pensado para la carretera ancha** y se acerca al colocarlo (`arrimar`). Así bosque, terreno y señales sirven para las dos.
+- **Con un carril se adelanta por el centro.** El tráfico circula pegado a su borde: aunque se crucen dos camiones, en medio cabe un coche. Para los pilotos el centro es un carril más, algo incómodo: vuelven al suyo en cuanto pueden. Hay menos tráfico y va un 10 % más despacio.
+- **El roce es más exigente** (0,6 m en vez de 1,25): por el centro se pasa a unos 0,7 m de todos sin arriesgar nada, y premiarlo alargaba la contrarreloj sin fin.
+- **Un coche averiado en medio tapa los dos sitios de los pilotos:** en esta carretera también pueden pasar justo por sus lados.
+- **La física no cambia:** el coche se conduce igual que en las demás rutas.
+- **El monte cambia de lado:** en el bosque, a ratos sube por la derecha y a ratos por la izquierda.
+- **Dos túneles a la vez:** entre los del viaducto se ve el siguiente antes de dejar atrás el anterior, y los dos tienen que estar a oscuras. Solo se calcula en rutas con más de dos túneles, y distan un número entero de lámparas.
+- **Casas, leña y árboles no se pisan:** `src/decorado/parcelas.ts` dice qué sitios están ocupados. Una prueba comprueba que ninguna casa quede enterrada o en el aire.
+- **Árboles sobre los túneles:** se apoyan en la malla de la montaña, no en el ruido que la genera; entre punto y punto no coinciden y flotaban.
+- **Sin tirón cada 3 km, en todas las rutas:** cada fila de decorado renueva su punto de referencia en un metro distinto. Antes coincidían todas: el peor fotograma pasa de unos 10 a unos 5 ms de procesador.
+- **Coste:** por software, el bosque de montaña cuesta como el de la costa, que es lo más caro del juego; la alta montaña, menos. Falta la medida en el portátil real.

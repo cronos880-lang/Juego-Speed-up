@@ -83,7 +83,7 @@ export class Partida {
     this.trafico = new Trafico(crearAzar(semilla), this.mundo);
     if (modo === 'carrera') {
       // El jugador sale el último, por el carril exterior; los mejores, delante.
-      const [interior, exterior] = CARRETERA.carrilesPropios;
+      const [interior, exterior] = CARRETERA.parrilla;
       this.rivales = PILOTOS.slice(0, rivales).map((piloto, i, todos) => {
         const hueco = todos.length - i;
         return new Rival(this.mundo, crearAzar((semilla ^ 0x5bd1e995) + i * 7919),
@@ -328,7 +328,7 @@ export class Partida {
         if (this.estado !== 'corriendo') return;
       } else if (t.sPrevia > c.sPrevia && t.s <= c.s && c.v > 28 && !c.enArcen && this.sinToque === 0) {
         const separacion = Math.abs(t.x - c.x) - COCHE.semiAncho - t.semiAncho;
-        if (separacion < 1.25) {
+        if (separacion < CARRETERA.roce) {
           const contrario = t.sentido === -1;
           this.roces++;
           c.nitro = Math.min(1, c.nitro + (contrario ? NITRO.porRoceContrario : NITRO.porRoce));

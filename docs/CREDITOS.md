@@ -92,6 +92,16 @@ Fotografías con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.
 | concrete_floor_02, corrugated_iron_03, factory_brick | Losas del muelle y paredes de las naves | [Poly Haven](https://polyhaven.com/textures) |
 | Facade018A, 020C, 021C, 022C, 023C y 025C | Fachadas a la luz del día, con su relieve | [ambientCG](https://ambientcg.com) |
 
+## Decorado del puerto de montaña
+
+Fotografías con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público), preparadas con `herramientas/preparar-sierra.py`. Los árboles, el cielo, la roca y el asfalto son los de las otras rutas.
+
+| Recurso | Uso | Origen |
+|---|---|---|
+| alps_field, lago_disola | Montañas del horizonte | [Poly Haven](https://polyhaven.com/hdris) |
+| rocky_terrain_02, grass_path_2 | Prados y grava | [Poly Haven](https://polyhaven.com/textures) |
+| old_stone_wall, weathered_planks, pine_bark | Pretiles, casas, cercas y leña | [Poly Haven](https://polyhaven.com/textures) |
+
 ## Grabaciones
 
 De [Freesound](https://freesound.org), localizadas con su filtro de licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público). Recortadas, filtradas y mezcladas con `herramientas/preparar-sonido.py`. Se indica el autor cuando se ha podido abrir la ficha del sonido, donde también se confirmó la licencia; las demás están pendientes de esa segunda comprobación.

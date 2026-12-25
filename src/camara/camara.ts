@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { CARRETERA, UN_CARRIL } from '../datos/ajustes';
 import { limitar, suavizar } from '../nucleo/util';
 import { doblarPunto } from '../trazado/doblar';
 
@@ -92,6 +93,8 @@ export class Camara {
     const atras = (vista.dentro && chocando ? 6.8 : vista.atras) + this.retraso + (chocando ? e.choque * 1.6 : 0);
     const alto = (vista.dentro && chocando ? 2.15 : vista.alto) + (dentro ? e.y : -this.bajada);
     c.position.set(this.x + Math.sin(orbita) * atras + m.x + ruido(47), Math.max(0.4, alto + ruido(61)), Math.cos(orbita) * atras + m.z);
+    // En la carretera estrecha, al rodear el coche atravesaría la pared del túnel.
+    if (chocando && UN_CARRIL) c.position.x = limitar(c.position.x, -CARRETERA.valla - 0.7, CARRETERA.valla + 0.7);
     // Suavizado: al rebotar en la valla la velocidad lateral cambia de golpe, pero la mirada no.
     this.hacia = suavizar(this.hacia, dentro ? Math.sin(e.rumbo + e.derrape * 0.6) * 16 : e.vx * 0.09, dentro ? 16 : 7, dt);
     const hacia = this.hacia + this.vuelta * 5;

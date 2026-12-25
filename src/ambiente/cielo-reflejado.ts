@@ -22,6 +22,7 @@ const FOTOS: Record<Zona, { url: string; brillo: number; gris: number }> = {
   costa: { url: cieloCosta, brillo: 1.35, gris: 0 }, ciudad: { url: cieloCiudad, brillo: 1.4, gris: 0.6 }, bosque: { url: cieloBosque, brillo: 1.15, gris: 0.1 },
   desierto: { url: cieloDesierto, brillo: 0.8, gris: 0.35 }, nieve: { url: cieloNieve, brillo: 0.9, gris: 0.5 },
   centro: { url: cieloDia, brillo: 1, gris: 0.3 }, puerto: { url: cieloDia, brillo: 1, gris: 0.3 },
+  pinar: { url: cieloDia, brillo: 0.95, gris: 0.35 }, alta: { url: cieloDia, brillo: 1, gris: 0.25 },
 };
 /** Grados a la izquierda del frente en los que está el sol; en las fotos queda a un cuarto del ancho. */
 const SOL = RUTA.sol.giro;

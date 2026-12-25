@@ -1,18 +1,18 @@
 import * as THREE from 'three/webgpu';
 import { max, mx_noise_float, positionGeometry, smoothstep, vec2, vec3, vertexColor } from 'three/tsl';
-import { CARRETERA } from '../datos/ajustes';
+import { ARRIMO, arrimar, CARRETERA, UN_CARRIL } from '../datos/ajustes';
 import { caja, pintar, unir } from '../nucleo/geometria';
 import { foto } from '../nucleo/fotos';
-import { crearRuido, limitar } from '../nucleo/util';
+import { crearRuido, limitar, modulo } from '../nucleo/util';
 import rocaUrl from '../recursos/decorado/roca-costa.webp?url';
 import { type Zona, zonaEn } from '../ambiente/zonas';
-import { hay, NOMBRE_RUTA } from '../trazado/rutas';
-import { seguirCarretera } from '../trazado/doblar';
+import { hay, NOMBRE_RUTA, VIA } from '../trazado/rutas';
+import { ALTO_LAMPARAS, LADO_LAMPARAS, seguirCarretera } from '../trazado/doblar';
 import type { Tunel } from '../trazado/trazado';
 
 /** Mitad del ancho y altura de la bóveda: la valla queda dentro. */
 const ANCHO = CARRETERA.valla + 1.1;
-const ALTO = 8.2;
+const ALTO = UN_CARRIL ? 7.6 : 8.2;
 const MURO = 3;
 /** Frontal de hormigón de las bocas. */
 const FRENTE = { ancho: ANCHO + 3.5, alto: ALTO + 2.6 };
@@ -101,34 +101,77 @@ function materialHormigon(): THREE.Material {
 const COLORES: Partial<Record<Zona, readonly [number, number, number]>> = {
   desierto: [0xb0623c, 0x7a3d28, 0xb98a5c], nieve: [0x6d7788, 0x434b59, 0xe6f2ff],
   centro: [0x6e6a60, 0x47463f, 0x36461f], puerto: [0x6e6a60, 0x47463f, 0x36461f],
+  pinar: [0x77766f, 0x45463f, 0x2c3a1c], alta: [0x85847f, 0x53534f, 0x4e5a2c],
 };
+
+const MAR = NOMBRE_RUTA === 'costa';
+const pie = (x: number) => (x < 0 && MAR ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : hay('centro') ? -5 : Math.max(-1, (Math.abs(x) + ARRIMO - 15) * 0.13 - 1.5));
+
+/** Altura de la montaña en un punto: `z`, metros desde su principio. Devuelve también el ruido fino, con el que se tuercen las filas. */
+function alturaMontana(ruido: ReturnType<typeof crearRuido>, semilla: number, largo: number, x: number, z: number): [alto: number, fino: number] {
+  const { ancho, alto } = FRENTE;
+  const extremo = Math.min(z, largo - z);
+  const r = ruido.fractal((x + 200) / 26, z / 26 + semilla, 4);
+  const r2 = ruido.fractal((x + 200) / 8, z / 8 + semilla, 3);
+  const l = Math.abs(x);
+  const cima = x < 0 && MAR ? 34 - Math.max(0, -x - 6) * 1.05 : 34 + 10 * suave(l / 50) - 44 * suave((l - 70) / 110);
+  const lejos = cima + (r - 0.5) * 34 + (r2 - 0.5) * 7;
+  const centro = l <= ancho;
+  // Sobre el frontal arranca a la altura del hormigón; a los lados sube desde el suelo.
+  const cerca = centro ? alto - 0.5 : pie(x);
+  const sube = suave(extremo / (centro ? 45 : 26));
+  let y = THREE.MathUtils.lerp(cerca, Math.max(lejos, centro ? alto + 0.8 : pie(x)), sube);
+  if (centro || l < 19 - ARRIMO) y = Math.max(y, extremo > 6 ? alto + 0.4 : y);
+  return [y, r2];
+}
+/** Medidas de la montaña de cada túnel: por delante y por detrás, la boca asoma `VUELO`. */
+const LARGO_MONTANA = (largo: number) => largo - VUELO * 2 + 2;
+const SEMILLA = (i: number) => 61 + i * 7;
+
+/** Columnas de la malla de la montaña y metros entre filas. */
+const COLUMNAS = (() => {
+  const { ancho } = FRENTE;
+  const derecha = [18, 22, 27, 34, 43, 55, 70, 90, 115, 145, 180].map(arrimar);
+  return [...(MAR ? [-115, -92, -72, -56, -44, -35, -28, -22.5, -18] : derecha.map((x) => -x).reverse()), -ancho + 0.3, -9, 0, 9, ancho - 0.3, ...derecha];
+})();
+const FILAS = (largo: number) => Math.round(largo / 7);
+
+/** Altura del monte que hay sobre un túnel, para plantar árboles en él: la de su malla, no la del ruido, que entre punto y punto es otra. Fuera de los túneles, nulo. */
+const montes = new Map<number, number[]>();
+export function sobreTunel(x: number, s: number): number | null {
+  const m = modulo(s, VIA.largo);
+  const i = VIA.tuneles.findIndex(([a, b]) => m > a + 4 && m < b - 4);
+  if (i < 0) return null;
+  const [a, b] = VIA.tuneles[i]!;
+  const largo = LARGO_MONTANA(b - a);
+  const [n, w] = [FILAS(largo), COLUMNAS.length];
+  let alturas = montes.get(i);
+  if (!alturas) {
+    const ruido = crearRuido(SEMILLA(i));
+    alturas = Array.from({ length: (n + 1) * w }, (_, k) => alturaMontana(ruido, SEMILLA(i), largo, COLUMNAS[k % w]!, (Math.floor(k / w) / n) * largo)[0]);
+    montes.set(i, alturas);
+  }
+  const f = limitar(((m - a - VUELO + 1) / largo) * n, 0, n - 0.001);
+  const j = Math.max(0, Math.min(w - 2, COLUMNAS.findIndex((c) => c > x) - 1));
+  const [fila, q] = [Math.floor(f), limitar((x - COLUMNAS[j]!) / (COLUMNAS[j + 1]! - COLUMNAS[j]!), 0, 1)];
+  const en = (r: number) => alturas[r * w + j]! * (1 - q) + alturas[r * w + j + 1]! * q;
+  return en(fila) * (1 - (f - fila)) + en(fila + 1) * (f - fila);
+}
 
 /** Montaña que atraviesa el túnel: en la costa baja hasta el mar por la izquierda; en lo demás se une a la ladera por los dos lados. `inicio`: metro en el que empieza. */
 function montana(largo: number, semilla: number, inicio: number): THREE.BufferGeometry {
   const ruido = crearRuido(semilla);
-  const { ancho, alto } = FRENTE;
-  const mar = NOMBRE_RUTA === 'costa';
-  const derecha = [18, 22, 27, 34, 43, 55, 70, 90, 115, 145, 180];
-  const xs = [...(mar ? [-115, -92, -72, -56, -44, -35, -28, -22.5, -18] : derecha.map((x) => -x).reverse()), -ancho + 0.3, -9, 0, 9, ancho - 0.3, ...derecha];
-  const filas = Math.round(largo / 7);
-  const base = (x: number) => (x < 0 && mar ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : hay('centro') ? -5 : Math.max(-1, (Math.abs(x) - 15) * 0.13 - 1.5));
+  const { ancho } = FRENTE;
+  const xs = COLUMNAS;
+  const filas = FILAS(largo);
   const p: number[] = [];
   const indices: number[] = [];
   for (let i = 0; i <= filas; i++) {
     const z = (i / filas) * largo;
     const extremo = Math.min(z, largo - z);
     for (const x of xs) {
-      const r = ruido.fractal((x + 200) / 26, z / 26 + semilla, 4);
-      const r2 = ruido.fractal((x + 200) / 8, z / 8 + semilla, 3);
-      const l = Math.abs(x);
-      const cima = x < 0 && mar ? 34 - Math.max(0, -x - 6) * 1.05 : 34 + 10 * suave(l / 50) - 44 * suave((l - 70) / 110);
-      const lejos = cima + (r - 0.5) * 34 + (r2 - 0.5) * 7;
+      const [y, r2] = alturaMontana(ruido, semilla, largo, x, z);
       const centro = Math.abs(x) <= ancho;
-      // Sobre el frontal arranca a la altura del hormigón; a los lados sube desde el suelo.
-      const cerca = centro ? alto - 0.5 : base(x);
-      const sube = suave(extremo / (centro ? 45 : 26));
-      let y = THREE.MathUtils.lerp(cerca, Math.max(lejos, centro ? alto + 0.8 : base(x)), sube);
-      if (centro || Math.abs(x) < 19) y = Math.max(y, extremo > 6 ? alto + 0.4 : y);
       // Las filas se tuercen un poco para que no se vea la cuadrícula.
       p.push(x + (centro || extremo < 1 ? 0 : (r2 - 0.5) * 5), y, -z);
     }
@@ -170,7 +213,7 @@ function montana(largo: number, semilla: number, inicio: number): THREE.BufferGe
 function luces(largo: number, separacion: number): THREE.BufferGeometry {
   const piezas: THREE.BufferGeometry[] = [];
   for (let z = separacion / 2; z < largo; z += separacion) {
-    for (const x of [-3.6, 3.6]) piezas.push(pintar(caja(0.55, 0.12, 3.2, x, ALTO - 0.62, -z), 0xffcf8c, 3.4));
+    for (const x of [-LADO_LAMPARAS, LADO_LAMPARAS]) piezas.push(pintar(caja(0.55, 0.12, 3.2, x, ALTO_LAMPARAS - 0.02, -z), 0xffcf8c, 3.4));
     for (const l of [-1, 1]) piezas.push(pintar(caja(0.08, 0.12, 0.5, l * (ANCHO - 0.06), 1.2, -z), l > 0 ? 0xffb040 : 0xff4a30, 2.2));
   }
   return unir(piezas);
@@ -195,7 +238,7 @@ export class Tuneles {
       const salida = new THREE.Mesh(frente, hormigon);
       salida.rotation.y = Math.PI;
       salida.position.z = -largo;
-      const cerro = new THREE.Mesh(montana(largo - VUELO * 2 + 2, 61 + i * 7, inicio), piedra);
+      const cerro = new THREE.Mesh(montana(LARGO_MONTANA(largo), SEMILLA(i), inicio), piedra);
       cerro.position.z = -VUELO + 1;
       o.add(new THREE.Mesh(interior(largo), liso), entrada, salida, cerro, new THREE.Mesh(luces(largo, separacion), brillo));
       // Tapa casi todo lo de detrás: se dibuja antes que el decorado para no pintarlo en balde.

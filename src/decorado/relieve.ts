@@ -110,3 +110,64 @@ const FONDO = 24;
 
 /** De 0 a 1: lo cerrado que es el bosque nevado a cada lado. Entre bosque y bosque quedan laderas de nieve limpia. */
 export const espesura = (x: number, s: number) => suave((bultos(x > 0 ? 0 : 90, s, 230, 2, 14) - 0.4) * 7);
+
+/** El viaducto entre dos túneles: dónde se abre el barranco y dónde se cierra. */
+export const VIADUCTO = [3040, 3056, 3150, 3170] as const;
+/** De 0 a 1: cuánto se está sobre él. */
+export function viaducto(s: number): number {
+  const m = modulo(s, VIA.largo);
+  return suave((m - VIADUCTO[0]) / (VIADUCTO[1] - VIADUCTO[0])) * (1 - suave((m - VIADUCTO[2]) / (VIADUCTO[3] - VIADUCTO[2])));
+}
+
+/** Corte de roca junto a la cuneta, del lado del monte: en unos sitios alto y en otros no hay. */
+const corte = (x: number, s: number, sal: number) => {
+  const lado = x > 0 ? 0 : 60;
+  const hay = suave((bultos(lado, s, 110, 2, sal) - 0.44) * 6);
+  return hay && hay * (2.5 + 5.5 * bultos(lado, s, 24, 2, sal + 2)) * suave((Math.abs(x) - 15.4 - 3 * bultos(lado, s, 15, 2, sal + 3)) / (3 + 2 * bultos(lado, s, 9, 1, sal + 4)));
+};
+
+/** Claros del bosque, con prados y casas: la aldea de la salida y la de la meta. */
+const CLAROS = [[-250, 150], [5900, 6150]] as const;
+/** De 0 a 1: cuánto se está en un claro. Más allá, vuelve a cerrarse el bosque. */
+export function claro(x: number, s: number): number {
+  const m = modulo(s, VIA.largo);
+  let n = 0;
+  for (const v of [m, m - VIA.largo]) for (const [a, b] of CLAROS) n = Math.max(n, suave((v - a) / 45) * (1 - suave((v - b) / 45)));
+  return n && n * (1 - suave((Math.abs(x) - 44 - 22 * bultos(x > 0 ? 0 : 60, s, 40, 2, 7)) / 12));
+}
+
+/** Bosque de montaña: de un lado sube el monte y del otro baja a una vaguada. A ratos se cambian. */
+export function alturaPinar(x: number, s: number): number {
+  const d = Math.max(0, Math.abs(x) - 15);
+  const libre = abierto(s);
+  const onda = (bultos(x, s, 58, 3, 6) - 0.5) * Math.min(d * 0.36, 13);
+  const w = suave((bultos(0, s, 420, 1, 30) - 0.44) * 8);
+  const k = x > 0 ? w : 1 - w;
+  const sube = Math.min(d * 0.46, 26 + d * 0.14) + corte(x, s, 33);
+  const baja = -10 * suave((d - 2) / 34) + 44 * suave((d - 40) / 110);
+  // En los claros el terreno se tiende.
+  return -0.12 + (baja + (sube - baja) * k + onda) * libre * (1 - 0.62 * claro(20, s)) + d * 0.13 * (1 - libre);
+}
+
+/** Alta montaña: a la derecha, prado empinado y paredes de roca; a la izquierda, un valle hondo. */
+export function alturaAlta(x: number, s: number): number {
+  const l = Math.abs(x);
+  const d = Math.max(0, l - 15);
+  const libre = abierto(s);
+  const onda = (bultos(x, s, 52, 3, 6) - 0.5) * Math.min(d * 0.4, 15);
+  const fina = (bultos(x, s, 11, 2, 2) - 0.5) * Math.min(d * 0.2, 1.6);
+  let y: number;
+  if (x > 0) {
+    const pared = suave((bultos(0, s, 160, 2, 31) - 0.4) * 6);
+    y = Math.min(d * 0.46, 30 + d * 0.2) + corte(x, s, 41)
+      + pared * (17 * suave((d - 9 - 9 * bultos(0, s, 37, 2, 3)) / 4) + 15 * suave((d - 24 - 12 * bultos(0, s, 44, 2, 5)) / 5)) - 95 * suave((d - 140) / 80);
+  } else {
+    y = -42 * suave((d - 1.2 - 8 * Math.max(0, bultos(0, s, 45, 2, 8) - 0.4)) / 44) + 34 * suave((d - 90) / 110);
+  }
+  const suelo = (y + onda + fina) * libre + d * 0.13 * (1 - libre);
+  const q = viaducto(s);
+  return -0.12 + suelo * (1 - q) - (l > 12.6 ? (46 + 9 * bultos(x, s, 30, 2, 4)) * q : 0);
+}
+
+/** De 0 a 1: los corros de árboles de la alta montaña, con prado limpio entre unos y otros. */
+export const corros = (x: number, s: number) => (1 - viaducto(s)) * suave((bultos(x > 0 ? 0 : 90, s, 170, 2, 14) - 0.43) * 7);

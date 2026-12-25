@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cameraPosition, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, renderGroup, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
-import { CARRETERA } from '../datos/ajustes';
-import { hay } from './rutas';
+import { ARRIMO, CARRETERA, UN_CARRIL } from '../datos/ajustes';
+import { hay, VIA } from './rutas';
 import type { Trazado } from './trazado';
 
 /** Metros entre dos muestras del trazado, y cuántas se envían a la tarjeta gráfica. */
 const PASO = 8;
 const DETRAS = 12;
-const MUESTRAS = 104;
+const MUESTRAS = UN_CARRIL ? 112 : 104;
 
 /** Forma de la carretera alrededor del coche. Dentro de cada muestra es un arco: no se notan esquinas. */
 const plano = Array.from({ length: MUESTRAS }, () => new THREE.Vector4());
@@ -27,7 +27,7 @@ export const recto = varyingProperty('vec3', 'rectoCarretera');
 export const rumboAqui = varyingProperty('float', 'rumboCarretera');
 
 /** Metros a cada lado que no se tocan, y ancho que queda después en un puerto. */
-const LIBRE = 14;
+const LIBRE = 14 - ARRIMO;
 const LADERA = 44;
 /**
  * En las curvas cerradas, lo que está lejos a un lado se cruzaría con la propia carretera.
@@ -77,8 +77,13 @@ export const cartel = Fn(() => {
 
 /** Metros entre lámparas de los túneles. */
 export const LAMPARAS = 14;
+/** Dónde cuelgan: metros a cada lado del eje y altura. */
+export const [LADO_LAMPARAS, ALTO_LAMPARAS] = UN_CARRIL ? [2.2, 7] : [3.6, 7.6];
+/** En una carretera con muchos túneles se llegan a ver dos a la vez. */
+export const VARIOS_TUNELES = VIA.tuneles.length > 2;
 /** Dónde empieza y acaba el túnel más cercano, en metros por delante del coche. */
 const tunel = uniform(new THREE.Vector2(9999, 9999));
+const tunel2 = uniform(new THREE.Vector2(9999, 9999));
 const fase = uniform(0);
 
 /**
@@ -87,7 +92,8 @@ const fase = uniform(0);
  */
 const sombreado = Fn(() => {
   const d = recto.z.negate();
-  const dentro = smoothstep(tunel.x.sub(1), tunel.x.add(16), d).mul(smoothstep(tunel.y.sub(16), tunel.y.add(1), d).oneMinus())
+  const tramo = (t: typeof tunel) => smoothstep(t.x.sub(1), t.x.add(16), d).mul(smoothstep(t.y.sub(16), t.y.add(1), d).oneMinus());
+  const dentro = (VARIOS_TUNELES ? tramo(tunel).max(tramo(tunel2)) : tramo(tunel))
     .mul(smoothstep(CARRETERA.valla + 1.6, CARRETERA.valla + 2.2, recto.x.abs()).oneMinus())
     .mul(smoothstep(8.6, 9.2, recto.y).oneMinus());
   const onda = d.add(fase).mul((Math.PI * 2) / LAMPARAS).cos().mul(0.5).add(0.5);
@@ -122,7 +128,9 @@ export function actualizarTrazado(trazado: Trazado, s: number) {
   origen.value = s - primera * PASO;
   const t = trazado.tunelCercano(s);
   tunel.value.set(t ? t[0] - s : 9999, t ? t[1] - s : 9999);
-  // Las lámparas están a media separación de la entrada.
+  const t2 = VARIOS_TUNELES ? trazado.tunelCercano(s, 1) : null;
+  tunel2.value.set(t2 ? t2[0] - s : 9999, t2 ? t2[1] - s : 9999);
+  // Las lámparas están a media separación de la entrada. Dos túneles seguidos distan un número entero de lámparas.
   fase.value = t ? s - t[0] - LAMPARAS / 2 : 0;
   let [x, z, r] = [0, 0, 0];
   for (let i = 0; i < MUESTRAS; i++) {

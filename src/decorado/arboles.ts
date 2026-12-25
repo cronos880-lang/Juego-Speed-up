@@ -72,10 +72,10 @@ export const clasesDePlanta = (color: string, relieve: string) => {
   );
 };
 
-export function materialArboles(nieve = 0): { coniferas: THREE.Material; frondoso: THREE.Material } {
+export function materialArboles(nieve = 0, espesa = 0): { coniferas: THREE.Material; frondoso: THREE.Material } {
   const [color, relieve] = [foto(arbolesUrl, { nitidez: 1 }), foto(arbolesRelieve, { color: false, nitidez: 1 })];
   return {
-    coniferas: materialPlanta(color, relieve, new THREE.Vector2(4, 2), 0.36, (c, p) => vec2(floor(mod(c, 4)).add(p.x), floor(c.div(4)).oneMinus().add(p.y)), 0, nieve),
+    coniferas: materialPlanta(color, relieve, new THREE.Vector2(4, 2), 0.36, (c, p) => vec2(floor(mod(c, 4)).add(p.x), floor(c.div(4)).oneMinus().add(p.y)), espesa, nieve),
     frondoso: materialPlanta(color, relieve, new THREE.Vector2(2, 2), 0.42, (_, p) => vec2(p.x.add(1), p.y)),
   };
 }

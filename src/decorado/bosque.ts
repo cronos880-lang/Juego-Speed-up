@@ -2,12 +2,20 @@ import * as THREE from 'three/webgpu';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { ABETOS, BROTES, FRONDOSO, materialArboles, materialMatas, PIE, siluetaAbeto, siluetaBrote, siluetaFrondoso, siluetaMata } from './arboles';
 import { type Anadir, type Colocar, Fila, quitar } from './fila';
+import { claro, corros, viaducto } from './relieve';
+import { ocupado } from './parcelas';
 import { alturaTerreno } from './terreno';
+import { hay as hayZona } from '../trazado/rutas';
 
 /** Hasta dónde llegan las señales, detrás del quitamiedos. */
 const SENALES = 13.7;
 /** Copas de otoño y verdes, para que no haya dos árboles iguales seguidos. */
 const OTONO = [0xe0903a, 0xd8a84a, 0xc87a3c, 0xa8a860, 0x98a870].map((c) => new THREE.Color(c).multiplyScalar(2.6));
+
+/** Cuánto bosque hay en cada punto. En la alta montaña crece a corros. */
+const arbolado = hayZona('pinar')
+  ? (x: number, s: number) => { if (ocupado(x, s)) return 0; const p = pesos(s); return p.pinar ** 2 * (1 - 0.97 * claro(x, s)) + p.alta ** 2 * (0.03 + 0.85 * corros(x, s)) * (1 - viaducto(s)); }
+  : (_: number, s: number) => pesos(s).bosque ** 2;
 
 export interface Siembra {
   separacion: number; cerca: number; lejos: number;
@@ -24,9 +32,11 @@ export interface Siembra {
   hay?: (x: number, s: number) => number;
 }
 
-export const verde = (azar: () => number, tinte: THREE.Color) => { const v = 0.75 + azar() * 0.5; tinte.setRGB(v * (0.9 + azar() * 0.25), v, v * (0.8 + azar() * 0.25)); };
+/** A pleno sol las mismas fotos se ven amarillas: en la montaña se tiñen de un verde más frío. */
+const [ROJO, AZUL] = hayZona('pinar') ? [0.76, 1.05] : [1, 1];
+export const verde = (azar: () => number, tinte: THREE.Color) => { const v = (0.75 + azar() * 0.5) * (ROJO < 1 ? 0.88 : 1); tinte.setRGB(v * (0.9 + azar() * 0.25) * ROJO, v, v * (0.8 + azar() * 0.25) * AZUL); };
 
-export function siembra({ separacion, cerca, lejos, talla, plantas, celda = 0, sal, tenir, hundir = PIE, hay = (_, s) => pesos(s).bosque ** 2 }: Siembra): Colocar {
+export function siembra({ separacion, cerca, lejos, talla, plantas, celda = 0, sal, tenir, hundir = PIE, hay = arbolado }: Siembra): Colocar {
   return (i, m, azar, tinte, datos) => {
     for (let k = 0; k < sal; k++) azar();
     const s = (i + azar()) * separacion;
@@ -56,7 +66,8 @@ export function crearBosque(anadir: Anadir) {
   anadir(brotes(2.2, 15.5, 30, 3), { orden: -3 });
   // Arbolillos de la cuneta: cierran el hueco entre la hierba y las primeras copas.
   anadir(brotes(1.5, 14.6, 23, 23, [0.16, 0.42]), { orden: -3.5 });
-  anadir(fila(hoja, frondoso, { separacion: 11, cerca: 15.5, lejos: 26, sal: 9, talla: [1.2, 2.1], plantas: [FRONDOSO], tenir: (azar, t) => { t.copy(OTONO[Math.floor(azar() * OTONO.length)]!); } }), { orden: -3 });
+  // En la montaña alta no hay más que coníferas.
+  if (hayZona('bosque')) anadir(fila(hoja, frondoso, { separacion: 11, cerca: 15.5, lejos: 26, sal: 9, talla: [1.2, 2.1], plantas: [FRONDOSO], tenir: (azar, t) => { t.copy(OTONO[Math.floor(azar() * OTONO.length)]!); } }), { orden: -3 });
   anadir(abetos(1.7, 26, 62, 5), { orden: -2 });
   anadir(brotes(1.7, 24, 58, 11), { orden: -2 });
   // Al fondo asoman del manto de copas: ver `manto.ts`.
@@ -65,6 +76,8 @@ export function crearBosque(anadir: Anadir) {
 
   const hierba = (separacion: number, cerca: number, lejos: number, sal: number, alcance: number) => fila(mata, materialMata, {
     separacion, cerca, lejos, sal, alcance, talla: [1.1, 2.3], hundir: 0.06, plantas: [[1, 1], [1, 1], [1, 1], [1, 1]], tenir: verde,
+    // En la roca viva no agarran.
+    ...(hayZona('pinar') ? { hay: (x: number, s: number) => (Math.abs(alturaTerreno(x + 0.5, s) - alturaTerreno(x - 0.5, s)) > 0.7 || ocupado(x, s) ? 0 : Math.max(arbolado(x, s), pesos(s).pinar * 0.4, pesos(s).alta * 0.3 * (1 - viaducto(s)))) } : {}),
   });
   const materialMata = materialMatas();
   anadir(hierba(0.5, 13.9, 17, 1, 240), { orden: -4 });

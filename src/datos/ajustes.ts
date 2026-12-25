@@ -1,19 +1,51 @@
 /** Valores ajustables del juego. Distancias en metros, tiempos en segundos. */
+import { NOMBRE_RUTA } from '../nucleo/eleccion';
 
 export const PASO_FISICA = 1 / 120;
 
-export const CARRETERA = {
-  anchoCarril: 3.6,
-  /** Centros de carril. Positivo: nuestro sentido. Negativo: sentido contrario. */
-  carrilesPropios: [1.8, 5.4],
-  carrilesContrarios: [-1.8, -5.4],
+interface Firme {
+  anchoCarril: number;
+  /** Por dónde van los corredores en nuestro sentido. Positivo: a la derecha del eje. */
+  carrilesPropios: readonly [interior: number, exterior: number];
+  carrilesContrarios: readonly [interior: number, exterior: number];
+  /** Por dónde circula el tráfico: el otro sentido, en espejo. */
+  carrilesTrafico: readonly [interior: number, exterior: number];
+  /** A cada lado, en la salida. */
+  parrilla: readonly [interior: number, exterior: number];
+  /** Metros entre coches: de nuestro sentido y del contrario. */
+  huecos: readonly [readonly [number, number], readonly [number, number]];
+  /** Parte de su velocidad habitual a la que va el tráfico. */
+  marcha: number;
   /** A partir de aquí se pisa el arcén: sirve para salvar un apuro, no para correr. */
-  arcen: 7.3,
+  arcen: number;
   /** Borde del asfalto, arcén incluido. */
-  bordeAsfalto: 9,
+  bordeAsfalto: number;
   /** Cara interior del quitamiedos. */
-  valla: 12.2,
-} as const;
+  valla: number;
+  /** Pasar a menos de esto de otro coche es un roce y da premio. */
+  roce: number;
+}
+
+/** Dos carriles por sentido. */
+const ANCHA: Firme = {
+  anchoCarril: 3.6, carrilesPropios: [1.8, 5.4], carrilesContrarios: [-1.8, -5.4], carrilesTrafico: [1.8, 5.4], parrilla: [1.8, 5.4],
+  huecos: [[48, 125], [65, 170]], marcha: 1, arcen: 7.3, bordeAsfalto: 9, valla: 12.2, roce: 1.25,
+};
+/**
+ * Un carril por sentido, de 4 m. El tráfico se pega a su borde: por el centro cabe siempre un coche, aunque se crucen
+ * dos camiones. Por eso los corredores tienen dos sitios: su carril y el centro.
+ */
+const ESTRECHA: Firme = {
+  anchoCarril: 4, carrilesPropios: [0, 2.2], carrilesContrarios: [-2.4, -2.4], carrilesTrafico: [2.6, 2.6], parrilla: [-2, 2],
+  huecos: [[85, 200], [110, 255]], marcha: 0.9, arcen: 4.3, bordeAsfalto: 4.9, valla: 6.5,
+  // Por el centro se pasa a unos 0,7 m de todos sin arriesgar: eso no puede premiarse.
+  roce: 0.6,
+};
+export const UN_CARRIL = NOMBRE_RUTA === 'sierra';
+export const CARRETERA = UN_CARRIL ? ESTRECHA : ANCHA;
+/** El decorado se coloca pensando en la carretera ancha: en la estrecha se acerca esto. */
+export const ARRIMO = ANCHA.valla - CARRETERA.valla;
+export const arrimar = (x: number) => (Math.abs(x) > 11 ? x - Math.sign(x) * ARRIMO : x);
 
 /** Cuánto se notan las cuestas: en la velocidad punta y en el empuje del peso. */
 export const CUESTA = { punta: 0.8, peso: 0.7 } as const;

@@ -3,17 +3,19 @@ import { luminance, mix, smoothstep, texture, uv, vec3, vertexColor } from 'thre
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { claroHojas, conTunel } from '../ambiente/entorno';
 import { pesos } from '../ambiente/zonas';
+import { arrimar } from '../datos/ajustes';
 import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
 import { VIA } from '../trazado/rutas';
 import { DELANTE, DETRAS } from './fila';
-import { espesura } from './relieve';
+import { claro, espesura } from './relieve';
 import { alturaTerreno } from './terreno';
 import copasUrl from '../recursos/decorado/copas-bosque.webp?url';
 import sueloUrl from '../recursos/decorado/suelo-bosque.webp?url';
 
 /** Dónde hay bosque dentro de la vuelta, en metros. */
-const TRAMOS = { bosque: [3780, 5580], nieve: [3560, 6440] } as const;
+const TRAMOS = { bosque: [[3780, 5580]], nieve: [[3560, 6440]], pinar: [[0, 1680], [4260, VIA.largo]] } as const;
+type Arbolado = keyof typeof TRAMOS;
 const TROZO = 120;
 /** Distancias al eje: primero el suelo del bosque; a partir de `COPAS`, las copas vistas desde arriba. */
 const SUELO = [12.3, 13.4, 15, 17.5, 20, 23, 27, 32, 38, 45, 52];
@@ -24,12 +26,13 @@ const suave = (a: number, b: number, x: number) => { const t = limitar((x - a) /
 const ruido = crearRuido(63);
 
 /** Un trozo de ladera a un lado. `copas`: techo del bosque, unos metros por encima del suelo. */
-function ladera(zona: 'bosque' | 'nieve', inicio: number, lado: number, copas: boolean): THREE.BufferGeometry {
+function ladera(zona: Arbolado, inicio: number, lado: number, copas: boolean): THREE.BufferGeometry {
   const xs = copas ? COPAS : SUELO;
   const pasos = TROZO / (copas ? 5 : 3);
   const [p, t, c, indices]: number[][] = [[], [], [], []];
   const alto = (x: number, s: number) => {
-    const b = zona === 'nieve' ? espesura(x, s) : pesos(s).bosque;
+    // Dentro de un túnel tampoco: asomaría por el arcén.
+    const b = zona === 'nieve' ? espesura(x, s) : pesos(s)[zona] * (zona === 'pinar' ? (copas ? 1 : 1 - VIA.cubierto(s)) * (1 - claro(x, s)) : 1);
     const l = Math.abs(x);
     // Donde no hay bosque se esconde bajo el terreno.
     if (!copas) return alturaTerreno(x, s) + (l < 14 ? 0.02 : 0.2) - suave(0.75, 0.4, b) * 1.5;
@@ -45,7 +48,7 @@ function ladera(zona: 'bosque' | 'nieve', inicio: number, lado: number, copas: b
       const y = alto(x, s);
       if (j) arco += Math.hypot(l - xs[j - 1]!, y - previo);
       previo = y;
-      p!.push(x, y, inicio - s);
+      p!.push(arrimar(x), y, inicio - s);
       const m = ruido.fractal(x / 11 + 40, s / 11, 3);
       if (copas) {
         t!.push(s / 40, arco / 40);
@@ -97,16 +100,15 @@ export class Manto {
   readonly grupo = new THREE.Group();
   private readonly trozos: { mallas: THREE.Mesh[]; inicio: number }[] = [];
 
-  constructor(zona: 'bosque' | 'nieve') {
+  constructor(zona: Arbolado) {
     // La nieve ya es el suelo del terreno.
-    const suelo = zona === 'bosque' ? materialHojarasca() : null;
+    const suelo = zona !== 'nieve' ? materialHojarasca() : null;
     const copas = new THREE.MeshLambertNodeMaterial();
     const t = texture(foto(copasUrl, { repetir: true, nitidez: 4 }), uv()).rgb;
     const verdes = t.mul(vertexColor().rgb).mul(vec3(0.62, 0.74, 0.7));
     // Nevadas: blanco en la punta de cada copa, que es lo más claro de la foto.
     copas.colorNode = zona === 'nieve' ? mix(verdes.mul(0.8), vec3(0.78, 0.84, 0.93), smoothstep(0.012, 0.1, luminance(t)).mul(0.85)) : verdes;
-    const [primero, ultimo] = TRAMOS[zona];
-    for (let inicio: number = primero; inicio < ultimo; inicio += TROZO) {
+    for (const [primero, ultimo] of TRAMOS[zona]) for (let inicio: number = primero; inicio < ultimo; inicio += TROZO) {
       const mallas = (suelo ? [false, true] : [true]).map((c) => {
         // Los dos lados en una sola orden de dibujo.
         const m = new THREE.Mesh(mergeGeometries([ladera(zona, inicio, -1, c), ladera(zona, inicio, 1, c)])!, c ? copas : suelo!);

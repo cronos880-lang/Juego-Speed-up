@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { Fn, float, luminance, mix, smoothstep, texture, transformNormalToView, uv, vec2, vec3 } from 'three/tsl';
 import { alAire, charcoFarola, claroHojas, conTunel, GRAVA, hastaOjo, lugar, lustreSuelo, luzTunel, TONO_FAROLA } from '../ambiente/entorno';
-import { CARRETERA } from '../datos/ajustes';
+import { CARRETERA, UN_CARRIL } from '../datos/ajustes';
 import { reflejosCalle } from '../decorado/calle';
 import { foto } from '../nucleo/fotos';
 import { hay } from '../trazado/rutas';
 import colorUrl from '../recursos/decorado/asfalto.webp?url';
 import datosUrl from '../recursos/decorado/asfalto-datos.webp?url';
+import estrechoUrl from '../recursos/decorado/asfalto-estrecho.webp?url';
+import estrechoDatos from '../recursos/decorado/asfalto-estrecho-datos.webp?url';
 import granoUrl from '../recursos/decorado/asfalto-grano.webp?url';
 
 /** Periodo del dibujo del asfalto: la carretera se desplaza y vuelve a empezar sin que se note. */
@@ -21,12 +23,13 @@ export function materialFirme(largo: number, humedad: THREE.Node<'float'>, nieve
     t.repeat.set(ancho, (largo / TRAMO) * porTramo);
     return t;
   };
-  const pintado = texture(repetida(colorUrl, 1, 1, 8, true)).rgb;
+  const pintado = texture(repetida(UN_CARRIL ? estrechoUrl : colorUrl, 1, 1, 8, true)).rgb;
   // A pleno día el asfalto viejo se ve gris, no negro. La pintura se queda como está.
-  const color = hay('centro') ? pintado.mul(mix(1.55, 1, smoothstep(0.08, 0.3, luminance(pintado)))) : pintado;
+  const viejo = hay('centro') ? 1.55 : hay('pinar') ? 1.4 : 1;
+  const color = viejo > 1 ? pintado.mul(mix(viejo, 1, smoothstep(0.08, 0.3, luminance(pintado)))) : pintado;
   // Rojo: cuánta grava hay encima. Verde: brillo de roderas, brea y aceite.
-  const datos = texture(repetida(datosUrl, 1, 1, 4));
-  const grano = texture(repetida(granoUrl, 8, 16, 6)).rgb.toVar();
+  const datos = texture(repetida(UN_CARRIL ? estrechoDatos : datosUrl, 1, 1, 4));
+  const grano = texture(repetida(granoUrl, UN_CARRIL ? 5 : 8, 16, 6)).rgb.toVar();
   const claro = claroHojas().toVar();
   const seco = datos.r.oneMinus();
   const mojado = humedad.mul(seco).mul(alAire).toVar();

@@ -38,6 +38,8 @@ const REVELADO: Record<Zona, { exposicion: number; contraste: number; viveza: nu
   nieve: { exposicion: 1, contraste: 1.1, viveza: 0.95, sombras: 0xd8e6fa, luces: 0xfafcff, brillo: 0.3 },
   centro: { exposicion: 1, contraste: 1.1, viveza: 0.98, sombras: 0xe0eaff, luces: 0xfffaf0, brillo: 0.3 },
   puerto: { exposicion: 1, contraste: 1.1, viveza: 0.96, sombras: 0xe2ebff, luces: 0xfffaf0, brillo: 0.32 },
+  pinar: { exposicion: 1.1, contraste: 1.06, viveza: 0.95, sombras: 0xdceaf8, luces: 0xfffbf0, brillo: 0.34 },
+  alta: { exposicion: 1, contraste: 1.1, viveza: 0.96, sombras: 0xdfe9ff, luces: 0xfffaf0, brillo: 0.3 },
 };
 
 /** Color con el brillo recogido entre 0 y 1: así un foco no se come los bordes al promediar. */

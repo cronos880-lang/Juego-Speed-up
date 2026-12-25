@@ -14,6 +14,7 @@ import cieloNieve from '../recursos/decorado/cielo-nieve.webp?url';
 import horizonteBosque from '../recursos/decorado/horizonte-bosque.webp?url';
 import horizonteCentro from '../recursos/decorado/horizonte-centro.webp?url';
 import horizontePuerto from '../recursos/decorado/horizonte-puerto.webp?url';
+import horizonteSierra from '../recursos/decorado/horizonte-sierra.webp?url';
 import reflejoDia from '../recursos/decorado/reflejo-dia.webp?url';
 import horizonteCiudad from '../recursos/decorado/horizonte-ciudad.webp?url';
 import horizonteCosta from '../recursos/decorado/horizonte-costa.webp?url';
@@ -41,6 +42,9 @@ const AIRE: Record<Zona, Aire> = {
   // Mañana despejada: sol blanco, sombras azules entre los edificios y bruma de mar a lo lejos.
   centro: { niebla: 0xbbcce1, cerca: 80, lejos: 900, brilloCielo: 1.12, sol: 0xfff1dc, fuerza: 5.2, alto: 0xc0d2f0, bajo: 0xa09a94, relleno: 2.5, reflejos: 0.75, sombra: 1, disco: 0 },
   puerto: { niebla: 0xbbcce1, cerca: 90, lejos: 1020, brilloCielo: 1.12, sol: 0xfff1dc, fuerza: 4.8, alto: 0xb8cdf0, bajo: 0x8f8d8c, relleno: 1.75, reflejos: 0.8, sombra: 1, disco: 0 },
+  // La misma mañana, monte arriba: el bosque da sombra y guarda bruma azul; en lo alto el aire es limpio.
+  pinar: { niebla: 0x9fb3c4, cerca: 45, lejos: 640, brilloCielo: 1.12, sol: 0xfff0d6, fuerza: 4.6, alto: 0xb4c8e8, bajo: 0x646c48, relleno: 1.5, reflejos: 0.6, sombra: 1, disco: 0 },
+  alta: { niebla: 0xb2c4dc, cerca: 90, lejos: 1150, brilloCielo: 1.12, sol: 0xfff2de, fuerza: 4.8, alto: 0xb4ccf4, bajo: 0x8a8c70, relleno: 1.5, reflejos: 0.75, sombra: 1, disco: 0 },
 };
 const SOL = RUTA.sol;
 /** Foto del cielo de cada ambiente y banda del horizonte: distancia, altura y grados que abarca. `pronto`: se va antes que lo demás. */
@@ -53,6 +57,8 @@ const FONDOS: Record<Zona, { cielo: string; banda: string; radio: number; alto: 
   nieve: { cielo: cieloNieve, banda: horizonteNieve, radio: 950, alto: 387 },
   centro: { cielo: cieloDia, banda: horizonteCentro, radio: 960, alto: 250 },
   puerto: { cielo: cieloDia, banda: horizontePuerto, radio: 950, alto: 250 },
+  pinar: { cielo: cieloDia, banda: horizonteSierra, radio: 950, alto: 387 },
+  alta: { cielo: cieloDia, banda: horizonteSierra, radio: 950, alto: 387 },
 };
 
 /** Hacia dónde está el sol en el cielo, con la carretera mirando a su rumbo inicial. */
@@ -78,6 +84,9 @@ function horizonte(radio: number, alto: number, url: string, giro = Math.PI * 2,
     for (let i = 0; i < t.count; i++) t.setY(i, 0.02);
     g = mergeGeometries([g, f])!;
   }
+  // Sin llegar al canto: ahí la foto, que se repite, mezclaría su última fila con la primera y dibujaría una raya en el cielo.
+  const v = g.getAttribute('uv');
+  for (let i = 0; i < v.count; i++) v.setY(i, Math.min(v.getY(i), 0.985));
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foto(url, { repetir: giro > 6 }), transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   m.position.y = alto / 2 - 45;
   m.renderOrder = -1;
@@ -126,7 +135,7 @@ export class Atardecer {
     this.disco = disco;
     this.lejano.add(disco);
     // Los reflejos usan una copia pequeña: con la grande gastaban demasiada memoria gráfica.
-    const reflejo = foto(RUTA.inicial === 'desierto' ? reflejoDesierto : RUTA.inicial === 'centro' ? reflejoDia : reflejoCosta, { reducidas: false });
+    const reflejo = foto(RUTA.inicial === 'desierto' ? reflejoDesierto : RUTA.sol.altura === 48 ? reflejoDia : reflejoCosta, { reducidas: false });
     reflejo.mapping = THREE.EquirectangularReflectionMapping;
     escena.environment = reflejo;
     this.niebla = new THREE.Fog(0xffffff, 60, 500);

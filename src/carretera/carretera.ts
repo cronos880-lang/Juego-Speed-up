@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { uniform, vertexColor } from 'three/tsl';
-import { CARRETERA } from '../datos/ajustes';
+import { CARRETERA, UN_CARRIL } from '../datos/ajustes';
 import { actualizarEntorno, pulido } from '../ambiente/entorno';
 import { situarSombras } from '../ambiente/sombra-calle';
 import { enTunel, pesos } from '../ambiente/zonas';
@@ -10,8 +10,9 @@ import { crearCiudad } from '../decorado/ciudad';
 import { crearPuerto } from '../decorado/puerto';
 import { crearCosta } from '../decorado/costa';
 import { crearDesierto } from '../decorado/desierto';
+import { conPretil, crearSierra } from '../decorado/sierra';
 import { crearNevado, Nevada } from '../decorado/nevado';
-import { type Anadir, DELANTE, DETRAS, Fila, quitar } from '../decorado/fila';
+import { type Anadir, DELANTE, DETRAS, Fila, LEJOS_TUNELES, quitar } from '../decorado/fila';
 import { Mar } from '../decorado/mar';
 import { Terreno } from '../decorado/terreno';
 import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
@@ -107,7 +108,7 @@ export class Carretera {
   private readonly oceano = hay('costa') || hay('puerto') ? new Mar() : null;
   private readonly nevada = hay('nieve') ? new Nevada() : null;
   private readonly filas: Fila[] = [];
-  private readonly manto = hay('bosque') ? new Manto('bosque') : hay('nieve') ? new Manto('nieve') : null;
+  private readonly manto = hay('bosque') ? new Manto('bosque') : hay('nieve') ? new Manto('nieve') : hay('pinar') ? new Manto('pinar') : null;
   private readonly tuneles: Tuneles;
   private readonly arco: THREE.Group;
   private portico!: THREE.Mesh;
@@ -135,7 +136,8 @@ export class Carretera {
     this.crearFilas();
     if (this.manto) this.grupo.add(this.manto.grupo);
     if (hay('costa')) crearCosta(this.anadir);
-    if (hay('bosque')) crearBosque(this.anadir);
+    if (hay('bosque') || hay('pinar')) crearBosque(this.anadir);
+    if (hay('pinar')) crearSierra(this.anadir);
     if (hay('ciudad') || hay('centro')) crearCiudad(this.anadir, firme, LARGO, trafico);
     if (hay('desierto')) crearDesierto(this.anadir);
     if (hay('nieve')) crearNevado(this.anadir);
@@ -167,11 +169,11 @@ export class Carretera {
     const v = CARRETERA.valla;
 
     // En la ciudad hay una barrera de hormigón en su sitio.
-    anadir(new Fila(quitamiedos(), metal, 8, (i, m) => { if (enCiudad(i * 8, 0)) quitar(m); }, 440));
+    anadir(new Fila(quitamiedos(), metal, 8, (i, m) => { if (enCiudad(i * 8, 0) || conPretil(i * 8)) quitar(m); }, 440));
     const captafaros = unir([
       pintar(caja(0.05, 0.07, 0.06, v + 0.02, 0.84, -4), 0xffc25a, 1.6), pintar(caja(0.05, 0.07, 0.06, -v - 0.02, 0.84, -4), 0xff5a3c, 1.6),
     ]);
-    anadir(new Fila(captafaros, new THREE.MeshBasicMaterial({ vertexColors: true }), 16, (i, m) => { if (enCiudad(i * 16, 0)) quitar(m); }, 300));
+    anadir(new Fila(captafaros, new THREE.MeshBasicMaterial({ vertexColors: true }), 16, (i, m) => { if (enCiudad(i * 16, 0) || conPretil(i * 16)) quitar(m); }, 300));
 
     // Paneles de curva: en el lado de fuera y solo donde hay que tener cuidado.
     for (const sentido of [1, -1]) {
@@ -194,8 +196,10 @@ export class Carretera {
       const cara = new THREE.MeshStandardMaterial({ map: dibujo, emissiveMap: dibujo, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6, alphaTest: 0.5 });
       for (const lado of [1, -1]) {
         const colocar = (i: number, m: THREE.Matrix4) => {
-          if (sitios.has(modulo(i, vuelta))) m.makeTranslation(lado * (v + 0.6), 0, 0);
-          else quitar(m);
+          if (!sitios.has(modulo(i, vuelta))) { quitar(m); return; }
+          // En un túnel estrecho la pared está pegada a la valla: la señal es más pequeña.
+          const talla = UN_CARRIL && enTunel(i * 10) ? 0.7 : 1;
+          m.makeScale(talla, talla, talla).setPosition(lado * (v + 0.6 * talla), 0, 0);
         };
         anadir(new Fila(new THREE.PlaneGeometry(1.7, 1.7).translate(0, 2.7, 0), cara, 10, colocar, 400));
         anadir(new Fila(pintar(caja(0.1, 2.6, 0.1, 0, 1.3, -0.06), 0x8a8d96), metal, 10, colocar, 400));
@@ -203,8 +207,8 @@ export class Carretera {
     }
 
     for (const f of frenadas()) anadir(f);
-    // En el desierto y en la nieve no llega el alumbrado.
-    if (hay('desierto')) return;
+    // En el desierto, en la nieve y en la montaña no llega el alumbrado.
+    if (hay('desierto') || hay('pinar')) return;
 
     // Farolas alternas. Su charco de luz lo pinta el propio asfalto.
     const farola = unir([
@@ -257,7 +261,7 @@ export class Carretera {
     if (this.mar?.visible) this.oceano?.actualizar(s, tiempo, trazado);
     for (const f of this.filas) f.actualizar(s);
     for (const { fila, desde } of this.extras) if (this.nivel >= NIVEL[desde]) fila.actualizar(s);
-    this.tuneles.actualizar(s, DELANTE);
+    this.tuneles.actualizar(s, LEJOS_TUNELES);
     const d = arco - s;
     this.arco.position.z = -d;
     this.arco.visible = d < DELANTE && d > -60;
@@ -265,7 +269,7 @@ export class Carretera {
     const dentro = enTunel(arco, 2);
     this.portico.visible = !dentro;
     this.rotulo.scale.x = dentro ? 0.36 : 1;
-    this.rotulo.position.set(0, dentro ? 6.55 : 6.9, 0.22);
+    this.rotulo.position.set(0, dentro ? (UN_CARRIL ? 5.9 : 6.55) : 6.9, 0.22);
     this.cartel.control.repeat.x = dentro ? 0.36 : 1;
     this.cartel.control.offset.x = dentro ? 0.32 : 0;
     this.cartel.material.map = meta ? this.cartel.meta : this.cartel.control;

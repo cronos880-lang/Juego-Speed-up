@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { uv, vec3 } from 'three/tsl';
 import { enTunel } from '../ambiente/zonas';
-import { CARRETERA } from '../datos/ajustes';
+import { CARRETERA, UN_CARRIL } from '../datos/ajustes';
 import { Fila, quitar } from '../decorado/fila';
 import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
 import { crearAzar } from '../nucleo/util';
@@ -12,6 +12,7 @@ const ONDA: readonly (readonly [number, number])[] = [
   [0.075, 0.86], [0.035, 0.845], [0, 0.8], [0, 0.755], [0.075, 0.69], [0.075, 0.645], [0, 0.58], [0, 0.535], [0.035, 0.49], [0.075, 0.475],
 ];
 const PIEZA = 4;
+const CARRILES = UN_CARRIL ? [-2.2, -2.2, 2.2, 2.2] : [-5.4, -1.8, 1.8, 5.4];
 
 /** Chapa ondulada con su color: más sucia por abajo y en los solapes. */
 function chapa(lado: number, z0: number): THREE.BufferGeometry {
@@ -100,7 +101,7 @@ export function frenadas(): Fila[] {
       const s = i * SEPARACION;
       const k = Math.max(VIA.curvatura(s) * sentido, VIA.curvatura(s + 45) * sentido * 0.8);
       if (k < 1 / 260 || enTunel(s, 0) || q() > 0.55) return quitar(matriz);
-      return void matriz.setPosition([-5.4, -1.8, 1.8, 5.4][Math.floor(q() * 4)]! + (q() - 0.5) * 1.4, 0, -q() * 8);
+      return void matriz.setPosition(CARRILES[Math.floor(q() * 4)]! + (q() - 0.5) * 1.4, 0, -q() * 8);
     }, 260);
   });
 }

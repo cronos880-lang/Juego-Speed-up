@@ -110,17 +110,21 @@ export class Trazado {
     return this.rumbos[i]! + total * parte;
   }
 
-  /** El túnel en el que se está o, si no, el siguiente; en metros de carretera, contando las vueltas. */
-  tunelCercano(s: number): Tunel | null {
+  /** El túnel en el que se está o, si no, el siguiente; en metros de carretera, contando las vueltas. `cual`: 1 para el que viene después. */
+  tunelCercano(s: number, cual = 0): Tunel | null {
     const v = Math.floor(s / this.largo) * this.largo;
-    for (const k of [v, v + this.largo]) for (const [a, b] of this.tuneles) if (b + k > s - 60) return [a + k, b + k];
+    for (const k of [v, v + this.largo]) for (const [a, b] of this.tuneles) if (b + k > s - 60 && cual-- === 0) return [a + k, b + k];
     return null;
   }
 
   /** De 0 a 1: cuánto se está dentro de un túnel. */
   cubierto(s: number): number {
-    const t = this.tunelCercano(s);
-    return t ? limitar(Math.min(s - t[0], t[1] - s) / 12, 0, 1) : 0;
+    let n = 0;
+    for (let i = 0; i < 2; i++) {
+      const t = this.tunelCercano(s, i);
+      if (t) n = Math.max(n, limitar(Math.min(s - t[0], t[1] - s) / 12, 0, 1));
+    }
+    return n;
   }
 
   /** Velocidad a la que se puede tomar lo que viene, frenando a tiempo con `frenada` m/s². */

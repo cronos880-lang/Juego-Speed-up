@@ -1,6 +1,9 @@
+import { NOMBRE_RUTA, type NombreRuta } from '../nucleo/eleccion';
 import { COSTA, Trazado } from './trazado';
 
-export type Zona = 'costa' | 'ciudad' | 'bosque' | 'desierto' | 'nieve' | 'centro' | 'puerto';
+export { CLAVE, esRuta, NOMBRE_RUTA, type NombreRuta } from '../nucleo/eleccion';
+
+export type Zona = 'costa' | 'ciudad' | 'bosque' | 'desierto' | 'nieve' | 'centro' | 'puerto' | 'pinar' | 'alta';
 
 export interface Ruta {
   nombre: string;
@@ -42,6 +45,19 @@ const URBE = new Trazado([
   [400, 0, -2], [600, 0, 1], [300, -28, 2], [300, 28, -1], [230, 0, 0],
 ], [[2300, 2630], [5480, 5810]], [[900, 1390], [2820, 3300]]);
 
+/**
+ * Puerto de montaña: 7,68 km con un carril para cada sentido. Sube entre abetos, cruza la alta montaña con un viaducto
+ * entre dos túneles y vuelve a bajar por el bosque. No hay dos curvas separadas más de unos cientos de metros.
+ */
+const SIERRA = new Trazado([
+  [360, 0, 2], [240, 24, 8], [70, 0, 3], [160, -62, 8], [60, 0, 3], [150, 66, 8], [60, 0, 2], [130, -52, 7], [120, 0, 5], [170, 74, 9], [50, 0, 2],
+  [330, 0, 8], [150, -78, 6], [60, 0, 3], [160, 70, 8], [90, 0, 3], [230, -36, 8], [120, 0, 2], [170, -60, 4],
+  [430, 0, 0], [160, 64, 0], [60, 0, -1], [150, -68, -5], [70, 0, -3], [170, 82, -9], [130, 0, -6],
+  [340, 0, -12], [150, -64, -8], [50, 0, -2], [130, 56, -8], [60, 0, -3], [160, -72, -10], [80, 0, -4], [240, 30, -10],
+  [260, 0, -3], [150, 58, -6], [60, 0, -2], [160, -70, -7],
+  [560, 0, -2], [180, 64, 2], [60, 0, 0], [160, -50, 2], [240, 0, 0], [220, 24, -2], [370, 0, 0],
+], [[1590, 1870], [2900, 3030], [3180, 3300], [4070, 4370], [5300, 5470]], [[640, 1580], [1885, 2895], [3310, 4060], [4380, 5290], [5490, 5920], [6420, 6880]]);
+
 export const RUTAS = {
   costa: {
     nombre: 'Costa', paisaje: 'Mar, ciudad y bosque', trazado: COSTA, inicial: 'costa',
@@ -60,27 +76,12 @@ export const RUTAS = {
     // El sol queda atrás, a la izquierda: lo que se tiene delante está iluminado.
     sol: { giro: 140, altura: 48 }, luz: { giro: 140, altura: 56 }, sitios: [['Avenida', 600], ['Muelles', 3400], ['Puente', 4600]],
   },
-} as const satisfies Record<string, Ruta>;
-export type NombreRuta = keyof typeof RUTAS;
-export const esRuta = (x: unknown): x is NombreRuta => typeof x === 'string' && Object.hasOwn(RUTAS, x);
-
-/** Dónde guarda el navegador las opciones: ver `memoria.ts`. */
-export const CLAVE = 'speed-up';
-
-/**
- * La ruta se decide al abrir la página y no cambia hasta que se recarga. Así solo se cargan sus fotografías y sus
- * modelos: las de todas a la vez no cabrían en la memoria de una tarjeta modesta.
- */
-function elegida(): NombreRuta {
-  // Si el navegador no deja guardar, el menú la pone en la dirección.
-  const pedida = new URLSearchParams(globalThis.location?.search).get('ruta');
-  if (esRuta(pedida)) return pedida;
-  try {
-    const { ruta } = JSON.parse(localStorage.getItem(CLAVE) ?? '{}') as { ruta?: unknown };
-    return esRuta(ruta) ? ruta : 'costa';
-  } catch { return 'costa'; }
-}
-export const NOMBRE_RUTA = elegida();
+  sierra: {
+    nombre: 'Puerto de montaña', paisaje: 'Un carril por sentido, bosque y túneles', trazado: SIERRA, inicial: 'pinar',
+    cambios: [[1690, 1790, 'alta'], [4170, 4270, 'pinar']],
+    sol: { giro: 140, altura: 48 }, luz: { giro: 128, altura: 44 }, sitios: [['Bosque', 1000], ['Alta montaña', 2250], ['Viaducto', 3080]],
+  },
+} as const satisfies Record<NombreRuta, Ruta>;
 export const RUTA: Ruta = RUTAS[NOMBRE_RUTA];
 /** La carretera por la que se corre ahora. */
 export const VIA = RUTA.trazado;

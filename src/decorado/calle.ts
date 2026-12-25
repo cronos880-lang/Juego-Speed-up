@@ -1,14 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, floor, Fn, fract, If, mod, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import { attribute, cameraPosition, float, floor, Fn, fract, If, mod, normalWorld, reflect, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pisado } from '../ambiente/entorno';
+import { hastaOjo, luzReflejada, lugar, pisado } from '../ambiente/entorno';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { CARRETERA } from '../datos/ajustes';
 import { foto } from '../nucleo/fotos';
 import { caja, lienzo, pintar, textura, unir } from '../nucleo/geometria';
 import { crearAzar, modulo } from '../nucleo/util';
 import { recto } from '../trazado/doblar';
-import { NOMBRE_RUTA, VIA } from '../trazado/rutas';
+import { hay, NOMBRE_RUTA, VIA } from '../trazado/rutas';
 import { VistaTrafico } from '../trafico/modelos';
 import type { Modelo } from '../trafico/trafico';
 import { type Anadir, Fila, quitar } from './fila';
@@ -27,9 +27,13 @@ const BORDILLO = 14.5;
 /** Media anchura de las calles que cruzan. */
 const CRUCE = 9;
 /** Manzanas ocupadas por una calle que cruza, contadas desde el principio del trazado. */
-const CRUCES = new Set(NOMBRE_RUTA === 'costa' ? [79, 85, 90, 95, 100, 105, 110, 116] : []);
+const CRUCES = new Set({
+  costa: [79, 85, 90, 95, 100, 105, 110, 116], desierto: [],
+  urbe: [6, 11, 17, 23, 28, 46, 51, 56, 62, 67, 72, 197, 204, 209, 214, 220, 226, 232, 237],
+}[NOMBRE_RUTA] as number[]);
 
-export const enCiudad = (s: number, margen: number) => pesos(s).ciudad > 0.5 && !enTunel(s, margen);
+const urbano = (s: number) => { const p = pesos(s); return p.ciudad + p.centro; };
+export const enCiudad = (s: number, margen: number) => urbano(s) > 0.5 && !enTunel(s, margen);
 /** `s` del centro del cruce más cercano que esté a menos de `margen` metros. */
 export function cruceCercano(s: number, margen: number): number | null {
   const m = modulo(s, VIA.largo);
@@ -105,10 +109,12 @@ const sorteo = (n: number) => floor(fract(attribute<'float'>('hueco', 'float').m
 export function materialesComercio(): { escaparate: THREE.Material; rotulo: THREE.Material } {
   const escaparate = new THREE.MeshBasicNodeMaterial();
   const celda = sorteo(LAMINA[0] * LAMINA[1]);
-  escaparate.colorNode = texture(fotoComercios(), vec2(mod(celda, LAMINA[0]).add(uv().x), floor(celda.div(LAMINA[0])).add(uv().y)).div(vec2(...LAMINA))).rgb.mul(1.45);
+  const interior = texture(fotoComercios(), vec2(mod(celda, LAMINA[0]).add(uv().x), floor(celda.div(LAMINA[0])).add(uv().y)).div(vec2(...LAMINA))).rgb;
+  // De día el interior queda en penumbra y en el cristal se ve la acera de enfrente.
+  escaparate.colorNode = hay('centro') ? interior.mul(0.5).add(luzReflejada(reflect(hastaOjo.negate(), normalWorld), lugar, 0).mul(hastaOjo.dot(normalWorld).abs().oneMinus().pow(3).mul(0.6).add(0.12))) : interior.mul(1.45);
   const rotulo = new THREE.MeshBasicNodeMaterial();
   const cual = sorteo(ROTULOS.length);
-  rotulo.colorNode = texture(dibujarRotulos(), vec2(mod(cual, 2).add(uv().x).div(2), floor(cual.div(2)).add(uv().y).div(8))).rgb.mul(1.05);
+  rotulo.colorNode = texture(dibujarRotulos(), vec2(mod(cual, 2).add(uv().x).div(2), floor(cual.div(2)).add(uv().y).div(8))).rgb.mul(hay('centro') ? 0.62 : 1.05);
   return { escaparate, rotulo };
 }
 

@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { Fn, float, mix, smoothstep, texture, transformNormalToView, uv, vec2, vec3 } from 'three/tsl';
+import { Fn, float, luminance, mix, smoothstep, texture, transformNormalToView, uv, vec2, vec3 } from 'three/tsl';
 import { alAire, charcoFarola, claroHojas, conTunel, GRAVA, hastaOjo, lugar, lustreSuelo, luzTunel, TONO_FAROLA } from '../ambiente/entorno';
 import { CARRETERA } from '../datos/ajustes';
 import { reflejosCalle } from '../decorado/calle';
 import { foto } from '../nucleo/fotos';
+import { hay } from '../trazado/rutas';
 import colorUrl from '../recursos/decorado/asfalto.webp?url';
 import datosUrl from '../recursos/decorado/asfalto-datos.webp?url';
 import granoUrl from '../recursos/decorado/asfalto-grano.webp?url';
@@ -20,7 +21,9 @@ export function materialFirme(largo: number, humedad: THREE.Node<'float'>, nieve
     t.repeat.set(ancho, (largo / TRAMO) * porTramo);
     return t;
   };
-  const color = texture(repetida(colorUrl, 1, 1, 8, true)).rgb;
+  const pintado = texture(repetida(colorUrl, 1, 1, 8, true)).rgb;
+  // A pleno día el asfalto viejo se ve gris, no negro. La pintura se queda como está.
+  const color = hay('centro') ? pintado.mul(mix(1.55, 1, smoothstep(0.08, 0.3, luminance(pintado)))) : pintado;
   // Rojo: cuánta grava hay encima. Verde: brillo de roderas, brea y aceite.
   const datos = texture(repetida(datosUrl, 1, 1, 4));
   const grano = texture(repetida(granoUrl, 8, 16, 6)).rgb.toVar();
@@ -49,7 +52,7 @@ export function materialFirme(largo: number, humedad: THREE.Node<'float'>, nieve
     const lustre = (cuajada ? cuajada.oneMinus() : float(1)).mul(datos.g.mul(mojado.mul(0.9).add(0.42)).mul(rasante.mul(0.62).add(mojado.mul(0.07))));
     const farola = base.mul(TONO_FAROLA).mul(charcoFarola).mul(4.2);
     const luz = cielo.mul(lustre).mul(alAire).mul(claro).add(farola).add(base.mul(luzTunel()).mul(1.15));
-    return nieve ? luz : luz
+    return !hay('ciudad') ? luz : luz
       .add(reflejosCalle(humedad, datos.g.mul(1.7).add(0.15)).mul(float(seco)).mul(alAire));
   })();
   return m;

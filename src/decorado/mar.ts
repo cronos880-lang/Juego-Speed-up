@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, exp, float, mix, modelWorldMatrixInverse, normalize, positionLocal, reflect, smoothstep, texture, uniform, uv, vec2, vec3, vec4, vertexStage } from 'three/tsl';
 import { DIRECCION_SOL } from '../ambiente/atardecer';
 import { crearAzar, limitar, modulo } from '../nucleo/util';
-import { VIA } from '../trazado/rutas';
+import { hay, VIA } from '../trazado/rutas';
 import type { Trazado } from '../trazado/trazado';
 
 /** Altura del mar respecto al punto más bajo de la carretera. */
@@ -74,6 +74,12 @@ export function materialEspuma(): THREE.Material {
   return m;
 }
 
+type Tono = readonly [number, number, number];
+/** Colores del agua y del cielo que refleja: al atardecer en la costa y a pleno día en la bahía. */
+const AGUA: Record<'bruma' | 'haciaSol' | 'nubes' | 'cenit' | 'hondo' | 'claro' | 'destello' | 'espuma', Tono> = hay('puerto')
+  ? { bruma: [0.4, 0.5, 0.64], haciaSol: [0.62, 0.66, 0.72], nubes: [0.24, 0.36, 0.56], cenit: [0.07, 0.17, 0.4], hondo: [0.008, 0.05, 0.075], claro: [0.02, 0.12, 0.14], destello: [1, 0.96, 0.86], espuma: [0.8, 0.84, 0.88] }
+  : { bruma: [0.27, 0.165, 0.15], haciaSol: [0.72, 0.36, 0.17], nubes: [0.2, 0.165, 0.165], cenit: [0.08, 0.13, 0.19], hondo: [0.012, 0.04, 0.055], claro: [0.03, 0.085, 0.09], destello: [1, 0.58, 0.25], espuma: [0.6, 0.45, 0.36] };
+
 /** Metros que mide el cuadro de olas pequeño. El grande lo rompe para que no se note la repetición. */
 const CUADRO = 34;
 /** El mar: refleja el cielo del atardecer, con el camino de luz del sol. No sigue la carretera: gira con el cielo. */
@@ -101,16 +107,16 @@ export class Mar {
     // El cielo de la foto, en tres tonos: franja del horizonte, nubes bajas y azul de arriba.
     const SOL = new THREE.Vector2(DIRECCION_SOL.x, DIRECCION_SOL.z).normalize();
     const alSol = (d: THREE.Node<'vec3'>) => exp(d.xz.normalize().dot(vec2(SOL.x, SOL.y)).sub(1).mul(2.2));
-    const franja = (d: THREE.Node<'vec3'>) => mix(vec3(0.27, 0.165, 0.15), vec3(0.72, 0.36, 0.17), alSol(d));
-    const cielo = mix(mix(franja(reflejo), vec3(0.2, 0.165, 0.165), smoothstep(0.02, 0.24, arriba)), vec3(0.08, 0.13, 0.19), smoothstep(0.13, 0.6, arriba));
+    const franja = (d: THREE.Node<'vec3'>) => mix(vec3(...AGUA.bruma), vec3(...AGUA.haciaSol), alSol(d));
+    const cielo = mix(mix(franja(reflejo), vec3(...AGUA.nubes), smoothstep(0.02, 0.24, arriba)), vec3(...AGUA.cenit), smoothstep(0.13, 0.6, arriba));
     const roce = float(1).sub(vista.y.negate().max(0).add(pendiente.length().mul(0.25))).max(0).pow(4).mul(0.8).add(0.04);
-    const fondo = mix(vec3(0.012, 0.04, 0.055), vec3(0.03, 0.085, 0.09), grandes.z);
+    const fondo = mix(vec3(...AGUA.hondo), vec3(...AGUA.claro), grandes.z);
     // Camino de luz: qué parte de las olas está inclinada justo para mandar el sol a la cámara.
     const medio = normalize(vec3(DIRECCION_SOL.x, DIRECCION_SOL.y, DIRECCION_SOL.z).sub(vista));
     const falta = medio.xz.div(medio.y.max(0.02)).negate().add(pendiente.mul(vec2(-1, -1)).negate());
     const brillo = exp(falta.dot(falta).mul(-14)).mul(0.6).add(exp(falta.dot(falta).mul(-120)).mul(3.5));
     const crestas = smoothstep(0.74, 0.9, cortas.z.mul(0.55).add(grandes.z.mul(0.45))).mul(smoothstep(500, 120, lejos)).mul(0.22);
-    const agua = mix(fondo, cielo.mul(0.8), roce).add(vec3(1, 0.58, 0.25).mul(brillo)).add(vec3(0.6, 0.45, 0.36).mul(crestas));
+    const agua = mix(fondo, cielo.mul(0.8), roce).add(vec3(...AGUA.destello).mul(brillo)).add(vec3(...AGUA.espuma).mul(crestas));
     // A lo lejos se funde con la bruma del horizonte.
     m.colorNode = mix(agua, franja(vista).mul(1.08), smoothstep(500, 1850, lejos).pow(2).mul(0.45));
     this.malla = new THREE.Mesh(new THREE.CircleGeometry(1890, 48).rotateX(-Math.PI / 2), m);

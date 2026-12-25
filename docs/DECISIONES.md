@@ -137,3 +137,14 @@
 - **La nevada** es una sola malla de 2400 copos que mueve la tarjeta gráfica. En los túneles no nieva.
 - **Coste:** con el mismo coche y calidad Alta, dibujar la ruta nueva por software cuesta entre un 8 y un 35 % menos que la costa en los puntos medidos. Falta la medida en el portátil real.
 - **Marcas por ruta:** las que había pasan a la costa.
+
+## Ciudad y puerto (0.11)
+
+- **`hay(zona)` en lugar de preguntar por la ruta:** cada parte del decorado se crea si la ruta pasa por ese ambiente. Costa y desierto no cambian.
+- **El sol queda detrás, a la izquierda.** Así lo que se tiene delante está iluminado y no se corre a contraluz.
+- **La sombra de los edificios se calcula** (`src/ambiente/sombra-calle.ts`): el mapa de sombras solo llega a unos metros del coche. Una tabla guarda la altura de la fachada cada 2 m y cada punto mira si el rayo del sol la salva. Por eso los edificios de día se repiten en cada vuelta: la tabla se hace una vez.
+- **Ventanas con sombra propia:** la pendiente y la sombra de los huecos vienen ya calculadas en `fachada-*-relieve.webp` para esa posición del sol. Si se mueve el sol, hay que rehacerlas.
+- **Lo muy largo se ancla por su extremo lejano** (barcos y mástiles): si no, desaparecería al rebasar su centro.
+- **Contenedores:** una sola malla; el alfa de la foto dice qué parte se tiñe, y así el óxido y los rótulos no cambian de color.
+- **Coste:** por software, la avenida cuesta parecido a la ciudad de noche; el muelle y el puente, menos que la costa. Falta la medida en el portátil real.
+- **Reflejo corregido en todas las rutas:** el coche reflejaba la altura de cada lado en el contrario; en la costa, la ladera donde está el mar.

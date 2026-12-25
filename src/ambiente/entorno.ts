@@ -32,6 +32,8 @@ const AIRES: Record<Zona | 'tunel', Aire> = {
   bosque: { cenit: [0.34, 0.45, 0.62], frente: [1.1, 0.88, 0.58], detras: [0.74, 0.68, 0.6], suelo: [0.045, 0.038, 0.028], pared: [0.035, 0.05, 0.025], alto: 15, varia: 0.45, tiendas: 0, farolas: 0.3, charcos: 0, grava: [0.5, 0.42, 0.32], hojas: 1, disco: 0.7 },
   desierto: { cenit: [0.2, 0.32, 0.6], frente: [0.95, 0.9, 0.82], detras: [0.5, 0.56, 0.68], suelo: [0.15, 0.1, 0.065], pared: [0.27, 0.15, 0.085], alto: 3, varia: 0.6, tiendas: 0, farolas: 0, charcos: 0, grava: [0.62, 0.42, 0.27], hojas: 0, disco: 1 },
   nieve: { cenit: [0.38, 0.42, 0.49], frente: [0.74, 0.74, 0.74], detras: [0.4, 0.44, 0.5], suelo: [0.2, 0.22, 0.25], pared: [0.3, 0.34, 0.38], alto: 9, varia: 0.5, tiendas: 0, farolas: 0, charcos: 0, grava: [0.95, 1.02, 1.12], hojas: 0, disco: 0.15 },
+  centro: { cenit: [0.17, 0.29, 0.58], frente: [0.95, 0.9, 0.82], detras: [0.42, 0.53, 0.72], suelo: [0.1, 0.1, 0.105], pared: [0.17, 0.155, 0.145], alto: 24, varia: 0.35, tiendas: 0, farolas: 0, charcos: 0, grava: [0.2, 0.195, 0.185], hojas: 0, disco: 0.8 },
+  puerto: { cenit: [0.17, 0.29, 0.58], frente: [0.95, 0.9, 0.82], detras: [0.42, 0.53, 0.72], suelo: [0.13, 0.13, 0.13], pared: [0.24, 0.2, 0.18], alto: 9, izquierda: 1.2, varia: 0.5, tiendas: 0, farolas: 0, charcos: 0, grava: [0.34, 0.33, 0.31], hojas: 0, disco: 1 },
   tunel: { cenit: [0.05, 0.038, 0.028], frente: [0.12, 0.08, 0.05], detras: [0.1, 0.068, 0.045], suelo: [0.02, 0.016, 0.013], pared: [0.2, 0.135, 0.08], alto: 5, varia: 0, tiendas: 0, farolas: 3.4, charcos: 0, grava: [0.4, 0.36, 0.32], hojas: 0, disco: 0 },
 };
 const COLORES = ['cenit', 'frente', 'detras', 'suelo', 'pared', 'grava'] as const;
@@ -55,6 +57,8 @@ const u = {
 export const GRAVA = u.grava;
 /** Altura del sol que se refleja: el que está a ras del horizonte se sube un poco para que se vea en la chapa. */
 const ALTO_SOL = Math.max(0.16, Math.tan(THREE.MathUtils.degToRad(RUTA.sol.altura)));
+/** Cuánto queda a la izquierda del frente, en radianes. */
+const SOL = RUTA.sol.giro === 9 ? 0.157 : THREE.MathUtils.degToRad(RUTA.sol.giro);
 /** El recorrido vuelve a cero aquí: es múltiplo de la separación entre farolas y del dibujo de las sombras. */
 const VUELTA = 960;
 const DOS_PI = Math.PI * 2;
@@ -80,7 +84,7 @@ export function actualizarEntorno(s: number) {
   actualizarCieloReflejado(p, rumbo);
   u.abierto.value = 1 - dentro;
   u.disco.value = suma('disco') * (1 - dentro);
-  const r = rumbo + 0.157;
+  const r = rumbo + SOL;
   u.sol.value.set(-Math.sin(r), ALTO_SOL, -Math.cos(r)).normalize();
 }
 
@@ -128,7 +132,7 @@ export const luzReflejada = (r: V3, p: V3, borroso: number): V3 => Fn(() => {
   const y = p.y.add(d.y.mul(t)).toVar();
   const s = u.recorrido.sub(p.z.add(d.z.mul(t))).toVar();
   const w = DOS_PI / VUELTA;
-  const perfil = s.mul(w * 34).add(lado).sin().mul(0.5).add(s.mul(w * 83).sin().mul(0.3)).add(s.mul(w * 191).sin().mul(0.2)).mul(u.varia).add(1).mul(mix(u.altoIzquierda, u.alto, lado.step(0).oneMinus()));
+  const perfil = s.mul(w * 34).add(lado).sin().mul(0.5).add(s.mul(w * 83).sin().mul(0.3)).add(s.mul(w * 191).sin().mul(0.2)).mul(u.varia).add(1).mul(mix(u.altoIzquierda, u.alto, lado.step(0)));
   const suave = t.mul(0.04 + borroso * 0.25).add(0.3);
   const tapa = smoothstep(perfil.add(suave), perfil.sub(suave), y).mul(t.div(-150).exp()).toVar();
   const hueco = borroso > 0.4 ? float(0.6) : smoothstep(0.1, 0.6, s.mul(w * 137).sin().abs());

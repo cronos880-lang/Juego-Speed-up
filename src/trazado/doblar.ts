@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cameraPosition, emissive, float, mix, modelWorldMatrix, output, smoothstep, varyingProperty, modelWorldMatrixInverse, positionLocal, renderGroup, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
+import { hay } from './rutas';
 import type { Trazado } from './trazado';
 
 /** Metros entre dos muestras del trazado, y cuántas se envían a la tarjeta gráfica. */
@@ -22,6 +23,8 @@ const [nodoPlano, nodoAlzado] = [tabla(plano), tabla(alzado)];
  */
 /** Posición antes de doblar la carretera, para saber en cada punto si está en un túnel. */
 export const recto = varyingProperty('vec3', 'rectoCarretera');
+/** Rumbo de la carretera en ese punto respecto al coche. Solo se calcula donde los edificios dan sombra. */
+export const rumboAqui = varyingProperty('float', 'rumboCarretera');
 
 /** Metros a cada lado que no se tocan, y ancho que queda después en un puerto. */
 const LIBRE = 14;
@@ -49,6 +52,7 @@ const doblar = (local: THREE.Node<'vec3'>) => Fn(() => {
   const lado = p.x.sign().mul(p.x.abs().min(LIBRE).add(d.mul(q).negate().exp().oneMinus().div(q))).toVar();
   const cuerda = a.z.add(a.w.mul(t).mul(0.5)).toVar();
   const rumbo = a.z.add(a.w.mul(t)).toVar();
+  if (hay('centro')) rumboAqui.assign(rumbo);
   const x = a.x.add(cuerda.sin().mul(t)).add(rumbo.cos().mul(lado));
   const z = a.y.add(cuerda.cos().mul(t)).sub(rumbo.sin().mul(lado)).negate();
   const y = p.y.add(b.x).add(b.y.mul(t)).add(b.z.mul(t).mul(t));

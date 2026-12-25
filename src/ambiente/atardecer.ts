@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RUTA, ZONAS } from '../trazado/rutas';
+import { hay, RUTA, ZONAS } from '../trazado/rutas';
+import { colorSolar, fuerzaSolar, orientarSombras } from './sombra-calle';
 import { pesos, type Pesos, type Zona } from './zonas';
 import { mancha } from '../nucleo/geometria';
 import { foto } from '../nucleo/fotos';
 import cieloBosque from '../recursos/decorado/cielo-bosque.webp?url';
 import cieloCiudad from '../recursos/decorado/cielo-ciudad.webp?url';
 import cieloCosta from '../recursos/decorado/cielo-costa.webp?url';
+import cieloDia from '../recursos/decorado/cielo-dia.webp?url';
 import cieloDesierto from '../recursos/decorado/cielo-desierto.webp?url';
 import cieloNieve from '../recursos/decorado/cielo-nieve.webp?url';
 import horizonteBosque from '../recursos/decorado/horizonte-bosque.webp?url';
+import horizonteCentro from '../recursos/decorado/horizonte-centro.webp?url';
+import horizontePuerto from '../recursos/decorado/horizonte-puerto.webp?url';
+import reflejoDia from '../recursos/decorado/reflejo-dia.webp?url';
 import horizonteCiudad from '../recursos/decorado/horizonte-ciudad.webp?url';
 import horizonteCosta from '../recursos/decorado/horizonte-costa.webp?url';
 import horizonteDesierto from '../recursos/decorado/horizonte-desierto.webp?url';
@@ -33,6 +38,9 @@ const AIRE: Record<Zona, Aire> = {
   desierto: { niebla: 0xc9c4c0, cerca: 90, lejos: 960, brilloCielo: 1.12, sol: 0xfff0da, fuerza: 4.3, alto: 0xb4ccf2, bajo: 0xb4845e, relleno: 1.35, reflejos: 0.7, sombra: 1, disco: 0 },
   // Cielo cubierto: la luz llega de todas partes, también de la nieve.
   nieve: { niebla: 0xc3cbd6, cerca: 40, lejos: 780, brilloCielo: 1.25, sol: 0xfff3e2, fuerza: 1.7, alto: 0xcfdcf0, bajo: 0xa9b6c8, relleno: 1.9, reflejos: 0.7, sombra: 0.8, disco: 0 },
+  // Mañana despejada: sol blanco, sombras azules entre los edificios y bruma de mar a lo lejos.
+  centro: { niebla: 0xbbcce1, cerca: 80, lejos: 900, brilloCielo: 1.12, sol: 0xfff1dc, fuerza: 5.2, alto: 0xc0d2f0, bajo: 0xa09a94, relleno: 2.5, reflejos: 0.75, sombra: 1, disco: 0 },
+  puerto: { niebla: 0xbbcce1, cerca: 90, lejos: 1020, brilloCielo: 1.12, sol: 0xfff1dc, fuerza: 4.8, alto: 0xb8cdf0, bajo: 0x8f8d8c, relleno: 1.75, reflejos: 0.8, sombra: 1, disco: 0 },
 };
 const SOL = RUTA.sol;
 /** Foto del cielo de cada ambiente y banda del horizonte: distancia, altura y grados que abarca. `pronto`: se va antes que lo demás. */
@@ -43,6 +51,8 @@ const FONDOS: Record<Zona, { cielo: string; banda: string; radio: number; alto: 
   bosque: { cielo: cieloBosque, banda: horizonteBosque, radio: 950, alto: 250, pronto: true },
   desierto: { cielo: cieloDesierto, banda: horizonteDesierto, radio: 960, alto: 260 },
   nieve: { cielo: cieloNieve, banda: horizonteNieve, radio: 950, alto: 387 },
+  centro: { cielo: cieloDia, banda: horizonteCentro, radio: 960, alto: 250 },
+  puerto: { cielo: cieloDia, banda: horizontePuerto, radio: 950, alto: 250 },
 };
 
 /** Hacia dónde está el sol en el cielo, con la carretera mirando a su rumbo inicial. */
@@ -51,6 +61,11 @@ export const DIRECCION_SOL = new THREE.Vector3(
   Math.sin(THREE.MathUtils.degToRad(SOL.altura)),
   -Math.cos(THREE.MathUtils.degToRad(SOL.giro)) * Math.cos(THREE.MathUtils.degToRad(SOL.altura)),
 );
+
+/** De dónde viene la luz, con la carretera mirando a su rumbo inicial. Más alta que un sol bajo, para que las sombras no sean interminables. */
+const LUZ = RUTA.luz
+  ? new THREE.Vector3().setFromSphericalCoords(82, THREE.MathUtils.degToRad(90 - RUTA.luz.altura), THREE.MathUtils.degToRad(180 + RUTA.luz.giro))
+  : new THREE.Vector3(-14, 20, -26).multiplyScalar(2.5);
 
 /** Horizonte fotografiado, en una banda alrededor: edificios lejanos o laderas de abetos. */
 function horizonte(radio: number, alto: number, url: string, giro = Math.PI * 2, falda = 0): THREE.Mesh {
@@ -111,16 +126,16 @@ export class Atardecer {
     this.disco = disco;
     this.lejano.add(disco);
     // Los reflejos usan una copia pequeña: con la grande gastaban demasiada memoria gráfica.
-    const reflejo = foto(RUTA.inicial === 'desierto' ? reflejoDesierto : reflejoCosta, { reducidas: false });
+    const reflejo = foto(RUTA.inicial === 'desierto' ? reflejoDesierto : RUTA.inicial === 'centro' ? reflejoDia : reflejoCosta, { reducidas: false });
     reflejo.mapping = THREE.EquirectangularReflectionMapping;
     escena.environment = reflejo;
     this.niebla = new THREE.Fog(0xffffff, 60, 500);
     escena.fog = this.niebla;
     this.fondos = [
-      ...ZONAS.filter((z) => z !== RUTA.inicial).map((zona) => ({ malla: cieloReal(FONDOS[zona].cielo), zona })),
+      ...ZONAS.filter((z) => FONDOS[z].cielo !== FONDOS[RUTA.inicial].cielo).map((zona) => ({ malla: cieloReal(FONDOS[zona].cielo), zona })),
       ...ZONAS.map((zona) => {
         const { radio, alto, banda, grados = 360, pronto } = FONDOS[zona];
-        return { malla: horizonte(radio, alto, banda, THREE.MathUtils.degToRad(grados), RUTA.inicial === 'costa' ? 0 : 160), zona, pronto };
+        return { malla: horizonte(radio, alto, banda, THREE.MathUtils.degToRad(grados), RUTA.inicial === 'costa' || zona === 'puerto' ? 0 : 160), zona, pronto };
       }),
     ];
     this.lejano.add(...this.fondos.map((f) => f.malla));
@@ -137,6 +152,8 @@ export class Atardecer {
     s.camera.near = 1; s.camera.far = 170;
     s.bias = -0.0004;
     s.normalBias = 0.05;
+    // Entre edificios, su sombra se calcula: el mapa solo llega a lo que rodea al coche.
+    if (hay('centro')) (this.sol as unknown as { colorNode: THREE.Node }).colorNode = colorSolar;
     escena.add(this.sol, this.sol.target);
     this.ambientar(pesos(0));
   }
@@ -157,11 +174,12 @@ export class Atardecer {
     this.boveda.color.setScalar(numero('brilloCielo'));
     color(this.sol.color, 'sol');
     this.sol.intensity = numero('fuerza');
+    fuerzaSolar.value.copy(this.sol.color).multiplyScalar(this.sol.intensity);
     color(this.cielo.color, 'alto');
     color(this.cielo.groundColor, 'bajo');
     this.cielo.intensity = numero('relleno');
     this.escena.environmentIntensity = numero('reflejos');
-    this.cieloBase.visible = p[RUTA.inicial] > 0;
+    this.cieloBase.visible = zonas.some((z) => FONDOS[z].cielo === FONDOS[RUTA.inicial].cielo);
     this.disco.visible = disco > 0;
     // Sin sol directo no hay sombras que calcular: la ciudad se ahorra ese trabajo.
     this.sol.shadow.autoUpdate = sombra > 0;
@@ -179,6 +197,8 @@ export class Atardecer {
     this.escena.environmentRotation.y = rumbo;
     this.direccionSol.copy(DIRECCION_SOL).applyAxisAngle(this.eje, rumbo);
     // Bien arriba, para que quepan bajo ella las copas de los árboles y también den sombra.
-    this.sol.position.set(-14, 20, -26).multiplyScalar(2.5).applyAxisAngle(this.eje, rumbo).add(this.sol.target.position);
+    this.sol.position.copy(LUZ).applyAxisAngle(this.eje, rumbo);
+    orientarSombras(this.sol.position);
+    this.sol.position.add(this.sol.target.position);
   }
 }

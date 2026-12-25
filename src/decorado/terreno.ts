@@ -4,11 +4,12 @@ import { conTunel } from '../ambiente/entorno';
 import { pesos } from '../ambiente/zonas';
 import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
-import { NOMBRE_RUTA, VIA } from '../trazado/rutas';
+import { hay, NOMBRE_RUTA, VIA } from '../trazado/rutas';
 import { DELANTE, DETRAS } from './fila';
 import { crearEspuma, MAR, materialEspuma } from './mar';
-import { abierto, alturaDesierto, alturaNieve, bultos, canon, hundido, suave } from './relieve';
+import { abierto, agreste, alturaDesierto, alturaNieve, alturaPuerto, bultos, canon, hundido, suave } from './relieve';
 import barroUrl from '../recursos/decorado/barro-desierto.webp?url';
+import hormigonUrl from '../recursos/decorado/hormigon-muelle.webp?url';
 import hierbaUrl from '../recursos/decorado/hierba-costa.webp?url';
 import rocaUrl from '../recursos/decorado/roca-costa.webp?url';
 import canonUrl from '../recursos/decorado/roca-canon.webp?url';
@@ -23,7 +24,7 @@ const PERIODO = VIA.largo / 26;
 const TROZOS = 30;
 const LARGO_TROZO = VIA.largo / TROZOS;
 const PASOS = 74;
-const DERECHA = NOMBRE_RUTA !== 'costa' ? [12, 13, 14, 15.5, 17, 18.5, 20, 21, 22, 23.2, 24.6, 26.4, 28.5, 31, 34, 38, 43, 50, 60, 73, 90, 110, 135, 170, 220] : [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 78, 92, 107, 122, 138, 156, 180, 220];
+const DERECHA = hay('puerto') ? [12, 12.6, 13.4, 15, 16.5, 18.5, 21, 23.6, 24.1, 27, 31, 36, 42, 50, 60, 73, 90, 110, 135, 170, 220] : NOMBRE_RUTA !== 'costa' ? [12, 13, 14, 15.5, 17, 18.5, 20, 21, 22, 23.2, 24.6, 26.4, 28.5, 31, 34, 38, 43, 50, 60, 73, 90, 110, 135, 170, 220] : [12, 13, 14, 15.5, 17.5, 20, 23, 27, 32, 38, 45, 54, 65, 78, 92, 107, 122, 138, 156, 180, 220];
 const IZQUIERDA = DERECHA.map((x) => -x).reverse();
 /** En el aire limpio del desierto, un trozo que aparece a la distancia normal se nota: se pone antes, más velado. */
 const VISTA = NOMBRE_RUTA === 'costa' ? DELANTE : 640;
@@ -83,7 +84,8 @@ export function alturaTerreno(x: number, s: number): number {
   const onda = Math.sin(a * 2 + x * 0.05) * 0.5 + Math.sin(a * 5 + x * 0.11) * 0.28 + Math.sin(a * 9 - x * 0.17) * 0.16;
   let y = 0;
   if (p.costa) y += p.costa * (x > 0 ? ladera(x, s) : -0.12 + acantilado(l - 14.1 - borde(s), s));
-  if (p.ciudad) y += p.ciudad * (-0.12 + 0.2 * suave((l - 16) / 2) + Math.max(0, l - LLANO) * 0.2);
+  const urbano = p.ciudad + p.centro;
+  if (urbano) y += urbano * (-0.12 + 0.2 * suave((l - 16) / 2) + Math.max(0, l - LLANO) * 0.2);
   if (p.bosque) {
     // A un lado sube la montaña; al otro baja una vaguada y detrás vuelve a subir: el mar no se ve.
     y += p.bosque * (x > 0
@@ -92,6 +94,7 @@ export function alturaTerreno(x: number, s: number): number {
   }
   if (p.desierto) y += p.desierto * alturaDesierto(x, s);
   if (p.nieve) y += p.nieve * alturaNieve(x, s);
+  if (p.puerto) y += p.puerto * alturaPuerto(x, s);
   if (NOMBRE_RUTA !== 'costa') { const k = hundido(x, s); return y * (1 - k) - 5 * k; }
   // Bajo la montaña del primer túnel el suelo cae al mar: si no, el llano de la ciudad asomaría sobre el agua.
   const m = ((s % VIA.largo) + VIA.largo) % VIA.largo;
@@ -107,7 +110,7 @@ const ruido = crearRuido(9);
 const TONOS = Object.fromEntries(Object.entries({
   seca: 0xf6ecd2, verde: 0xb9b88c, quemada: 0xc8ae88, agujas: 0x9b9c80, musgo: 0x8aa26e, umbria: 0x6f6e62, monte: 0x3c4a2e, cemento: 0x5c5a60,
   arcilla: 0xf2e2d2, rojiza: 0xe2b89c, palida: 0xfff4e2, nevado: 0xffffff, azulada: 0xd4e2f6,
-  arcenDesierto: 0xffe9d6, arcenNieve: 0xeef4ff, arcenCosta: 0xd8cfc2, arcenBosque: 0x96917f, arcenCiudad: 0xa09a92,
+  monteBajo: 0xaebc98, arcenPuerto: 0xf2f2f2, arcenDesierto: 0xffe9d6, arcenNieve: 0xeef4ff, arcenCosta: 0xd8cfc2, arcenBosque: 0x96917f, arcenCiudad: 0xa09a92,
 }).map(([k, v]) => [k, new THREE.Color(v)])) as Record<string, THREE.Color>;
 
 /** Los datos de una malla de suelo, punto a punto. */
@@ -127,8 +130,9 @@ class Suelo {
     this.n.push(normal.x, normal.y, normal.z);
     this.c.push(tono.r, tono.g, tono.b);
     this.uv.push(x / 5.5, vuelta(5.5));
-    // En la otra ruta, la nieve ocupa el lugar del bosque.
-    this.monte.push(q.bosque + q.nieve, x / 4.5, vuelta(4.5), q.ciudad);
+    // Cada ruta mezcla dos suelos: aquí va cuánto hay del segundo. El hormigón del puerto tiene losas de 5 m.
+    const foto = hay('puerto') ? 20 : 4.5;
+    this.monte.push(hay('puerto') ? q.puerto * agreste(s) : q.bosque + q.nieve, x / foto, vuelta(foto), q.ciudad);
     this.costa.push(tierra, roca, vuelta(11), pared / 11);
   }
 
@@ -182,6 +186,12 @@ function trozo(xs: readonly number[], inicio: number): THREE.BufferGeometry {
       }
       if (q.desierto) tono.add(tonoDesierto(x, s, parcial).multiplyScalar(q.desierto));
       if (q.nieve) tono.add(parcial.copy(TONOS.nevado!).lerp(TONOS.azulada!, limitar((bultos(x, s, 26, 3, 5) - 0.4) * 3, 0, 1)).multiplyScalar(q.nieve));
+      if (q.centro + q.puerto) {
+        // Hormigón: la foto ya trae su color. En lo que no está construido, hierba y monte.
+        const k = q.puerto * agreste(s);
+        tono.add(parcial.setScalar(0.85 + bultos(x, s, 40, 2, 6) * 0.3).multiplyScalar(1 - k));
+        if (k) tono.add(tonoCosta(x, s, aireLibre).multiply(TONOS.monteBajo!).multiplyScalar(k));
+      }
       if (q.ciudad) tono.add(parcial.copy(TONOS.cemento!).multiplyScalar(q.ciudad));
       // En el cañón casi todo es piedra; la nieve, en cambio, solo resbala de lo más empinado.
       const firme = 0.86 + 0.09 * canon(s) * q.desierto - 0.16 * q.nieve;
@@ -240,7 +250,7 @@ function arcenes(inicio: number): THREE.BufferGeometry {
     const s = inicio + (i / PASOS) * LARGO_TROZO;
     const q = pesos(s);
     tono.setRGB(0, 0, 0);
-    for (const [k, w] of [['arcenCosta', q.costa * (0.8 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenBosque', q.bosque], ['arcenDesierto', q.desierto * (0.75 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenNieve', q.nieve], ['arcenCiudad', q.ciudad]] as const) {
+    for (const [k, w] of [['arcenCosta', q.costa * (0.8 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenBosque', q.bosque], ['arcenDesierto', q.desierto * (0.75 + bultos(0, s, 11, 2, 4) * 0.4)], ['arcenNieve', q.nieve], ['arcenCiudad', q.ciudad], ['arcenPuerto', q.centro + q.puerto]] as const) {
       const t = TONOS[k]!;
       tono.r += t.r * w; tono.g += t.g * w; tono.b += t.b * w;
     }
@@ -312,6 +322,12 @@ function materialesCosta() {
   mezcla.colorNode = mix(mix(colorCosta(), vec3(0.42).mul(vertexColor().rgb), monte.w), apagadas.mul(vertexColor().rgb), monte.x);
   return { costero, suelo, mezcla };
 }
+/** Hormigón en la ciudad y en los muelles; monte bajo y roca en el cabo y junto a los túneles. */
+function materialUrbe() {
+  const monte = attribute<'vec4'>('monte', 'vec4');
+  const hormigon = texture(foto(hormigonUrl, { repetir: true, nitidez: 6 }), monte.yz).rgb;
+  return suelto(mix(hormigon.mul(vertexColor().rgb), colorCosta(), smoothstep(0.35, 0.65, monte.x.add(luminance(hormigon).sub(0.2)))));
+}
 const materialesDesierto = () => ({
   desierto: suelto(colorDesierto()), nieve: suelto(colorNieve()), mezcla: suelto(mix(colorDesierto(), colorNieve(), attribute<'vec4'>('monte', 'vec4').x)),
 });
@@ -324,14 +340,15 @@ export class Terreno {
   constructor() {
     const dela = NOMBRE_RUTA === 'costa' ? materialesCosta() : null;
     const rompiente = materialEspuma();
-    const suelos = dela ? null : materialesDesierto();
+    const urbe = hay('centro') ? materialUrbe() : null;
+    const suelos = dela || urbe ? null : materialesDesierto();
     for (let i = 0; i < TROZOS; i++) {
       const inicio = i * LARGO_TROZO;
       const costa = Array.from({ length: PASOS + 1 }, (_, k) => pesos(inicio + (k / PASOS) * LARGO_TROZO).costa);
       const [toda, nada] = [costa.every((q) => q === 1), costa.every((q) => q === 0)];
       const nieve = Array.from({ length: PASOS + 1 }, (_, k) => pesos(inicio + (k / PASOS) * LARGO_TROZO).nieve);
-      const material = dela ? (toda ? dela.costero : nada ? dela.suelo : dela.mezcla)
-        : nieve.every((q) => q === 1) ? suelos!.nieve : nieve.every((q) => q === 0) ? suelos!.desierto : suelos!.mezcla;
+      const material = urbe ?? (dela ? (toda ? dela.costero : nada ? dela.suelo : dela.mezcla)
+        : nieve.every((q) => q === 1) ? suelos!.nieve : nieve.every((q) => q === 0) ? suelos!.desierto : suelos!.mezcla);
       const partes = [arcenes(inicio), trozo(DERECHA, inicio)];
       const mallas: THREE.Mesh[] = [];
       if (toda) {

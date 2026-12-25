@@ -2,10 +2,12 @@ import * as THREE from 'three/webgpu';
 import { uniform, vertexColor } from 'three/tsl';
 import { CARRETERA } from '../datos/ajustes';
 import { actualizarEntorno, pulido } from '../ambiente/entorno';
+import { situarSombras } from '../ambiente/sombra-calle';
 import { enTunel, pesos } from '../ambiente/zonas';
 import { crearBosque } from '../decorado/bosque';
-import { avanzarReflejos, cruceCercano } from '../decorado/calle';
+import { avanzarReflejos, cruceCercano, enCiudad } from '../decorado/calle';
 import { crearCiudad } from '../decorado/ciudad';
+import { crearPuerto } from '../decorado/puerto';
 import { crearCosta } from '../decorado/costa';
 import { crearDesierto } from '../decorado/desierto';
 import { crearNevado, Nevada } from '../decorado/nevado';
@@ -20,7 +22,7 @@ import { LAMPARAS, seguirCarretera } from '../trazado/doblar';
 import { materialFirme, MEDIO_FIRME, TRAMO } from './asfalto';
 import { Tuneles } from './tunel';
 import { frenadas, quitamiedos } from './valla';
-import { NOMBRE_RUTA, VIA } from '../trazado/rutas';
+import { hay, VIA } from '../trazado/rutas';
 import type { Trazado } from '../trazado/trazado';
 
 const LARGO = DETRAS + DELANTE;
@@ -102,10 +104,10 @@ export class Carretera {
   private readonly terreno: Terreno;
   /** El mar es plano y no sigue la carretera: va aparte. */
   readonly mar: THREE.Mesh | null;
-  private readonly oceano = NOMBRE_RUTA === 'costa' ? new Mar() : null;
-  private readonly nevada = NOMBRE_RUTA === 'costa' ? null : new Nevada();
+  private readonly oceano = hay('costa') || hay('puerto') ? new Mar() : null;
+  private readonly nevada = hay('nieve') ? new Nevada() : null;
   private readonly filas: Fila[] = [];
-  private readonly manto = new Manto(NOMBRE_RUTA === 'costa' ? 'bosque' : 'nieve');
+  private readonly manto = hay('bosque') ? new Manto('bosque') : hay('nieve') ? new Manto('nieve') : null;
   private readonly tuneles: Tuneles;
   private readonly arco: THREE.Group;
   private portico!: THREE.Mesh;
@@ -119,7 +121,7 @@ export class Carretera {
 
   constructor(trafico: THREE.Group) {
     const g = new THREE.PlaneGeometry(MEDIO_FIRME * 2, LARGO, 1, CORTES).rotateX(-Math.PI / 2);
-    const firme = materialFirme(LARGO, this.humedad, NOMBRE_RUTA === 'costa' ? undefined : this.nieve);
+    const firme = materialFirme(LARGO, this.humedad, hay('nieve') ? this.nieve : undefined);
     this.asfalto = new THREE.Mesh(g, firme);
     this.asfalto.receiveShadow = true;
     this.grupo.add(this.asfalto);
@@ -131,15 +133,13 @@ export class Carretera {
     this.asfalto.renderOrder = -5;
     if (this.mar) this.mar.renderOrder = 3;
     this.crearFilas();
-    this.grupo.add(this.manto.grupo);
-    if (NOMBRE_RUTA === 'costa') {
-      crearCosta(this.anadir);
-      crearBosque(this.anadir);
-      crearCiudad(this.anadir, firme, LARGO, trafico);
-    } else {
-      crearDesierto(this.anadir);
-      crearNevado(this.anadir);
-    }
+    if (this.manto) this.grupo.add(this.manto.grupo);
+    if (hay('costa')) crearCosta(this.anadir);
+    if (hay('bosque')) crearBosque(this.anadir);
+    if (hay('ciudad') || hay('centro')) crearCiudad(this.anadir, firme, LARGO, trafico);
+    if (hay('desierto')) crearDesierto(this.anadir);
+    if (hay('nieve')) crearNevado(this.anadir);
+    if (hay('puerto')) crearPuerto(this.anadir);
     this.cartel = crearCarteles();
     this.arco = this.crearArco();
     this.grupo.add(this.arco);
@@ -167,11 +167,11 @@ export class Carretera {
     const v = CARRETERA.valla;
 
     // En la ciudad hay una barrera de hormigón en su sitio.
-    anadir(new Fila(quitamiedos(), metal, 8, (i, m) => { if (pesos(i * 8).ciudad > 0.5 && !enTunel(i * 8, 0)) quitar(m); }, 440));
+    anadir(new Fila(quitamiedos(), metal, 8, (i, m) => { if (enCiudad(i * 8, 0)) quitar(m); }, 440));
     const captafaros = unir([
       pintar(caja(0.05, 0.07, 0.06, v + 0.02, 0.84, -4), 0xffc25a, 1.6), pintar(caja(0.05, 0.07, 0.06, -v - 0.02, 0.84, -4), 0xff5a3c, 1.6),
     ]);
-    anadir(new Fila(captafaros, new THREE.MeshBasicMaterial({ vertexColors: true }), 16, (i, m) => { if (pesos(i * 16).ciudad > 0.5 && !enTunel(i * 16, 0)) quitar(m); }, 300));
+    anadir(new Fila(captafaros, new THREE.MeshBasicMaterial({ vertexColors: true }), 16, (i, m) => { if (enCiudad(i * 16, 0)) quitar(m); }, 300));
 
     // Paneles de curva: en el lado de fuera y solo donde hay que tener cuidado.
     for (const sentido of [1, -1]) {
@@ -204,7 +204,7 @@ export class Carretera {
 
     for (const f of frenadas()) anadir(f);
     // En el desierto y en la nieve no llega el alumbrado.
-    if (NOMBRE_RUTA !== 'costa') return;
+    if (hay('desierto')) return;
 
     // Farolas alternas. Su charco de luz lo pinta el propio asfalto.
     const farola = unir([
@@ -217,7 +217,7 @@ export class Carretera {
     };
     anadir(new Fila(farola, metal, 30, ladoFarola));
     anadir(new Fila(
-      pintar(caja(0.8, 0.05, 0.28, -2.9, 8.88, 0), 0xffd9a0, 3.2), new THREE.MeshBasicMaterial({ vertexColors: true }), 30, ladoFarola,
+      pintar(caja(0.8, 0.05, 0.28, -2.9, 8.88, 0), 0xffd9a0, hay('centro') ? 0.7 : 3.2), new THREE.MeshBasicMaterial({ vertexColors: true }), 30, ladoFarola,
     ));
   }
 
@@ -247,12 +247,13 @@ export class Carretera {
     const p = pesos(s);
     this.humedad.value = p.ciudad + p.nieve * 0.4;
     this.nieve.value = p.nieve;
-    if (NOMBRE_RUTA === 'costa') avanzarReflejos(s);
+    if (hay('ciudad')) avanzarReflejos(s);
+    if (hay('centro')) situarSombras(s);
     this.nevada?.actualizar(s, tiempo, p.nieve * (1 - Math.max(trazado.cubierto(s), trazado.cubierto(s + 14))));
     actualizarEntorno(s);
-    this.manto.actualizar(s);
+    this.manto?.actualizar(s);
     // Lejos del mar no se dibuja el agua.
-    if (this.mar) this.mar.visible = [-DETRAS, 0, DELANTE / 2, DELANTE].some((d) => pesos(s + d).costa > 0);
+    if (this.mar) this.mar.visible = [-DETRAS, 0, DELANTE / 2, DELANTE].some((d) => { const p = pesos(s + d); return p.costa + p.puerto > 0; });
     if (this.mar?.visible) this.oceano?.actualizar(s, tiempo, trazado);
     for (const f of this.filas) f.actualizar(s);
     for (const { fila, desde } of this.extras) if (this.nivel >= NIVEL[desde]) fila.actualizar(s);

@@ -1,6 +1,6 @@
 import { COSTA, Trazado } from './trazado';
 
-export type Zona = 'costa' | 'ciudad' | 'bosque' | 'desierto' | 'nieve';
+export type Zona = 'costa' | 'ciudad' | 'bosque' | 'desierto' | 'nieve' | 'centro' | 'puerto';
 
 export interface Ruta {
   nombre: string;
@@ -13,6 +13,8 @@ export interface Ruta {
   cambios: readonly (readonly [inicio: number, fin: number, zona: Zona])[];
   /** Dónde está el sol: grados a la izquierda del frente y de altura. */
   sol: { giro: number; altura: number };
+  /** De dónde viene la luz, si no es de la izquierda y algo más arriba que el sol. */
+  luz?: { giro: number; altura: number };
   /** Lugares de la prueba de rendimiento. */
   sitios: readonly (readonly [nombre: string, s: number])[];
 }
@@ -29,6 +31,17 @@ const DESIERTO = new Trazado([
   [320, 38, -6], [200, 0, -6], [340, -30, -12], [440, 0, -16], [270, 30, -14], [400, 28, -26], [400, 0, -26],
 ], [[3200, 3560], [6450, 6800]], [[2110, 3140], [3700, 4900]]);
 
+/**
+ * Ciudad de día y puerto: 7,26 km. Avenidas entre edificios, un túnel a los muelles, un puente colgado sobre la bahía y
+ * otro túnel de vuelta al centro. El largo es múltiplo de 60 m: las manzanas y las farolas casan al volver a empezar.
+ */
+const URBE = new Trazado([
+  [420, 0, 0], [300, 30, 3], [240, 0, 2], [140, -62, 0], [90, 0, 0], [140, 58, 0], [360, 0, -3], [320, -34, -4], [240, 0, -2],
+  [300, 12, 0], [300, 0, 0], [160, 60, 0], [70, 0, 0], [170, -74, 0], [240, 0, 0], [300, -20, 0], [180, 0, 0],
+  [300, 26, 2], [260, 0, 9], [340, -14, 5], [300, 0, -8], [260, 18, -4],
+  [400, 0, -2], [600, 0, 1], [300, -28, 2], [300, 28, -1], [230, 0, 0],
+], [[2300, 2630], [5480, 5810]], [[900, 1390], [2820, 3300]]);
+
 export const RUTAS = {
   costa: {
     nombre: 'Costa', paisaje: 'Mar, ciudad y bosque', trazado: COSTA, inicial: 'costa',
@@ -40,6 +53,12 @@ export const RUTAS = {
     nombre: 'Desierto y nieve', paisaje: 'Cañón y puerto nevado', trazado: DESIERTO, inicial: 'desierto',
     cambios: [[3330, 3430, 'nieve'], [6580, 6680, 'desierto']],
     sol: { giro: 9, altura: 40 }, sitios: [['Desierto', 1000], ['Cañón', 2500], ['Nieve', 4400]],
+  },
+  urbe: {
+    nombre: 'Ciudad y puerto', paisaje: 'Avenidas, muelles y un gran puente', trazado: URBE, inicial: 'centro',
+    cambios: [[2420, 2520, 'puerto'], [5595, 5695, 'centro']],
+    // El sol queda atrás, a la izquierda: lo que se tiene delante está iluminado.
+    sol: { giro: 140, altura: 48 }, luz: { giro: 140, altura: 56 }, sitios: [['Avenida', 600], ['Muelles', 3400], ['Puente', 4600]],
   },
 } as const satisfies Record<string, Ruta>;
 export type NombreRuta = keyof typeof RUTAS;
@@ -67,3 +86,5 @@ export const RUTA: Ruta = RUTAS[NOMBRE_RUTA];
 export const VIA = RUTA.trazado;
 /** Ambientes de esta ruta, sin repetir. */
 export const ZONAS: readonly Zona[] = [...new Set([RUTA.inicial, ...RUTA.cambios.map((c) => c[2])])];
+/** Si esta ruta pasa por ese ambiente. */
+export const hay = (z: Zona) => ZONAS.includes(z);

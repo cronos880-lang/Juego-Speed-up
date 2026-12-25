@@ -7,6 +7,7 @@ import type { Pesos, Zona } from './zonas';
 import cieloBosque from '../recursos/decorado/cielo-bosque.webp?url';
 import cieloCiudad from '../recursos/decorado/cielo-ciudad.webp?url';
 import cieloCosta from '../recursos/decorado/cielo-costa.webp?url';
+import cieloDia from '../recursos/decorado/cielo-dia.webp?url';
 import cieloDesierto from '../recursos/decorado/cielo-desierto.webp?url';
 import cieloNieve from '../recursos/decorado/cielo-nieve.webp?url';
 
@@ -20,9 +21,10 @@ const N = 128;
 const FOTOS: Record<Zona, { url: string; brillo: number; gris: number }> = {
   costa: { url: cieloCosta, brillo: 1.35, gris: 0 }, ciudad: { url: cieloCiudad, brillo: 1.4, gris: 0.6 }, bosque: { url: cieloBosque, brillo: 1.15, gris: 0.1 },
   desierto: { url: cieloDesierto, brillo: 0.8, gris: 0.35 }, nieve: { url: cieloNieve, brillo: 0.9, gris: 0.5 },
+  centro: { url: cieloDia, brillo: 1, gris: 0.3 }, puerto: { url: cieloDia, brillo: 1, gris: 0.3 },
 };
 /** Grados a la izquierda del frente en los que está el sol; en las fotos queda a un cuarto del ancho. */
-const SOL = 9;
+const SOL = RUTA.sol.giro;
 /** Grados que abarca cada foto, del cenit a un poco bajo el horizonte. */
 const ALTO = 96;
 const ANCHO_FOTO = 512;

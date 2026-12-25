@@ -81,5 +81,32 @@ export function alturaNieve(x: number, s: number): number {
   return -0.12 + (y + onda + fina) * (0.25 + 0.75 * libre) + monton;
 }
 
+/** El puente de la bahía: dónde deja el muelle y dónde llega al cabo del otro lado. */
+export const PUENTE = [4230, 4270, 5215, 5260] as const;
+/** De 0 a 1: cuánto se está sobre el puente. */
+export function puente(s: number): number {
+  const m = modulo(s, VIA.largo);
+  return suave((m - PUENTE[0]) / (PUENTE[1] - PUENTE[0])) * (1 - suave((m - PUENTE[2]) / (PUENTE[3] - PUENTE[2])));
+}
+/** De 0 a 1: terreno sin construir. Son la falda de cada montaña y el cabo en el que acaba el puente. */
+export const agreste = (s: number) => Math.max(1 - abierto(s), modulo(s, VIA.largo) > PUENTE[2] ? 1 : 0);
+/** Metros del eje al borde del muelle. */
+export const MUELLE = 24;
+
+/** Puerto: explanada con el muelle a la izquierda, agua bajo el puente y, al otro lado, un cabo de monte bajo. */
+export function alturaPuerto(x: number, s: number): number {
+  const l = Math.abs(x);
+  const d = Math.max(0, l - 15);
+  const libre = abierto(s);
+  const m = modulo(s, VIA.largo);
+  const monte = (bultos(x, s, 34, 3, 4) - 0.42) * Math.min(d * 0.4, 13);
+  const cabo = x > 0 ? d * 0.16 + monte - 60 * suave((d - 90) / 90) : -26 * suave((d - 3 - 6 * bultos(0, s, 30, 2, 8)) / 30);
+  const llano = m > PUENTE[2] ? cabo : x < -MUELLE ? -FONDO : 0;
+  const y = llano * libre + (d * 0.13 + monte * 0.4) * (1 - libre);
+  const q = puente(s);
+  return -0.12 + y * (1 - q) - (l > 12.4 ? FONDO * q : 0);
+}
+const FONDO = 24;
+
 /** De 0 a 1: lo cerrado que es el bosque nevado a cada lado. Entre bosque y bosque quedan laderas de nieve limpia. */
 export const espesura = (x: number, s: number) => suave((bultos(x > 0 ? 0 : 90, s, 230, 2, 14) - 0.4) * 7);

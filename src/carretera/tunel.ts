@@ -6,7 +6,7 @@ import { foto } from '../nucleo/fotos';
 import { crearRuido, limitar } from '../nucleo/util';
 import rocaUrl from '../recursos/decorado/roca-costa.webp?url';
 import { type Zona, zonaEn } from '../ambiente/zonas';
-import { NOMBRE_RUTA } from '../trazado/rutas';
+import { hay, NOMBRE_RUTA } from '../trazado/rutas';
 import { seguirCarretera } from '../trazado/doblar';
 import type { Tunel } from '../trazado/trazado';
 
@@ -100,6 +100,7 @@ function materialHormigon(): THREE.Material {
 /** Roca, roca en sombra y lo que crece o cuaja en los llanos. */
 const COLORES: Partial<Record<Zona, readonly [number, number, number]>> = {
   desierto: [0xb0623c, 0x7a3d28, 0xb98a5c], nieve: [0x6d7788, 0x434b59, 0xe6f2ff],
+  centro: [0x6e6a60, 0x47463f, 0x36461f], puerto: [0x6e6a60, 0x47463f, 0x36461f],
 };
 
 /** Montaña que atraviesa el túnel: en la costa baja hasta el mar por la izquierda; en lo demás se une a la ladera por los dos lados. `inicio`: metro en el que empieza. */
@@ -110,7 +111,7 @@ function montana(largo: number, semilla: number, inicio: number): THREE.BufferGe
   const derecha = [18, 22, 27, 34, 43, 55, 70, 90, 115, 145, 180];
   const xs = [...(mar ? [-115, -92, -72, -56, -44, -35, -28, -22.5, -18] : derecha.map((x) => -x).reverse()), -ancho + 0.3, -9, 0, 9, ancho - 0.3, ...derecha];
   const filas = Math.round(largo / 7);
-  const base = (x: number) => (x < 0 && mar ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : Math.max(-1, (Math.abs(x) - 15) * 0.13 - 1.5));
+  const base = (x: number) => (x < 0 && mar ? Math.min(-0.3, -(Math.abs(x) - 14) * 1.42) - 1 : hay('centro') ? -5 : Math.max(-1, (Math.abs(x) - 15) * 0.13 - 1.5));
   const p: number[] = [];
   const indices: number[] = [];
   for (let i = 0; i <= filas; i++) {
@@ -155,7 +156,8 @@ function montana(largo: number, semilla: number, inicio: number): THREE.BufferGe
     tono.copy(oscura).lerp(roca, limitar(ruido.fractal((x + 200) / 9, (y + 80) / 5 - z / 13, 3) * 1.9 - 0.4, 0, 1));
     // La nieve cuaja en más pendiente que la hierba, y lo tapa todo.
     const nieve = hierba.b > 0.9;
-    tono.lerp(hierba, limitar((n.getY(i) - (nieve ? 0.5 : 0.62)) * 3.2, 0, 1) * 0.85);
+    const verde = hierba.r < 0.05;
+    tono.lerp(hierba, limitar((n.getY(i) - (nieve ? 0.5 : verde ? 0.36 : 0.62)) * 3.2, 0, 1) * 0.85);
     if (nieve) tono.multiplyScalar(1 + limitar((n.getY(i) - 0.5) * 3, 0, 1) * 1.6);
     c.push(tono.r, tono.g, tono.b);
   }

@@ -81,6 +81,17 @@ Fotografías con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.
 | snow_02, snow_03, rock_face_03 | Nieve y roca de las montañas | [Poly Haven](https://polyhaven.com/textures) |
 | searsia_burchellii, searsia_lucida, wild_rooibos_bush, grass_medium_02 | Matorral y hierba seca | [Poly Haven](https://polyhaven.com/models) |
 
+## Decorado de la ciudad de día y el puerto
+
+Fotografías con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público), preparadas con `herramientas/preparar-puerto.py`. Los perfiles del horizonte, los barcos, las grúas y el puente los hace el propio juego o ese programa. «Navira» y «Oceánica» son navieras inventadas.
+
+| Recurso | Uso | Origen |
+|---|---|---|
+| kloofendal_48d_partly_cloudy_puresky | Cielo de día y sus reflejos | [Poly Haven](https://polyhaven.com/hdris) |
+| container_side, rust_coarse_01 | Contenedores | [Poly Haven](https://polyhaven.com/textures) |
+| concrete_floor_02, corrugated_iron_03, factory_brick | Losas del muelle y paredes de las naves | [Poly Haven](https://polyhaven.com/textures) |
+| Facade018A, 020C, 021C, 022C, 023C y 025C | Fachadas a la luz del día, con su relieve | [ambientCG](https://ambientcg.com) |
+
 ## Grabaciones
 
 De [Freesound](https://freesound.org), localizadas con su filtro de licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es) (dominio público). Recortadas, filtradas y mezcladas con `herramientas/preparar-sonido.py`. Se indica el autor cuando se ha podido abrir la ficha del sonido, donde también se confirmó la licencia; las demás están pendientes de esa segunda comprobación.

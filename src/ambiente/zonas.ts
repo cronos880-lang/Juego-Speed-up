@@ -14,7 +14,7 @@ export function pesos(s: number): Pesos {
     if (m <= inicio) break;
     [antes, ahora, t] = [ahora, zona, suave(limitar((m - inicio) / (fin - inicio), 0, 1))];
   }
-  const p = { costa: 0, ciudad: 0, bosque: 0, desierto: 0, nieve: 0 };
+  const p = { costa: 0, ciudad: 0, bosque: 0, desierto: 0, nieve: 0, centro: 0, puerto: 0 };
   p[antes] += 1 - t;
   p[ahora] += t;
   return p;
